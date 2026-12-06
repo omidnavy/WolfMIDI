@@ -24,6 +24,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install PNG optimization tool
+        shell: bash
+        run: python -m pip install --disable-pip-version-check Pillow
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
