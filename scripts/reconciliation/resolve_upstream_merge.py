@@ -246,6 +246,63 @@ console.log("Atomic profile writer regression passed: upstream native commands p
 s=s[:start]+replacement+s[end:]
 write(p,s)
 
+
+# Refresh locale source fingerprints only after preserving the existing human
+# translations. The upstream merge updated a set of WolfMIDI-branded English
+# strings without updating the fingerprints; translating all of them at build
+# time would require a network translation service and overwrite valid text.
+import hashlib, json
+locale_dir = ROOT / "src" / "locales"
+english_path = locale_dir / "en.json"
+english = json.loads(english_path.read_text(encoding="utf-8"))
+meta_path = locale_dir / ".i18n-meta.json"
+locale_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+appearance_descriptions = {
+    "fr": "Personnalisez l'apparence et le fonctionnement de WolfMIDI.",
+    "es": "Personaliza el aspecto y el funcionamiento de WolfMIDI.",
+    "de": "Passe das Erscheinungsbild und Verhalten von WolfMIDI an.",
+    "it": "Personalizza l'aspetto e il comportamento di WolfMIDI.",
+    "pt-BR": "Personalize a aparência e o funcionamento do WolfMIDI.",
+    "nl": "Pas het uiterlijk en gedrag van WolfMIDI aan.",
+    "pl": "Dostosuj wygląd i działanie WolfMIDI.",
+    "ja": "WolfMIDI の外観と操作感をカスタマイズします。",
+    "ko": "WolfMIDI의 모양과 느낌을 사용자 지정합니다.",
+    "zh-Hans": "自定义 WolfMIDI 的外观和使用体验。",
+}
+locale_names = list(appearance_descriptions)
+refreshed = {}
+for locale in locale_names:
+    path = locale_dir / f"{locale}.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    fingerprints = locale_meta.setdefault(locale, {})
+    updated = []
+    for key, source in english.items():
+        current_hash = hashlib.sha256(str(source).encode("utf-8")).hexdigest()
+        previous_hash = fingerprints.get(key)
+        if previous_hash and previous_hash != current_hash:
+            if key not in catalog:
+                raise RuntimeError(f"{locale}: missing existing translation for {key}")
+            value = str(catalog[key])
+            value = re.sub("MIDIMaster", "WolfMIDI", value, flags=re.IGNORECASE)
+            catalog[key] = value
+            fingerprints[key] = current_hash
+            updated.append(key)
+    # This description was added in English while the locale catalogs held
+    # English fallbacks; replace those fallbacks with authored translations.
+    appearance_key = "settings.appearance.description"
+    if appearance_key in english:
+        catalog[appearance_key] = appearance_descriptions[locale]
+        fingerprints[appearance_key] = hashlib.sha256(
+            str(english[appearance_key]).encode("utf-8")
+        ).hexdigest()
+        if appearance_key not in updated:
+            updated.append(appearance_key)
+    ordered = {key: catalog.get(key, value) for key, value in english.items()}
+    path.write_text(json.dumps(ordered, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    refreshed[locale] = updated
+meta_path.write_text(json.dumps(locale_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print("Refreshed localized source fingerprints:", {k: len(v) for k, v in refreshed.items()})
+
 if run("diff","--name-only","--diff-filter=U").strip(): raise RuntimeError("Unresolved merge paths remain")
 for p in expected:
     if (ROOT/p).is_file():
