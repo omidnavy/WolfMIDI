@@ -1,0 +1,73 @@
+{
+  "defaultMaxLines": 600,
+  "exceptions": {
+    "src/app/application.js": {
+      "maxLines": 995,
+      "reason": "Composition root explicitly wires existing feature contracts and cross-feature callbacks. Seven audit lines record completion of profile MIDI synchronization, including its pending save. State and workflows are separate modules. Avoid hiding this wiring in a generic service locator; new business rules belong in the owning controller. MIDI reconciliation wiring also coordinates profile saves and editor activity without moving workflow logic into the composition root."
+    },
+    "src-tauri/src/app_state.rs": {
+      "maxLines": 920,
+      "reason": "Application-wide state and synchronization ownership are intentionally centralized. Splitting these fields and lock coordination across modules would obscure the atomic route/profile transition and make lock ownership harder to audit. Keep this exception bounded; new domain behavior belongs in the owning service modules."
+    },
+    "src-tauri/src/audio/windows.rs": {
+      "maxLines": 1099,
+      "reason": "Existing Windows audio backend owns COM interfaces and audio-session locking. Process identity, package metadata and icon extraction have separate modules; the COM owner remains together to preserve apartment and lifetime boundaries."
+    },
+    "src-tauri/src/commands/midi.rs": {
+      "maxLines": 868,
+      "reason": "Existing MIDI route commands preserve preflight, transaction, rollback and disconnect ordering. Connection management and feedback transport are separate midi modules; route transaction extraction needs its own installed-device validation."
+    },
+    "src-tauri/src/commands/virtual_audio.rs": {
+      "maxLines": 656,
+      "reason": "Existing installation and elevation adapter remains together to keep consent, helper result files and restart behavior reviewable. Shared service/payload identifiers now come from protocol."
+    },
+    "src-tauri/src/plugin_api.rs": {
+      "maxLines": 941,
+      "reason": "Existing Tauri plugin API v1 command surface and wire structures remain together for compatibility review. New plugin-specific behavior belongs in authored plugin modules, not this adapter."
+    },
+    "src-tauri/src/run_logger.rs": {
+      "maxLines": 626,
+      "reason": "Existing logger writer, rotation and retention stay together to preserve operator-tool and diagnostics contracts. Inline tests are counted separately and do not inflate this ceiling."
+    },
+    "src-tauri/src/soundboard.rs": {
+      "maxLines": 631,
+      "reason": "Existing decoding, playback and waveform-analysis service retains audio ownership and timing. UI editing and preview coordination are separate controllers; tests are counted separately."
+    },
+    "src-tauri/src/virtual_audio.rs": {
+      "maxLines": 745,
+      "reason": "Desktop virtual-audio stream and status lifecycle retain their current lock and thread boundaries. Service identifiers and wire contracts moved to the shared protocol crate."
+    },
+    "src-tauri/src/voicemeeter.rs": {
+      "maxLines": 1206,
+      "reason": "Existing native Voicemeeter FFI, edition capability tables and parameter API stay together; plugin UI/protocol scheduling is now separate. Keep this module bounded until a dedicated FFI split can preserve DLL lifetime ownership."
+    },
+    "src/features/bindings/bindings.js": {
+      "maxLines": 826,
+      "reason": "Feature composition and compatibility adapter for current callers. List rendering, persistence, edit sessions, learning, macros, curves, feedback and soundboard behavior live in controllers. Explicit callback wiring accounts for most remaining lines. One additional query exposes whether a mapping draft is open so automatic MIDI reconciliation cannot invalidate it. Native MIDI learning and cancellation use a shared session owner so delayed callbacks cannot affect a replacement session."
+    },
+    "src/features/plugins/tabs.js": {
+      "maxLines": 813,
+      "reason": "Existing plugin-store browsing, installation and connection-tab UI remain a bounded feature. Bundled-plugin authoring and runtime policy are separate; store/operator contracts are preserved."
+    },
+    "virtual-audio/service/src/usbip.rs": {
+      "maxLines": 656,
+      "reason": "Existing USB/IP framing and request dispatch form one protocol implementation. Six optional perf-audit hook lines measure worker creation and wake deadlines without changing scheduling. Tests are counted separately; protocol crate shares cross-process contracts without exposing service implementation."
+    },
+    "virtual-audio/setup-helper/src/main.rs": {
+      "maxLines": 614,
+      "reason": "Existing install/uninstall sequence and numeric result-file contract stay together. Approved payload metadata and service identifiers now come from the shared protocol crate."
+    },
+    "src-tauri/src/runtime_helpers.rs": {
+      "maxLines": 650,
+      "reason": "Shared runtime helpers currently group cross-cutting adapters used by the runtime startup and dispatch paths. The module is only modestly above the default ceiling; retain one documented exception until a cohesive helper boundary can be extracted without widening dependencies."
+    },
+    "src-tauri/src/runtime_midi.rs": {
+      "maxLines": 1400,
+      "reason": "MIDI runtime dispatch currently keeps event normalization, routing, translation, modifier application, feedback and output coordination together because their ordering and event ownership are tightly coupled. The exception is explicitly bounded; new independent device services and UI workflows must remain in their own modules. A future split should preserve the single ordered dispatch pipeline and its tests."
+    },
+    "src/features/translations/editor.js": {
+      "maxLines": 700,
+      "reason": "The MIDI Action editor coordinates a single live rule-draft lifecycle: visual rendering, condition editing, validation, preview and ordered commits share the same in-memory rule array. Built-in action templates and live MIDI activity badge timing now live in editor_examples.js and live_input_badges.js. Keep this tighter 700-line ceiling; any new independent workflow must remain in a focused sibling module."
+    }
+  }
+}

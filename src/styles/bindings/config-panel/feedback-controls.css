@@ -1,0 +1,361 @@
+.binding-config-panel--macro-page .binding-config-section--macro {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.binding-config-stack input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.binding-config-toggle-row {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(120, 144, 184, 0.16);
+  background: rgba(11, 18, 28, 0.62);
+}
+
+.binding-config-toggle-row.is-disabled {
+  opacity: 0.62;
+}
+
+.binding-config-select-row {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(120, 144, 184, 0.16);
+  background: rgba(11, 18, 28, 0.62);
+}
+
+.binding-config-select-row.hidden {
+  display: none;
+}
+
+.binding-config-select-row.is-disabled {
+  opacity: 0.58;
+}
+
+.binding-config-toggle-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.binding-config-toggle-title {
+  color: #e3eeff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.binding-config-toggle-help {
+  color: #93a5c4;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.binding-config-toggle {
+  flex: 0 0 auto;
+}
+
+.binding-config-light-select {
+  width: min(170px, 42vw);
+  min-width: 142px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 144, 184, 0.22);
+  background: rgba(6, 11, 18, 0.72);
+  color: #ecf4ff;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.binding-config-light-select:disabled {
+  cursor: default;
+}
+
+.binding-config-indicator-custom {
+  display: grid;
+  grid-template-columns: minmax(108px, 1fr) minmax(72px, 0.72fr) minmax(82px, 0.82fr) 40px 40px;
+  gap: 10px;
+  align-items: end;
+  min-width: 0;
+  padding: 2px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.binding-config-indicator-custom.hidden {
+  display: none;
+}
+
+.binding-config-indicator-custom.is-visible,
+.binding-config-section--button-light.is-indicator-custom .binding-config-indicator-custom {
+  display: grid;
+}
+
+.binding-config-indicator-custom.is-feedback-disabled > .binding-config-indicator-heading,
+.binding-config-indicator-custom.is-feedback-disabled > .binding-config-indicator-field:not(:first-of-type),
+.binding-config-indicator-custom.is-feedback-disabled > .binding-config-indicator-actions {
+  opacity: 0.5;
+}
+
+.binding-config-indicator-heading {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+/* Output destinations are edited directly in their compact list rows. */
+.binding-config-section--outputs { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.binding-config-section--outputs > p, .binding-config-section--modifiers > p { margin: 0; height: 2.7em; min-height: 2.7em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.binding-config-panel--button .binding-config-section--outputs { display: none; }
+.binding-config-outputs-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 8px; }
+/* Reserve the scrollbar in the section padding so rows align with the toolbar. */
+#binding-config-panel .binding-config-outputs-list,
+#binding-config-panel .binding-config-modifiers-list { margin-right: -8px; scrollbar-color: auto; }
+#binding-config-panel .binding-config-outputs-list::-webkit-scrollbar,
+#binding-config-panel .binding-config-modifiers-list::-webkit-scrollbar { width: 8px; }
+.binding-config-panel--fader .binding-config-output-row { grid-template-columns: 16px 24px minmax(76px, 1fr) 256px 32px 32px 32px; gap: 8px; padding: 8px; min-height: 67px; box-sizing: border-box; }
+.binding-config-panel--fader .binding-config-output-row .binding-config-icon-button { width: 32px; min-width: 32px; height: 32px; }
+.binding-config-output-row > .binding-config-output-fields,
+.binding-config-output-row > .binding-config-output-mode,
+.binding-config-output-row > .binding-config-icon-button { align-self: end; }
+.binding-config-output-row .binding-config-output-icon { color: var(--accent, #53b2ff); }
+.binding-config-list-placeholder { flex: 0 0 auto; box-sizing: border-box; }
+.binding-config-list-ghost > .binding-config-modifier-row { height: 100%; box-sizing: border-box; }
+.binding-config-list-ghost .target-menu { display: none; }
+.binding-config-modifier-grip { touch-action: none; }
+.binding-config-output-row .binding-config-midi-device { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.binding-config-output-row .binding-config-midi-control { display: none; }
+.binding-config-output-mode { min-width: 0; display: flex; justify-content: end; }
+.binding-config-output-mode-dropdown .target-display,
+.binding-config-output-mode-dropdown .caret { display: none; }
+.binding-config-panel--fader .binding-config-output-mode-dropdown .target-button { padding: 0; border-radius: 10px; justify-content: center; }
+#binding-config-panel .binding-config-output-mode-dropdown .target-menu { min-width: 160px; }
+.binding-config-output-row .binding-config-light-dropdown { width: 100%; min-width: 0; }
+.binding-config-panel--fader .binding-config-output-row .target-button { width: 100%; height: 32px; min-height: 32px; font-size: 11px; padding: 0 6px; }
+.binding-config-output-row .target-display { white-space: nowrap; }
+.binding-config-output-row .target-display .target-label-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.binding-config-output-row button:disabled { opacity: .45; cursor: default; }
+.binding-config-output-controls.hidden { display: none; }
+.binding-config-output-row .binding-config-output-fields,
+.binding-config-output-row .binding-config-output-fields.binding-config-led-fields { display: grid; grid-template-columns: minmax(0, 1fr) 44px 52px; align-items: end; gap: 8px; min-width: 0; }
+.binding-config-output-row .binding-config-output-fields.is-automatic { grid-template-columns: minmax(0, 1fr); }
+.binding-config-output-row .binding-config-indicator-field { gap: 3px; font-size: 10px; }
+.binding-config-output-row .binding-config-indicator-field > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.binding-config-panel--fader .binding-config-output-row input { height: 32px; border-radius: 10px; padding: 0 4px; font-size: 11px; text-align: center; appearance: textfield; }
+.binding-config-output-row input::-webkit-inner-spin-button, .binding-config-output-row input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.binding-config-section--led { gap: 6px; }
+.binding-config-panel--button .binding-config-section--led { display: none; }
+.binding-config-led-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 164px;
+  align-items: center;
+  gap: 8px;
+}
+.binding-config-feedback-mode .target-button { height: 32px; }
+.binding-config-led-fields {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(64px, .65fr) minmax(64px, .65fr);
+  gap: 10px;
+}
+.binding-config-led-fields.is-automatic { grid-template-columns: 1fr; }
+.binding-config-led-fields.is-existing { grid-template-columns: minmax(180px, 1fr) minmax(56px, .5fr) minmax(56px, .5fr); }
+.binding-config-led-fields .hidden { display: none; }
+.binding-config-section--led > .binding-config-toggle-help {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.binding-config-indicator-field {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  color: #93a5c4;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.binding-config-indicator-field input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 144, 184, 0.22);
+  background: rgba(6, 11, 18, 0.72);
+  color: #ecf4ff;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.binding-config-indicator-actions {
+  display: contents;
+}
+
+.binding-config-indicator-field .binding-config-light-dropdown {
+  width: 100%;
+  min-width: 0;
+}
+
+.binding-config-indicator-field .binding-config-light-dropdown .target-button {
+  min-width: 0;
+}
+
+.binding-config-indicator-actions .binding-config-button {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+}
+
+@media (max-width: 720px) {
+  .binding-config-indicator-custom {
+    grid-template-columns: minmax(104px, 1fr) minmax(68px, 0.7fr) minmax(78px, 0.8fr) 40px 40px;
+  }
+
+  .binding-config-indicator-actions {
+    display: contents;
+  }
+}
+
+.binding-config-light-dropdown {
+  width: min(180px, 42vw);
+  min-width: 150px;
+}
+
+.binding-config-light-dropdown .target-button {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.binding-config-light-dropdown .target-button:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.binding-config-light-dropdown .target-menu {
+  min-width: 150px;
+}
+
+.binding-config-actions {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.binding-config-mode-root {
+  position: relative;
+  display: inline-flex;
+}
+
+.binding-config-mode-trigger {
+  min-width: 40px !important;
+  width: 40px;
+  height: 40px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.binding-config-mode-icon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.binding-config-mode-menu {
+  position: absolute;
+  left: 0;
+  top: auto;
+  bottom: calc(100% + 6px);
+  min-width: 130px;
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #f7f9fe;
+  border: 1px solid #d5dbea;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
+  z-index: 20;
+}
+
+.binding-config-mode-menu.hidden {
+  display: none;
+}
+
+.binding-config-mode-option {
+  width: 100%;
+  height: 40px;
+  border-radius: 8px;
+  text-align: left;
+  padding: 0 10px;
+  font-weight: 600;
+}
+
+.binding-config-label {
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.binding-config-label-main {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.binding-config-inline-badge {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: help;
+}

@@ -1,0 +1,1191 @@
+/* Plugins Page Redesign */
+#plugins-page {
+  gap: 12px;
+  min-height: 0;
+}
+
+#plugins-page .connections-panel-content {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+#plugins-page .connections-panel-body {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+#plugins-page .connections-sidebar {
+  position: relative;
+  width: auto;
+  min-width: 0;
+  padding: 16px 12px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: transparent;
+  border-right: 1px solid var(--control-border);
+}
+
+#plugins-page .connections-content {
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 0 12px 16px;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  overflow: hidden;
+}
+
+#plugins-page .connections-nav-group {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#plugins-page .connections-nav-group-title {
+  padding: 4px 12px 2px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+#plugins-page .connections-nav-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  border-radius: 5px;
+  background: var(--surface-raised);
+  border: 1px solid var(--control-border);
+  box-shadow: inset 3px 0 0 var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#plugins-page .connections-nav-indicator.is-ready {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease;
+}
+
+#plugins-page .connections-nav-item {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+#plugins-page .connections-nav-item:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-primary);
+}
+
+#plugins-page .connections-nav-item.active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+#plugins-page .connections-nav-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+#plugins-page img.connections-nav-icon {
+  border-radius: 5px;
+  padding: 2px;
+  background: var(--surface-muted);
+}
+
+#plugins-page .connections-nav-icon--svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+#plugins-page .connections-nav-icon--svg svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#plugins-page .connections-nav-item.active .connections-nav-icon--svg,
+#plugins-page .connections-nav-item:hover .connections-nav-icon--svg {
+  color: var(--text-primary);
+}
+
+#plugins-page .connections-nav-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#plugins-page .connections-nav-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+#plugins-page .connections-nav-item.active .connections-nav-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+#plugins-page .connection-tab {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+#plugins-page .connection-tab.active {
+  display: flex;
+}
+
+#plugins-page .plugins-browser,
+#plugins-page .plugins-custom-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#plugins-page .plugins-browser-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+#plugins-page .plugins-browser-search {
+  min-width: min(100%, 280px);
+  flex: 1 1 320px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+#plugins-page .plugins-browser-search-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+#plugins-page .plugins-browser-search-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#plugins-page .plugins-browser-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+  padding: 0;
+}
+
+#plugins-page .plugins-browser-search input::placeholder {
+  color: var(--text-muted);
+}
+
+#plugins-page .plugins-browser-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#plugins-page .plugins-browser-sort-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+#plugins-page .plugins-sort-dropdown {
+  min-width: 138px;
+}
+
+#plugins-page .plugins-sort-dropdown .target-button {
+  min-width: 138px;
+  min-height: 40px;
+}
+
+#plugins-page .plugins-browser-install,
+#plugins-page .plugins-browser-action {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 4px;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+#plugins-page .plugins-browser-install {
+  width: 126px;
+  min-width: 126px;
+  background: color-mix(in srgb, var(--accent) 84%, var(--surface) 16%);
+  border-color: color-mix(in srgb, var(--accent) 88%, var(--surface) 12%);
+  color: #fff;
+}
+
+#plugins-page .plugins-browser-install:hover {
+  background: color-mix(in srgb, var(--accent) 90%, var(--surface) 10%);
+  border-color: color-mix(in srgb, var(--accent) 94%, var(--surface) 6%);
+  color: #fff;
+}
+
+#plugins-page .plugins-browser-card-action-row > .plugins-browser-action {
+  width: 148px;
+  min-width: 148px;
+  max-width: 148px;
+}
+
+#plugins-page .plugins-browser-action:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-primary);
+}
+
+#plugins-page .plugins-browser-action.is-accent {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#plugins-page .plugins-browser-action.is-danger {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+#plugins-page .plugins-browser-icon-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--control-border);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+#plugins-page .plugins-browser-icon-button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#plugins-page .plugins-browser-icon-button:hover {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border-strong);
+  color: var(--text-secondary);
+}
+
+#plugins-page .plugins-browser-icon-button.is-danger:hover,
+#plugins-page .plugins-browser-icon-button.is-danger.is-confirming {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+#plugins-page .plugins-browser-action.is-panel {
+  color: var(--accent);
+}
+
+#plugins-page .plugins-browser-action.is-disabled,
+#plugins-page .plugins-browser-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#plugins-page .plugins-browser-status {
+  display: none !important;
+}
+
+#plugins-page .plugins-browser-status.hidden {
+  display: none;
+}
+
+#plugins-page .plugins-browser-status.success {
+  color: var(--success);
+}
+
+#plugins-page .plugins-browser-status.error {
+  color: var(--danger);
+}
+
+#plugins-page .plugins-browser-scroll,
+#plugins-page .plugins-custom-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+#plugins-page .plugins-browser-scroll {
+  scrollbar-gutter: stable;
+}
+
+#plugins-page .plugins-browser-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#plugins-page .plugins-browser-card {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 210px;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 108px;
+  border-radius: 5px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-raised);
+  align-items: start;
+}
+
+#plugins-page .plugins-browser-card-media {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+#plugins-page .plugins-browser-card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
+  padding: 6px;
+  background: var(--surface-muted);
+  object-fit: contain;
+}
+
+#plugins-page .plugins-browser-card-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#plugins-page .plugins-browser-card-title-wrap {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#plugins-page .plugins-browser-card-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+#plugins-page .plugins-browser-version {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#plugins-page .plugins-browser-version--update {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+#plugins-page .plugins-browser-card-description {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#plugins-page .plugins-browser-card-meta {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#plugins-page .plugins-browser-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#plugins-page .plugins-browser-tag {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#plugins-page .plugins-browser-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  justify-content: flex-start;
+  min-height: 100%;
+  width: 210px;
+  min-width: 210px;
+}
+
+#plugins-page .plugins-browser-card-action-row {
+  display: grid;
+  grid-template-columns: 148px 44px;
+  align-items: center;
+  justify-content: flex-end;
+  column-gap: 18px;
+  min-height: 40px;
+  width: 100%;
+  align-self: stretch;
+}
+
+#plugins-page .plugins-browser-action-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+#plugins-page .plugins-browser-action-slot--panel {
+  width: 148px;
+}
+
+#plugins-page .plugins-browser-action-slot--panel > .plugins-browser-action {
+  width: 148px;
+  min-width: 148px;
+  max-width: 148px;
+}
+
+#plugins-page .plugins-browser-action-slot--toggle {
+  width: 44px;
+}
+
+#plugins-page .plugins-browser-action-spacer {
+  width: 148px;
+  min-width: 148px;
+  height: 40px;
+  min-height: 40px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#plugins-page .plugins-browser-toggle {
+  flex: 0 0 auto;
+}
+
+#plugins-page .plugins-browser-toggle-spacer {
+  width: 44px;
+  height: 24px;
+  min-height: 24px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#plugins-page .plugins-browser-empty {
+  padding: 30px 18px;
+  border-radius: 5px;
+  border: 1px dashed var(--control-border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+#plugins-page .plugins-browser-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--control-border);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+#plugins-page .plugins-custom-shell {
+  padding: 2px 0;
+}
+
+#plugins-page .plugins-custom-content {
+  padding: 6px 2px 0;
+}
+
+#plugins-page .plugins-custom-content > *:first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 1080px) {
+  #plugins-page .connections-panel-body {
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+
+  #plugins-page .plugins-browser-card {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  #plugins-page .plugins-browser-card-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  #plugins-page .plugins-browser-toggle {
+    margin: 0;
+  }
+}
+
+@media (max-width: 820px) {
+  #plugins-page .connections-panel-body {
+    grid-template-columns: 1fr;
+  }
+
+  #plugins-page .connections-sidebar {
+    padding: 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--control-border);
+  }
+
+  #plugins-page .connections-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  #plugins-page .connections-nav-group-title {
+    width: 100%;
+    padding-left: 2px;
+  }
+
+  #plugins-page .connections-nav-item {
+    width: auto;
+    min-width: 160px;
+    flex: 1 1 160px;
+  }
+
+  #plugins-page .connections-content {
+    padding: 16px;
+  }
+
+  #plugins-page .plugins-browser-toolbar {
+    align-items: stretch;
+  }
+
+  #plugins-page .plugins-browser-search,
+  #plugins-page .plugins-browser-toolbar-actions {
+    width: 100%;
+  }
+
+  #plugins-page .plugins-browser-toolbar-actions {
+    justify-content: stretch;
+  }
+
+  #plugins-page .plugins-browser-sort-wrap,
+  #plugins-page .plugins-browser-install {
+    flex: 1 1 100%;
+  }
+
+  #plugins-page .plugins-browser-sort {
+    width: 100%;
+  }
+
+  #plugins-page .plugins-browser-card {
+    grid-template-columns: 1fr;
+  }
+
+  #plugins-page .plugins-browser-card-media {
+    justify-content: flex-start;
+  }
+}
+
+body[data-theme] .target-divider,
+body[data-theme] .binding-config-title,
+body[data-theme] .alert-panel-body p,
+body[data-theme] .learn-panel-body {
+  color: var(--text-secondary);
+}
+
+body[data-theme] .target-panel .target-option {
+  background: var(--control-bg);
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+body[data-theme] .target-panel .target-option:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border);
+}
+
+body[data-theme] .target-panel .target-option.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+body[data-theme] .target-panel .target-option.selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-strong);
+}
+
+body[data-theme] .target-panel .target-option:disabled,
+body[data-theme] .target-panel .target-option.unavailable {
+  background: var(--surface-muted);
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+body[data-theme] .target-panel .target-label,
+body[data-theme] .target-panel .target-label-main {
+  color: inherit;
+}
+
+body[data-theme] .target-panel .target-tag,
+body[data-theme] .target-panel .target-badge {
+  background: var(--chip-bg);
+  border-color: var(--chip-border);
+  color: var(--chip-text);
+}
+
+body[data-theme] .target-panel .target-option.selected .target-tag,
+body[data-theme] .target-panel .target-option.selected .target-badge {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+body[data-theme] .binding-config-row input[type="text"],
+body[data-theme] .binding-config-label,
+body[data-theme] .binding-config-mode-trigger,
+body[data-theme] .binding-config-mode-option,
+body[data-theme] .binding-config-row .midi-device-dropdown .target-button,
+body[data-theme] .binding-config-actions button,
+body[data-theme] .binding-config-button,
+body[data-theme] .binding-config-custom-editor,
+body[data-theme] .binding-config-custom-surface,
+body[data-theme] .binding-config-preview-summary-value,
+body[data-theme] .learn-panel-actions button,
+body[data-theme] .alert-panel-actions button,
+body[data-theme] .alert-panel-actions .secondary {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--text-primary);
+}
+
+body[data-theme] .binding-config-row input[type="text"]:focus,
+body[data-theme] .binding-config-mode-trigger:hover,
+body[data-theme] .binding-config-mode-option:hover,
+body[data-theme] .binding-config-row .midi-device-dropdown .target-button:hover,
+body[data-theme] .binding-config-actions button:hover,
+body[data-theme] .binding-config-button:hover,
+body[data-theme] .learn-panel-actions button:hover,
+body[data-theme] .alert-panel-actions button:hover,
+body[data-theme] .alert-panel-actions .secondary:hover {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border-strong);
+}
+
+body[data-theme] .alert-panel-actions .danger-button {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+body[data-theme] .alert-panel-actions .danger-button:hover {
+  background: color-mix(in srgb, var(--danger-soft) 86%, var(--surface) 14%);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+body[data-theme] .learn-panel-actions,
+body[data-theme] .alert-panel-actions {
+  justify-content: center;
+}
+
+body[data-theme] .learn-panel-actions button,
+body[data-theme] .alert-panel-actions button {
+  min-width: 160px;
+}
+
+body[data-theme] .learn-panel-actions .secondary,
+body[data-theme] .alert-panel-actions .secondary {
+  min-width: 128px;
+}
+
+body[data-theme] .binding-config-inline-badge,
+body[data-theme] .binding-config-mode-option.is-selected,
+body[data-theme] .binding-config-row .midi-device-dropdown .target-option.selected,
+body[data-theme] .binding-config-preview-tag {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+body[data-theme] .binding-config-mode-menu,
+body[data-theme] .binding-config-row .midi-device-dropdown .target-menu {
+  background: var(--surface-raised);
+  border-color: var(--control-border);
+  box-shadow: var(--shadow-raised);
+}
+
+body[data-theme] .binding-config-section,
+body[data-theme] .binding-config-preview-shell,
+body[data-theme] .binding-config-preview-stage,
+body[data-theme] .binding-config-preview-track,
+body[data-theme] .binding-config-preview-learn-shell {
+  border-color: var(--control-border);
+}
+
+body[data-theme] .binding-config-curve-card {
+  border-color: var(--control-border);
+  color: var(--text-primary);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-muted) 70%, var(--surface-raised)) 0%, var(--surface) 100%);
+}
+
+body[data-theme] .binding-config-curve-card.is-selected {
+  border-color: var(--accent);
+}
+
+#plugins-page .plugins-browser-install.hidden {
+  display: none;
+}
+
+#plugins-page .plugins-browser-compatibility {
+  color: var(--warning, #f0b35a);
+  font-size: 12px;
+  margin-top: 5px;
+}
+
+body[data-theme] .binding-config-curve-card-visual path,
+body[data-theme] .binding-config-curve-card-visual polyline {
+  stroke: var(--accent);
+}
+
+body[data-theme] .binding-config-curve-card-point {
+  stroke: var(--text-primary);
+}
+
+body[data-theme] .binding-config-content {
+  background: var(--surface-raised);
+  border-color: var(--control-border);
+}
+
+body[data-theme] .binding-config-section,
+body[data-theme] .binding-config-preview-shell {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, var(--surface-raised)) 0%, var(--surface) 100%);
+}
+
+body[data-theme] .binding-config-preview-learn-shell,
+body[data-theme] .binding-config-preview-stage {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-subtle) 82%, var(--surface-raised)) 0%, var(--surface) 100%);
+}
+
+body[data-theme] .binding-config-preview-track,
+body[data-theme] .binding-config-preview-summary-value,
+body[data-theme] .binding-config-label {
+  background: var(--control-bg);
+}
+
+body[data-theme] .binding-config-preview-fill {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 76%, white) 0%, var(--accent) 100%);
+  box-shadow: none;
+}
+
+body[data-theme] .binding-config-preview-thumb {
+  background: linear-gradient(180deg, var(--surface-raised) 0%, var(--surface-muted) 100%);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--control-border));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+body[data-theme] .binding-config-button--primary {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--control-border));
+  color: var(--accent-strong);
+}
+
+body[data-theme] .binding-config-button--primary:hover {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-raised) 30%);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+body[data-theme] #binding-config-mute-learn,
+body[data-theme] #binding-config-assign-learn {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--control-border));
+  color: var(--accent-strong);
+}
+
+body[data-theme] #binding-config-mute-learn:hover,
+body[data-theme] #binding-config-assign-learn:hover {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-raised) 30%);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+body[data-theme] .binding-config-button--secondary {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--text-primary);
+}
+
+body[data-theme] .binding-config-button--secondary:hover {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border-strong);
+}
+
+body[data-theme] .binding-config-title,
+body[data-theme] .binding-config-custom-title,
+body[data-theme] .binding-config-preview-target-label,
+body[data-theme] .binding-config-preview-summary-value,
+body[data-theme] .binding-config-preview-value {
+  color: var(--text-primary);
+}
+
+body[data-theme] .binding-config-curve-help,
+body[data-theme] .binding-config-preview-status,
+body[data-theme] .binding-config-preview-learn-indicator,
+body[data-theme] .binding-config-preview-summary-label {
+  color: var(--text-secondary);
+}
+
+body[data-theme="light"] .binding-config-preview-target-icon img {
+  filter: none;
+}
+
+body[data-theme="light"] .binding-config-preview-target-icon {
+  background: color-mix(in srgb, white 86%, var(--surface-raised) 14%);
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--control-border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+body[data-theme] .binding-row,
+body[data-theme] .list-item.binding-item {
+  background: var(--surface);
+  border-color: var(--control-border);
+  box-shadow: none;
+}
+
+body[data-theme] .binding-row:hover,
+body[data-theme] .list-item.binding-item:hover {
+  background: var(--surface-muted);
+}
+
+body[data-theme] .binding-name,
+body[data-theme] .binding-name-input,
+body[data-theme] .binding-control-cell,
+body[data-theme] .mode-dropdown .target-button,
+body[data-theme] .binding-row .target-button,
+body[data-theme] .dropdown-item,
+body[data-theme] .dropdown-item button,
+body[data-theme] .dropdown-item button:first-child {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--text-primary);
+}
+
+body[data-theme] .dropdown-item:hover,
+body[data-theme] .dropdown-item button:hover,
+body[data-theme] .dropdown-item button:first-child:hover,
+body[data-theme] .mode-dropdown .target-button:hover,
+body[data-theme] .binding-row .target-button:hover {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border-strong);
+  color: var(--text-primary);
+}
+
+body[data-theme] .dropdown-item.confirming,
+body[data-theme] .dropdown-item button.delete.confirm {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+body[data-theme] * {
+  scrollbar-color: var(--control-border-strong) var(--surface-raised);
+}
+
+body[data-theme] *::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+body[data-theme] *::-webkit-scrollbar-track {
+  background: var(--surface-raised);
+  border-radius: 10px;
+}
+
+body[data-theme] *::-webkit-scrollbar-thumb {
+  background: var(--control-border-strong);
+  border: 2px solid var(--surface-raised);
+  border-radius: 10px;
+}
+
+body[data-theme] *::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+body[data-theme] *::-webkit-scrollbar-corner {
+  background: var(--surface-raised);
+}
+
+body[data-theme] .osd-position-picker {
+  background: var(--surface-subtle);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-soft);
+}
+
+body[data-theme] .osd-position-dot {
+  background: var(--surface-muted);
+  border-color: var(--control-border-strong);
+  box-shadow: none;
+}
+
+body[data-theme] .osd-position-dot.selected {
+  background: var(--text-primary);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+body[data-theme] .bindings-empty,
+body[data-theme] .profile-page-empty,
+body[data-theme] .plugins-store-empty,
+body[data-theme] .plugins-manager-loading {
+  background: var(--surface-raised);
+  border-color: var(--control-border);
+  color: var(--text-muted);
+}
+
+body[data-theme] .binding-placeholder,
+body[data-theme] .binding-ghost {
+  background: var(--surface-muted);
+  border-color: var(--control-border-strong);
+  box-shadow: var(--shadow-raised);
+}
+
+body[data-theme] .profile-page-row {
+  background: var(--surface-raised);
+  border-color: var(--control-border);
+}
+
+body[data-theme] .profile-page-row.active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+body[data-theme] .profile-page-name {
+  color: var(--text-primary);
+}
+
+body[data-theme] .profile-page-meta {
+  color: var(--text-muted);
+}
+
+body[data-theme] .profile-select .dropdown,
+body[data-theme] .target-dropdown .target-menu,
+body[data-theme] .dropdown {
+  background: var(--surface-raised);
+  border-color: var(--control-border);
+  box-shadow: var(--shadow-raised);
+}
+
+body[data-theme] .profile-select .dropdown-item.create input {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--text-primary);
+}
+
+body[data-theme] .dropdown-item button.icon-action,
+body[data-theme] .profile-select .dropdown-item button.icon-action {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--text-secondary);
+}
+
+body[data-theme] .dropdown-item button.icon-action:hover,
+body[data-theme] .profile-select .dropdown-item button.icon-action:hover {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border-strong);
+  color: var(--text-primary);
+}
+
+body[data-theme] .binding-add-button,
+body[data-theme] .binding-type-filter,
+body[data-theme] .binding-search-field,
+body[data-theme] .topbar .midi-device-dropdown .target-button,
+body[data-theme] .topbar .midi-device-status,
+body[data-theme] .profile-select .select-button {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--text-primary);
+}
+
+body[data-theme] .binding-add-button {
+  color: var(--accent);
+}
+
+body[data-theme] .binding-add-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent);
+  outline-offset: 2px;
+}
+
+body[data-theme] .binding-add-button:hover,
+body[data-theme] .binding-search-field:focus-within,
+body[data-theme] .topbar .midi-device-dropdown .target-button:hover,
+body[data-theme] .profile-select .select-button:hover {
+  background: var(--control-bg-hover);
+  border-color: var(--control-border-strong);
+}
+
+body[data-theme] .topbar {
+  display: grid;
+  grid-template-columns:
+    minmax(320px, 0.95fr)
+    1px
+    minmax(330px, 1fr)
+    minmax(330px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-left: 36px;
+  padding-right: 26px;
+}
+
+body[data-theme] .topbar.has-update {
+  grid-template-columns:
+    minmax(320px, 0.95fr)
+    1px
+    minmax(330px, 1fr)
+    minmax(330px, 1fr)
+    auto;
+  align-items: center;
+  gap: 12px;
+  padding-left: 36px;
+  padding-right: 26px;
+}
+
+body[data-theme] .topbar:not(.has-update) .topbar-actions {
+  display: none;
+}
+
+body[data-theme] .topbar-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+body[data-theme] .profile-select,
+body[data-theme] .topbar .midi-device-dropdown,
+body[data-theme] .topbar .midi-device-status {
+  width: 100%;
+  min-width: 0;
+}
+
+body[data-theme] .topbar-icon-button {
+  margin-left: 0;
+}

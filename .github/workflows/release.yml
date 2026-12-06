@@ -1,0 +1,14 @@
+name: WolfMIDI Release (disabled pending WolfMIDI infrastructure)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: false
+    runs-on: windows-latest
+    steps:
+      - run: echo "Release publishing is disabled until WolfMIDI has its own repository, signing key, updater feed, and release metadata."

@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WolfMIDI</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body class="dark-mode" data-theme="dark">
+  <div class="app-shell sidebar-collapsed">
+    <aside class="app-sidebar" aria-label="Primary navigation" data-i18n-aria-label="app.nav.primary">
+      <div class="sidebar-brand">
+        <img class="app-logo app-logo--theme" data-theme-logo data-dark-src="assets/WolfMIDI.png" data-light-src="assets/WolfMIDI-light.png" alt="WolfMIDI logo" />
+        <span class="app-name">WolfMIDI</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="sidebar-nav-indicator" aria-hidden="true"></div>
+        <button class="sidebar-nav-item active" type="button" data-page="bindings" aria-current="page" aria-label="Bindings" title="Bindings" data-i18n-aria-label="app.nav.bindings" data-i18n-title="app.nav.bindings">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M6 4v16M12 4v16M18 4v16M4 8h4M10 15h4M16 11h4" />
+            </svg>
+          </span>
+          <span class="nav-label" data-i18n="app.nav.bindings">Bindings</span>
+        </button>
+        <button id="connections-button" class="sidebar-nav-item" type="button" data-page="plugins" aria-label="Plugins" title="Plugins" data-i18n-aria-label="app.nav.plugins" data-i18n-title="app.nav.plugins">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M8 4v5M16 4v5M7 9h10v4a5 5 0 0 1-10 0V9ZM12 18v2" />
+            </svg>
+          </span>
+          <span class="nav-label" data-i18n="app.nav.plugins">Plugins</span>
+        </button>
+        <button class="sidebar-nav-item" type="button" data-page="settings" aria-label="Settings" title="Settings" data-i18n-aria-label="app.nav.settings" data-i18n-title="app.nav.settings">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+              <path d="M15.5 5.5 17 4l3 3-1.5 1.5M8.5 5.5 7 4 4 7l1.5 1.5M15.5 18.5 17 20l3-3-1.5-1.5M8.5 18.5 7 20l-3-3 1.5-1.5M20 12h-2M6 12H4M12 4v2M12 18v2" />
+            </svg>
+          </span>
+          <span class="nav-label" data-i18n="app.nav.settings">Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer" aria-label="Application information" data-i18n-aria-label="app.info">
+        <div class="sidebar-footer-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 10v6"></path>
+            <path d="M12 7.25h.01"></path>
+          </svg>
+        </div>
+        <div class="sidebar-footer-meta">
+          <span class="sidebar-footer-version-label" data-i18n="app.version">Version</span>
+          <span id="sidebar-app-version" class="sidebar-footer-version">v-</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-workspace">
+      <header class="topbar">
+        <div class="topbar-field profile-topbar-field">
+          <span class="topbar-label" data-i18n="topbar.profile">Profile</span>
+          <div class="profile-select" id="profiles-dropdown">
+            <button id="profile-toggle" class="select-button" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <span id="profile-current" data-i18n="topbar.defaultProfile">Default</span>
+              <span class="caret" aria-hidden="true">▾</span>
+            </button>
+            <div id="profile-list" class="dropdown hidden"></div>
+          </div>
+        </div>
+        <div class="topbar-divider" aria-hidden="true"></div>
+        <div class="topbar-field">
+          <label class="topbar-label" for="midi-device" data-i18n="topbar.inputDevice">Input Device(s)</label>
+          <select id="midi-device" title="Input Device(s)" data-i18n-title="topbar.inputDevice"></select>
+        </div>
+        <div class="topbar-field">
+          <label class="topbar-label" for="midi-output-device" data-i18n="topbar.outputDevice">Output Device(s)</label>
+          <select id="midi-output-device" title="Output Device(s)" data-i18n-title="topbar.outputDevice"></select>
+        </div>
+        <div class="topbar-actions">
+          <button id="topbar-update-button" class="topbar-icon-button topbar-update-button hidden" type="button" aria-label="Update available" title="Update available" data-i18n-aria-label="topbar.updateAvailable" data-i18n-title="topbar.updateAvailable">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 4v10" />
+              <path d="M8 10l4 4 4-4" />
+              <path d="M5 19h14" />
+            </svg>
+            <span class="update-dot" aria-hidden="true"></span>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <div id="alert-overlay" class="target-panel hidden">
+          <div class="target-panel-content alert-panel-content">
+            <div class="target-panel-header">
+              <span id="alert-title" data-i18n="alert.title">Alert</span>
+              <button id="alert-close" type="button" class="target-panel-close">x</button>
+            </div>
+            <div class="alert-panel-body">
+              <p id="alert-message"></p>
+              <div class="alert-panel-actions">
+                <button id="alert-secondary" type="button" class="secondary hidden" data-i18n="common.skip">Skip</button>
+                <button id="alert-cancel" type="button" class="secondary hidden" data-i18n="common.cancel">Cancel</button>
+                <button id="alert-ok" type="button" data-i18n="common.ok">OK</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <section id="main-screen" class="app-page active" data-page-panel="bindings">
+          <div class="bindings-workspace-titlebar">
+            <div>
+              <h1>Bindings</h1>
+              <p>Manage your original device bindings and advanced MIDI-triggered actions together.</p>
+            </div>
+            <div class="bindings-workspace-title-actions">
+              <span class="bindings-workspace-count-note">One workspace · Three focused views</span>
+            </div>
+          </div>
+          <nav id="bindings-workspace-tabs" class="bindings-workspace-tabs" role="tablist" aria-label="Binding views">
+            <button id="bindings-view-hardware" class="bindings-workspace-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="bindings-workspace-content" data-bindings-view="hardware">Device bindings</button>
+            <button id="bindings-view-actions" class="bindings-workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="bindings-workspace-content" data-bindings-view="actions">MIDI actions</button>
+            <button id="bindings-view-processing" class="bindings-workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="bindings-workspace-content" data-bindings-view="processing">Processing &amp; filters</button>
+          </nav>
+          <div id="bindings-workspace-content" class="bindings-workspace-content" data-view="hardware" role="tabpanel" aria-label="Bindings editor">
+            <section id="bindings-hardware-view" class="bindings-workspace-view" data-bindings-view-panel="hardware">
+            <div class="bindings-workspace-section-heading">
+              <div>
+                <h2>Device bindings</h2>
+                <p>Original MIDIMaster hardware controls and their audio, application, and device targets.</p>
+              </div>
+              <div class="bindings-toolbar">
+              <div id="binding-type-filter" class="binding-type-filter" role="group" aria-label="Filter bindings" title="Filter bindings" data-i18n-aria-label="bindings.typeFilterLabel" data-i18n-title="bindings.typeFilterLabel">
+                <button type="button" class="binding-type-segment selected" aria-pressed="true" data-filter="all" data-i18n="bindings.filterAll">All</button>
+                <button type="button" class="binding-type-segment" aria-pressed="false" data-filter="faders" data-i18n="bindings.filterFaders">Faders</button>
+                <button type="button" class="binding-type-segment" aria-pressed="false" data-filter="buttons" data-i18n="bindings.filterButtons">Buttons</button>
+              </div>
+              <label class="binding-search-field">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="m21 21-4.3-4.3M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z" />
+                </svg>
+                <input id="binding-search" type="search" placeholder="Search bindings..." autocomplete="off" data-i18n-placeholder="bindings.searchPlaceholder" />
+              </label>
+              <button id="binding-add-footer-button" type="button" class="binding-add-button">
+                <span data-i18n="bindings.addBinding">Add Binding</span>
+              </button>
+              <div id="binding-density-toggle" class="binding-density-toggle" role="group" aria-label="Binding view density" data-i18n-aria-label="bindings.viewDensityLabel">
+                <button type="button" class="binding-density-option selected" data-density="comfortable" aria-pressed="true" aria-label="Comfortable view" title="Comfortable view" data-i18n-aria-label="bindings.comfortableView" data-i18n-title="bindings.comfortableView">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M5 5h14v5H5zM5 14h14v5H5z" />
+                  </svg>
+                </button>
+                <button type="button" class="binding-density-option" data-density="compact" aria-pressed="false" aria-label="Compact view" title="Compact view" data-i18n-aria-label="bindings.compactView" data-i18n-title="bindings.compactView">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M5 4h14v3H5zM5 10.5h14v3H5zM5 17h14v3H5z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            </div>
+            
+
+          <div class="midi-inline-status visually-hidden" id="midi-status" data-i18n="bindings.selectDevices">Select input and output devices</div>
+
+          <div class="bindings-card">
+            <div class="binding-headers">
+              <span class="binding-drag-header" aria-label="Reorder" data-i18n-aria-label="bindings.reorder"></span>
+              <span data-i18n="common.name">Name</span>
+              <span data-i18n="bindings.mode">Mode</span>
+              <span data-i18n="common.target">Target</span>
+              <span data-i18n="common.value">Value</span>
+              <span class="binding-actions-header" data-i18n="common.actions">Actions</span>
+            </div>
+            <div id="bindings" class="list">
+              <div class="bindings-empty" data-i18n="bindings.loading">Loading bindings...</div>
+            </div>
+          </div>
+        
+          </section>
+            <section id="translations-page" class="bindings-workspace-view bindings-workspace-actions hidden" data-bindings-view-panel="actions">
+          <div class="bindings-workspace-section-heading translations-heading">
+            <div>
+              <h2>MIDI Actions</h2>
+              <p>Turn any MIDI control into keyboard shortcuts, mouse actions, macros, scripts, MIDI or OSC output. Add keyboard, mouse, automation, MIDI, and OSC behaviors to the same hardware signals used by your existing bindings.</p>
+            </div>
+            <div class="translations-heading-actions">
+              <button id="translations-load" type="button" class="secondary-action">Reload profile</button>
+              <button id="translations-save" type="button" class="binding-add-button">Save now</button>
+              <span id="translations-status" role="status" aria-live="polite">Loading active profile…</span>
+            </div>
+          </div>
+          <div class="translations-workspace">
+            <section class="translations-rules-section" aria-labelledby="translations-rules-title">
+              <div class="translation-list-toolbar">
+                <div>
+                  <span class="translations-eyebrow">YOUR CONFIGURATION</span>
+                  <h2 id="translations-rules-title">Your MIDI actions</h2>
+                  <p>Each row is one action for an incoming MIDI signal. Matching rules run in order; one signal can trigger several actions.</p>
+                </div>
+                <div class="translations-rules-actions">
+                  <button id="translations-builder-open" type="button" class="binding-add-button" aria-controls="translations-quickstart" aria-expanded="false">＋ Add MIDI action</button><button id="translations-add-empty" type="button" class="secondary-action">Advanced rule</button>
+                </div>
+                <div class="translation-list-filters">
+                  <label for="translations-filter">Search rules<input id="translations-filter" type="search" placeholder="Name, device, action, application…" autocomplete="off"></label>
+                  <label for="translations-enabled-filter">Show<select id="translations-enabled-filter"><option value="all">All rules</option><option value="enabled">Enabled only</option><option value="disabled">Disabled only</option></select></label>
+                </div>
+              </div>
+              <div id="translations-visual-list" class="translation-rule-list"></div>
+            </section>
+
+            <details id="translations-quickstart" class="translations-quickstart">
+              <summary class="translations-quickstart-summary">
+                <span class="translations-quickstart-summary-icon" aria-hidden="true">＋</span>
+                <span><strong>Create a MIDI action</strong><small>Learn a control, choose matching values, then select an action.</small></span>
+                <span class="translations-quickstart-summary-caret" aria-hidden="true">⌄</span>
+              </summary>
+              <div class="translations-quickstart-body">
+              <div class="translations-section-heading">
+                <div>
+                  <span class="translations-eyebrow">QUICK SETUP</span>
+                  <h2 id="translations-quickstart-title">Create a MIDI action</h2>
+                  <p>Choose the signal, decide which value should trigger it, then choose what WolfMIDI should do. Example: learn CC 48, add values <strong>0, 1 → LEFT</strong>, then <strong>126, 127 → RIGHT</strong>. Every matching MIDI message triggers, even when its value repeats. Without MIDI Learn, the rule listens to that signal from any input device.</p>
+                </div>
+                
+              </div>
+              <div class="translations-quick-grid">
+                <div class="translations-quick-step translations-input-signal-step">
+                  <span class="translations-step-number">1</span>
+                  <div class="translations-quick-step-heading">
+                    <h3>Input signal</h3>
+                    <button id="translations-quick-learn" class="binding-add-button translations-learn-button" type="button">Learn from my MIDI controller</button>
+                  </div>
+                  <div id="translations-quick-learned" class="translations-learned-signal" aria-live="polite">No signal learned yet. You can enter a controller number manually.</div>
+                  <div class="translations-quick-fields">
+                    <label>Message type<select id="translations-quick-message"><option value="ControlChange">Control Change (CC)</option><option value="Note">Note</option><option value="PitchBend">Pitch Bend</option><option value="ProgramChange">Program Change</option><option value="ChannelPressure">Channel Pressure</option></select></label>
+                    <label id="translations-quick-controller-label"><span>CC / note number</span><input id="translations-quick-controller" type="number" min="0" max="127" step="1" value="1"></label>
+                    <label>Channel<select id="translations-quick-channel"><option value="">Any channel</option></select></label>
+                  </div>
+                </div>
+                <div class="translations-quick-step">
+                  <span class="translations-step-number">2</span>
+                  <h3>When should it trigger?</h3>
+                  <div class="translations-quick-fields">
+                    <label>Incoming value<select id="translations-quick-condition"><option value="any">Any value (continuous)</option><option value="oneOf" selected>One or more exact values</option><option value="exact">Exactly equals</option><option value="range">Inside a range</option><option value="greaterThan">Greater than</option><option value="lessThan">Less than</option></select></label>
+                    <label id="translations-quick-values-label">Values<input id="translations-quick-values" type="text" inputmode="numeric" autocomplete="off" placeholder="Paste values: 1 1 0 0 126 127" value="0, 1"></label>
+                    <label id="translations-quick-value-label" class="hidden">Value<input id="translations-quick-value" type="number" min="0" max="127" step="1" value="1"></label>
+                    <label id="translations-quick-range-min-label" class="hidden">Minimum<input id="translations-quick-range-min" type="number" min="0" max="127" step="1" value="0"></label>
+                    <label id="translations-quick-range-max-label" class="hidden">Maximum<input id="translations-quick-range-max" type="number" min="0" max="127" step="1" value="127"></label>
+                  </div>
+                  <p class="translations-help">You can paste a raw MIDI value stream here. Duplicate numbers are collapsed in the rule because a value only needs to be listed once; the action still fires for every matching incoming message, including repeats.</p>
+                </div>
+                <div class="translations-quick-step">
+                  <span class="translations-step-number">3</span>
+                  <h3>What should happen?</h3>
+                  <div class="translations-quick-fields">
+                    <label>Action<select id="translations-quick-action"></select></label>
+                    <div id="translations-quick-action-fields" class="translations-quick-action-fields"></div>
+                  </div>
+                </div>
+                <div class="translations-quick-step">
+                  <span class="translations-step-number">4</span>
+                  <h3>Where should it apply?</h3>
+                  <div class="translations-quick-fields">
+                    <label>Application scope<select id="translations-quick-scope"><option value="global">Everywhere (global)</option><option value="focused">Only when an app is focused</option><option value="running">While an app is running</option><option value="notRunning">When an app is not running</option></select></label>
+                    <label>Cooldown after trigger (seconds)<input id="translations-quick-cooldown" type="number" min="0" max="3600" step="0.01" value="0"></label>
+                    <div id="translations-quick-application-fields" class="translations-quick-action-fields hidden"></div>
+                  </div>
+                  <p class="translations-help">Global is the default. Choose an application to make this rule app-specific. Cooldown is per rule; 0 means no cooldown, so repeated matching MIDI messages are all processed.</p>
+                </div>
+              </div>
+              <div class="translations-quick-footer">
+                <div class="translations-quick-footer-options">
+                  <label class="translations-inline-check"><input id="translations-quick-consume" type="checkbox"> Stop later bindings when this rule matches</label>
+                  <small>Leave this unchecked to let your existing volume/audio binding keep receiving the fader too.</small>
+                </div>
+                <div class="translations-quick-footer-actions">
+                  <button id="translations-quick-add" type="button" class="binding-add-button translations-primary-button">Add MIDI action</button>
+                </div>
+              </div>
+            </div>
+            </details>
+
+            <details class="translations-secondary-section">
+              <summary>Examples and advanced tools</summary>
+              <p>Optional templates, scripting tests, MIDI output examples, and the raw configuration editor. Most users do not need these for normal MIDI-to-action mappings.</p>
+              <div class="translations-advanced-actions">
+                <button id="translations-add-example" type="button" class="secondary-action">Fader value bands example</button>
+                <button id="translations-add-keyhold" type="button" class="secondary-action">Held-key fader example</button>
+                <button id="translations-learn" type="button" class="secondary-action">Learn input for selected rule</button>
+                <button id="translations-add-mouse" type="button" class="secondary-action">Relative mouse mapping</button>
+                <button id="translations-add-mouse-position" type="button" class="secondary-action">Absolute mouse X/Y pair</button>
+                <button id="translations-add-script" type="button" class="secondary-action">External script mapping</button>
+                <button id="translations-add-embedded-script" type="button" class="secondary-action">Embedded Wolf script</button>
+                <button id="translations-test-script" type="button" class="secondary-action">Validate selected script</button>
+                <button id="translations-run-script-test" type="button" class="secondary-action">Test with simulated MIDI</button>
+                <button id="translations-add-midi" type="button" class="secondary-action">MIDI CC output</button>
+                <button id="translations-add-program" type="button" class="secondary-action">Program Change output</button>
+                <button id="translations-add-sysex" type="button" class="secondary-action">SysEx output</button>
+                <button id="translations-add-osc" type="button" class="secondary-action">OSC output</button>
+                <button id="translations-add-app" type="button" class="secondary-action">App-specific example</button>
+              </div>
+              <label for="translations-selected">Selected rule for MIDI learn and script testing</label>
+              <select id="translations-selected" class="translations-selected-select"><option value="">Load a profile first</option></select>
+              <details class="translations-dev-tools">
+                <summary>Script simulator (dry run only)</summary>
+                <p>Embedded scripts execute in dry-run mode. No keyboard, mouse, MIDI, or OSC output is sent.</p>
+                <div class="translations-quick-fields">
+                  <label>Normalized value<input id="translation-sim-value" type="number" min="0" max="1" step="0.01" value="0.75"></label>
+                  <label>Previous value<input id="translation-sim-previous" type="number" min="0" max="1" step="0.01" value="0.5"></label>
+                  <label>Raw MIDI value<input id="translation-sim-raw" type="number" min="0" max="16383" step="1" value="96"></label>
+                  <label>Channel<input id="translation-sim-channel" type="number" min="0" max="15" step="1" value="0"></label>
+                  <label>Controller / note<input id="translation-sim-controller" type="number" min="0" max="127" step="1" value="0"></label>
+                  <label>Device ID<input id="translation-sim-device" type="text" value="simulated-midi-input"></label>
+                </div>
+              </details>
+              <label for="translations-json">Advanced translation JSON</label>
+              <textarea id="translations-json" spellcheck="false" rows="18" class="translations-json-editor"></textarea>
+            </details>
+            <div class="translations-footer-note">Existing audio and device bindings remain available alongside these actions. Event consumption is optional and can stop later matching bindings.</div>
+          </div>
+        </section>
+            <section id="modifiers-page" class="bindings-workspace-view bindings-workspace-processing hidden" data-bindings-view-panel="processing">
+          <div class="bindings-workspace-section-heading"><div><h2>Signal processing &amp; input filters</h2><p>Mute incoming signals or transform and route MIDI before matching them to bindings and actions.</p></div></div>
+          <section class="bindings-processing-section" aria-labelledby="bindings-input-filters-title">
+            <div class="bindings-processing-section-heading"><div><h3 id="bindings-input-filters-title">Input filters</h3><p>Block selected MIDI signals before they reach any device binding or MIDI action.</p></div></div>
+            <details class="translations-secondary-section">
+              <summary>Muted MIDI signals <span id="translations-mute-count" class="translations-count">0</span></summary>
+              <p>A muted signal is blocked before it reaches translation rules, regular audio bindings, and auxiliary controls.</p>
+              <div class="translations-mute-toolbar"><button id="translations-mute-add" type="button" class="secondary-action">Add input mute</button></div>
+              <div id="translations-mute-list" class="translations-mute-list"></div>
+            </details>
+          </section>
+          <section class="bindings-processing-section" aria-labelledby="bindings-midi-modifiers-title">
+          <div class="bindings-processing-section-heading"><div><h3 id="bindings-midi-modifiers-title">MIDI modifiers</h3><p>Ordered preprocessing rules for the translation pipeline. These operate on a private MIDI event copy; existing audio bindings continue to receive the original hardware event. Note zones can filter an inclusive note range, route it to another MIDI channel, and transpose notes inside that zone.</p></div></div>
+          <div class="bindings-card" style="padding:20px;display:grid;gap:12px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="modifiers-load" type="button" class="secondary-action">Reload profile</button>
+              <button id="modifiers-save" type="button">Save now</button>
+              <button id="modifiers-add-example" type="button" class="secondary-action">New modifier</button>
+            </div>
+            <div id="midi-modifiers-visual-list" style="display:grid;gap:12px"></div>
+            <details>
+              <summary>Advanced modifiers JSON editor</summary>
+              <label for="midi-modifiers-json">MIDI modifiers JSON</label>
+              <textarea id="midi-modifiers-json" spellcheck="false" rows="16" style="width:100%;font:13px ui-monospace,monospace;resize:vertical"></textarea>
+            </details>
+            <div id="modifiers-status" role="status" aria-live="polite"></div>
+          </div>
+          </section>
+        </section>
+          </div>
+        </section>
+
+        <section id="plugins-page" class="app-page hidden" data-page-panel="plugins">
+          <div class="page-heading-row">
+            <h1 data-i18n="plugins.title">Plugins</h1>
+          </div>
+          <div id="connections-panel" class="inline-panel connections-panel-content">
+            <div class="connections-panel-body">
+              <div id="connections-sidebar" class="connections-sidebar"></div>
+              <div id="connections-content" class="connections-content"></div>
+            </div>
+          </div>
+          <button id="connections-panel-close" type="button" class="visually-hidden" aria-hidden="true" data-i18n="common.close">Close</button>
+        </section>
+
+        
+
+        
+
+        <template data-feature-template="settings"></template>
+      </main>
+    </div>
+  </div>
+
+  <template data-feature-template="targets"></template>
+
+  <template data-feature-template="bindings"></template>
+
+  <div id="learn-panel" class="target-panel hidden">
+    <div class="target-panel-content learn-panel-content">
+      <div class="target-panel-header">
+        <span id="learn-panel-title" data-i18n="bindings.waitingMidiTitle">Waiting for MIDI Input</span>
+        <button id="learn-panel-close" type="button" class="target-panel-close">x</button>
+      </div>
+      <div class="learn-panel-body">
+        <div id="learn-panel-spinner" class="learn-panel-spinner" aria-hidden="true"></div>
+        <p id="learn-panel-message" data-i18n="bindings.learnMessage">Move a control on your MIDI device to create a binding.</p>
+        <div id="learn-panel-actions" class="learn-panel-actions hidden">
+          <button id="learn-panel-cancel" type="button" class="secondary" data-i18n="common.cancel">Cancel</button>
+          <button id="learn-panel-confirm" type="button" data-i18n="common.transfer">Transfer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="volume-osd" class="osd" aria-live="polite" aria-atomic="true">
+  </div>
+
+  <script type="module" src="main.js"></script>
+  <script type="module" src="features/bindings/workspace.js"></script>
+  <script type="module" src="features/translations/editor.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,254 @@
+/* One Bindings destination with focused editors for original MIDIMaster
+   bindings, WolfMIDI MIDI Actions, and MIDI signal processing. */
+#main-screen {
+  gap: 0;
+  overflow: hidden;
+}
+
+.bindings-workspace-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex: 0 0 auto;
+  min-height: 68px;
+  padding: 8px 16px 12px;
+  border-bottom: 1px solid var(--control-border);
+}
+
+.bindings-workspace-titlebar h1 {
+  display: block !important;
+  margin: 0 0 5px;
+  color: var(--text-primary);
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 760;
+}
+
+.bindings-workspace-titlebar p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.bindings-workspace-count-note {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.bindings-workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--control-border);
+  background: var(--surface-raised);
+}
+
+.bindings-workspace-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 680;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.bindings-workspace-tab:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-primary);
+}
+
+.bindings-workspace-tab.is-active {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--control-border));
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.bindings-workspace-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bindings-workspace-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 12px 12px;
+}
+
+.bindings-workspace-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bindings-workspace-view.hidden {
+  display: none !important;
+}
+
+.bindings-workspace-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 10px 2px 0;
+}
+
+.bindings-workspace-section-heading > div:first-child {
+  min-width: 150px;
+}
+
+.bindings-workspace-section-heading h2 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 730;
+}
+
+.bindings-workspace-section-heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#main-screen[data-bindings-view="hardware"] #bindings-hardware-view,
+#main-screen[data-bindings-view="actions"] #translations-page,
+#main-screen[data-bindings-view="processing"] #modifiers-page {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#bindings-hardware-view .bindings-card {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#main-screen[data-bindings-view="actions"] #translations-page {
+  overflow: hidden;
+}
+
+#translations-page > .bindings-workspace-section-heading {
+  min-height: 56px;
+  margin: 0;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+#translations-page > .bindings-workspace-section-heading h2 {
+  display: block;
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 750;
+}
+
+#translations-page > .bindings-workspace-section-heading p {
+  max-width: 880px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#translations-page .translations-workspace {
+  min-height: 0;
+}
+
+#main-screen[data-bindings-view="processing"] #modifiers-page {
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+#main-screen[data-bindings-view="processing"] #modifiers-page .bindings-card {
+  flex: 0 0 auto;
+  min-height: 180px;
+}
+
+#modifiers-page > p {
+  max-width: 1040px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bindings-processing-section {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bindings-processing-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 0;
+}
+
+.bindings-processing-section-heading h3 {
+  margin: 0 0 3px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.bindings-processing-section-heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#modifiers-page > .bindings-processing-section .translations-secondary-section {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .bindings-workspace-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .bindings-workspace-section-heading .bindings-toolbar {
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .bindings-workspace-titlebar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .bindings-workspace-tabs {
+    overflow-x: auto;
+  }
+  .bindings-workspace-tab {
+    white-space: nowrap;
+  }
+}

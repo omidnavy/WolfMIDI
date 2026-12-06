@@ -1,0 +1,362 @@
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { eventually } from "./desktop.mjs";
+import { targetDetails } from "./details.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
+
+function silenceWav() {
+  const data = Buffer.alloc(44100 * 2 * 2),
+    header = Buffer.alloc(44);
+  header.write("RIFF");
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(44100, 24);
+  header.writeUInt32LE(88200, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+export const editors = [
+  [
+    "Bindings workspace opens the original Device Bindings editor and keeps MIDI tools in focused tabs",
+    async (app) => {
+      await app.click('[data-page="bindings"]');
+      assert.equal(await app.visible("#bindings-workspace-tabs"), true);
+      assert.equal(await app.visible('[data-page="translations"]'), false, "MIDI Actions must not be a separate sidebar destination");
+      assert.equal(await app.visible('[data-page="modifiers"]'), false, "Modifiers must not be a separate sidebar destination");
+      assert.equal(await app.visible("#bindings-hardware-view"), true, "Device Bindings is the stable default editor");
+      assert.equal(await app.visible("#binding-search"), true, "original MIDIMaster search is available immediately");
+      assert.equal(await app.eval("document.querySelectorAll('#bindings-workspace-tabs [role=tab][data-bindings-view]').length"), 3, "only the three focused views remain");
+      assert.equal(await app.eval("document.querySelector('#bindings-view-all') === null && document.querySelector('#bindings-unified-overview') === null"), true, "the broken combined overview is removed");
+
+      await app.click("#bindings-view-actions");
+      assert.equal(await app.visible("#bindings-hardware-view"), false);
+      assert.equal(await app.visible("#translations-page"), true);
+
+      await app.click("#bindings-view-processing");
+      assert.equal(await app.visible("#modifiers-page"), true);
+      assert.equal(await app.visible("#translations-page"), false);
+      assert.equal(await app.visible("#modifiers-page .translations-secondary-section > summary"), true, "input filters are managed in Signal Processing");
+      await app.click("#modifiers-page .translations-secondary-section > summary");
+      assert.equal(await app.visible("#translations-mute-add"), true, "input mute controls are available after expanding Input Filters");
+      assert.equal(await app.visible("#modifiers-add-example"), true, "MIDI modifiers are managed in the same workspace");
+
+      await app.click("#bindings-view-hardware");
+      assert.equal(await app.visible("#bindings-hardware-view"), true);
+      assert.equal(await app.visible("#binding-search"), true);
+    },
+  ],
+  [
+    "profile export writes a reloadable file through the native command",
+    async (app) => {
+      const path = join(app.root, "exported-profile.json");
+      await app.chooseFile(path);
+      await app.click("#profile-toggle");
+      await app.click("#profile-list .create button.icon-action:last-child");
+      await app.shown("#alert-overlay");
+      await app.click("#alert-ok");
+      const exported = JSON.parse(await readFile(path, "utf8"));
+      assert.equal(exported.name, "Performance Default");
+      assert.equal(exported.bindings.length, 50);
+      if (await app.visible("#profile-list"))
+        await app.click("#profile-toggle");
+    },
+  ],
+  [
+    "profile import loads macros, soundboard and hotkey mappings",
+    async (app) => {
+      const source = await app.invoke("get_active_profile");
+      const base = source.bindings[0];
+      const audio = join(app.root, "silence.wav");
+      await writeFile(audio, silenceWav());
+      const profile = {
+        ...source,
+        name: "E2E Editors",
+        target_states: [],
+        bindings: [
+          {
+            ...base,
+            id: "editor-macro",
+            name: "Macro",
+            targets: ["Macro"],
+            action: "Macro",
+            macro_steps: [{ kind: "wait", duration_ms: 100 }],
+            device_id: "e2e-fixture",
+            control: { channel: 0, controller: 1, msg_type: "Note" },
+          },
+          {
+            ...base,
+            id: "editor-sound",
+            name: "Sound",
+            targets: ["Soundboard"],
+            action: "Soundboard",
+            soundboard: {
+              path: audio,
+              display: "Silence",
+              volume: 0,
+              speed: 1,
+            },
+            device_id: "e2e-fixture",
+            control: { channel: 0, controller: 2, msg_type: "Note" },
+          },
+          {
+            ...base,
+            id: "editor-hotkey",
+            name: "Hotkey",
+            targets: ["Hotkey"],
+            action: "Hotkey",
+            hotkey: { keys: ["CTRL", "F12"], display: "Ctrl + F12" },
+            device_id: "e2e-fixture",
+            control: { channel: 0, controller: 3, msg_type: "Note" },
+          },
+        ],
+      };
+      const path = join(app.root, "editors.json");
+      await writeFile(path, JSON.stringify(profile));
+      await app.chooseFile(path);
+      await app.click("#profile-toggle");
+      await app.click("#profile-list .create button.icon-action");
+      await app.shown("#alert-overlay");
+      assert.match(
+        await app.query("#alert-message", "e.textContent"),
+        /imported/i,
+      );
+      await app.click("#alert-ok");
+      assert.equal(
+        (await app.invoke("get_active_profile")).name,
+        "E2E Editors",
+      );
+      assert.equal(
+        await app.eval(
+          "document.querySelectorAll('#bindings > [data-binding-id]').length",
+        ),
+        3,
+      );
+    },
+  ],
+  [
+    "macro editor adds and saves a timed step",
+    async (app) => {
+      await showDeviceBindings(app);
+      await app.click(
+        "[data-binding-id='editor-macro'] .binding-macro-edit-button",
+      );
+      await app.shown(".binding-config-macro-add-actions");
+      await app.clickText(
+        ".binding-config-macro-add-actions button",
+        "Add Wait",
+      );
+      await app.click("#binding-config-save");
+      await app.hidden("#binding-config-panel");
+      await eventually(
+        async () =>
+          (await app.invoke("get_active_profile")).bindings[0].macro_steps
+            .length === 2,
+        "macro step saved",
+      );
+    },
+  ],
+  [
+    "soundboard decodes a real audio file and saves keyboard trim edits",
+    async (app) => {
+      await showDeviceBindings(app);
+      await app.click(
+        "[data-binding-id='editor-sound'] .binding-soundboard-edit-button",
+      );
+      await app.shown("#binding-config-soundboard-waveform");
+      await eventually(
+        () =>
+          app.query("#binding-config-soundboard-end", "Number(e.max) === 2000"),
+        "decoded waveform",
+      );
+      await app.click("#binding-config-soundboard-start");
+      await app.key("Home", 36);
+      await app.key("ArrowRight", 39);
+      assert.equal(
+        await app.query("#binding-config-soundboard-start", "Number(e.value)"),
+        10,
+      );
+      await app.click("#binding-config-save");
+      await app.hidden("#binding-config-panel");
+      await eventually(
+        async () =>
+          (await app.invoke("get_active_profile")).bindings.find(
+            (b) => b.id === "editor-sound",
+          ).soundboard.trim_start_ms === 10,
+        "soundboard trim saved",
+      );
+      assert.deepEqual(
+        (await app.invoke("get_active_profile")).bindings.map((b) => b.id),
+        ["editor-macro", "editor-sound", "editor-hotkey"],
+        "editing preserves binding order",
+      );
+      await assert.rejects(
+        app.invoke("analyze_soundboard_audio", {
+          path: join(app.root, "missing.wav"),
+        }),
+      );
+    },
+  ],
+  ...targetDetails,
+  [
+    "quick MIDI action builder creates independent repeated-value fader shortcuts",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click('#bindings-view-actions');
+        await app.invoke("save_profile", { profile: { ...original, translations: [], midi_input_mutes: [] }, activate: true, createOnly: false });
+        await app.click("#translations-load");
+
+        // Follow the same entry point as a user: open the quick builder from
+        // the MIDI Actions toolbar before interacting with its inner controls.
+        await app.click("#translations-builder-open");
+        await eventually(async () => app.query(
+          "#translations-quickstart",
+          "e.open && document.querySelector('#translations-builder-open')?.getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('#translations-quick-add')?.getClientRects().length)",
+        ), "quick MIDI action builder opened");
+
+        // The current builder defaults to a visible value-list field, not the
+        // single-value input. Build the actual CC 48-style behavior: 0/1 ->
+        // LEFT and 126/127 -> RIGHT. Each repeated matching message is a hit.
+        await eventually(
+          () => app.visible("#translations-quick-values"),
+          "repeated-value list field visible",
+        );
+        assert.equal(await app.visible("#translations-quick-value"), false,
+          "single-value input should stay hidden for a value-list condition");
+        await app.fill("#translations-quick-values", "0, 1");
+        await app.click("#translations-quick-add");
+        await app.fill("#translations-quick-values", "126, 127");
+        await app.fill("#translations-quick-action-fields input[type='text']", "RIGHT");
+        await app.click("#translations-quick-add");
+        await app.click("#translations-save");
+
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          return profile?.translations?.length === 2;
+        }, "two repeated-value MIDI actions saved");
+        const saved = (await app.invoke("get_active_profile")).translations;
+        assert.deepEqual(saved.map(rule => rule.input.controller), [1, 1]);
+        assert.deepEqual(saved.map(rule => rule.value_match), [
+          { mode: "oneOf", values: [0, 1] },
+          { mode: "oneOf", values: [126, 127] },
+        ]);
+        assert.deepEqual(saved.map(rule => rule.action.keys), [["LEFT"], ["RIGHT"]]);
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", { profile: { ...current, translations: original.translations ?? [], midi_input_mutes: original.midi_input_mutes ?? [] }, activate: true, createOnly: false });
+      }
+    },
+  ],
+  [
+    "translation visual editor edits rule name and structured key sequences",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click('#bindings-view-actions');
+        await app.invoke("save_profile", { profile: { ...original, translations: [], midi_input_mutes: [] }, activate: true, createOnly: false });
+        await app.click("#translations-load");
+        await app.click("#translations-add-empty");
+        // The current editor renders .translation-rule-card (not the legacy
+        // .bindings-card class) and intentionally generates rule IDs itself.
+        const card = "#translations-visual-list .translation-rule-card:last-child";
+        await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "new translation rule card rendered");
+        const generatedRuleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
+        assert.ok(generatedRuleId, "new rule receives an internal stable ID");
+        await app.click(`${card} .translation-rule-settings > summary`);
+        await app.eval(`(() => {
+          const c = document.querySelector(${JSON.stringify(card)});
+          if (!c) throw new Error("New translation rule card was not rendered");
+          const nameLabel = [...c.querySelectorAll("label")].find(label =>
+            label.querySelector(":scope > span")?.textContent.trim() === "Rule name"
+          );
+          const nameInput = nameLabel?.querySelector('input[type="text"]');
+          if (!nameInput) throw new Error("Rule name field is missing from expanded rule settings");
+          nameInput.value = "E2E sequence rule";
+          nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+          const actionSelect = c.querySelector('[data-role="translation-action-type"]');
+          if (!actionSelect) throw new Error("Output action selector is missing");
+          actionSelect.value = "keySequence";
+          actionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+          if (actionSelect.value !== "keySequence") throw new Error("Output action selector did not accept keySequence");
+        })()`);
+        await eventually(() => app.eval(`(() => {
+          const c = document.querySelector(${JSON.stringify(card)});
+          const action = c?.querySelector('[data-role="translation-action-type"]');
+          const editor = c?.querySelector('.translation-structured-editor');
+          return action?.value === "keySequence"
+            && Boolean(editor && [...editor.querySelectorAll("button")].some(button => button.textContent.trim() === "Add sequence step"));
+        })()`), "key sequence editor rendered after selecting its action type");
+        assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 0);
+        await app.shown(`${card} [data-role="translation-add-sequence-step"]`);
+        await app.click(`${card} [data-role="translation-add-sequence-step"]`);
+        assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 1);
+        await app.click("#translations-save");
+        let lastEditorStatus = "(status unavailable)";
+        try {
+          await eventually(async () => {
+            // Persisted profile data is the source of truth. The status label is
+            // transient: a queued autosave or profile refresh can replace
+            // "Saved…" with "Loaded…" before the E2E polling interval observes it.
+            lastEditorStatus = await app.query(
+              "#translations-status",
+              "e?.textContent?.trim() || '(status element missing)'",
+            ).catch(error => `status read failed: ${error.message}`);
+            const profile = await app.invoke("get_active_profile");
+            const savedRule = profile?.translations?.find(t => t.id === generatedRuleId);
+            return Boolean(savedRule
+              && savedRule.name === "E2E sequence rule"
+              && savedRule.action?.type === "keySequence"
+              && savedRule.action?.steps?.length === 1);
+          }, "translation visual editor persistence");
+        } catch (error) {
+          throw new Error(`${error.message} (last editor status: ${lastEditorStatus})`);
+        }
+        const saveMessage = await app.query(
+          "#translations-status",
+          "e?.textContent?.trim() || '(status element missing)'",
+        );
+        assert.doesNotMatch(saveMessage, /(?:save|autosave) failed|invalid JSON\/configuration/i,
+          `translation editor reported an error after the rule was persisted: ${saveMessage}`);
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", { profile: { ...current, translations: original.translations ?? [] }, activate: true, createOnly: false });
+      }
+    },
+  ],
+  [
+    "invalid profile imports preserve the active profile",
+    async (app) => {
+      const path = join(app.root, "invalid-profile.json");
+      await writeFile(path, "{broken");
+      await app.chooseFile(path);
+      await app.click("#profile-toggle");
+      await app.click("#profile-list .create button.icon-action");
+      await app.shown("#alert-overlay");
+      assert.match(
+        await app.query("#alert-message", "e.textContent"),
+        /Invalid profile JSON/,
+      );
+      await app.click("#alert-ok");
+      assert.equal(
+        (await app.invoke("get_active_profile")).name,
+        "E2E Editors",
+      );
+      if (!(await app.visible("#profile-list")))
+        await app.click("#profile-toggle");
+      await app.click(
+        "#profile-list [data-profile-name='Performance Default'] > button:first-child",
+      );
+      await app.hidden("#profile-list");
+    },
+  ],
+];

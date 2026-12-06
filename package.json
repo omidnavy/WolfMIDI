@@ -1,0 +1,39 @@
+{
+  "name": "wolfmidi-development-tools",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:e2e",
+    "test:e2e": "node scripts/e2e/run.mjs",
+    "audit:rust": "cargo audit --file src-tauri/Cargo.lock && cargo audit --file virtual-audio/Cargo.lock",
+    "audit:security": "npm audit --audit-level=low && npm run audit:rust",
+    "perf:fixtures": "node scripts/perf/generate-fixtures.mjs",
+    "perf:report": "node scripts/perf/generate-report.mjs",
+    "perf:check": "node scripts/perf/evaluate-thresholds.mjs",
+    "perf:midi": "node scripts/perf/run-midi-cdp.mjs",
+    "perf:desktop": "node scripts/perf/run-desktop-campaign.mjs",
+    "perf:guard": "node scripts/perf/check-static-budgets.mjs",
+    "build:plugins": "node scripts/build-plugins.mjs",
+    "check:plugins": "node scripts/build-plugins.mjs --check",
+    "check:architecture": "node scripts/architecture/check.mjs",
+    "report:architecture": "node scripts/architecture/report.mjs --write",
+    "check:visual": "node scripts/architecture/visual-equivalence.mjs",
+    "check:midi-value-pair": "node scripts/checks/midi-value-pair.mjs",
+    "check:midi-key-batch": "node scripts/checks/midi-key-batch.mjs",
+    "check:hue-manual-ip-guard": "node scripts/checks/hue-manual-ip-guard.mjs",
+    "check:midi-key-output-modes": "node scripts/checks/midi-key-output-modes.mjs",
+    "check:bindings-workspace": "node scripts/checks/bindings-workspace.mjs",
+    "check:midi-editor-robustness": "node scripts/checks/midi-editor-robustness.mjs"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "esbuild": "0.28.1",
+    "eslint-scope": "8.4.0",
+    "prettier": "3.6.2",
+    "ws": "8.22.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

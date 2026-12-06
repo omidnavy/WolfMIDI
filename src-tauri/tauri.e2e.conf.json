@@ -1,0 +1,18 @@
+{
+  "identifier": "com.wolfmidi.e2e",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "WolfMIDI E2E",
+        "url": "index.html?perf-audit=1",
+        "create": false,
+        "width": 1480,
+        "height": 900,
+        "minWidth": 1280,
+        "minHeight": 820,
+        "visible": false
+      }
+    ]
+  }
+}

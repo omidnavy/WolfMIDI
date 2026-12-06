@@ -1,0 +1,14 @@
+name: WolfMIDI Signing Dry Run (disabled pending WolfMIDI certificate)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signing-dry-run:
+    if: false
+    runs-on: windows-latest
+    steps:
+      - run: echo "Signing is disabled until WolfMIDI has its own signing identity and certificate configuration."

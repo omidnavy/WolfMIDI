@@ -1,0 +1,56 @@
+src-tauri/target/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# Node
+node_modules/
+test-results/
+audit-*.json
+
+# Local performance audit data (may contain machine/process metadata)
+perf-results/
+scripts/perf/fixtures/generated/
+scripts/perf/.work/
+*.etl
+*.heapsnapshot
+*.devtools.json
+
+# Local codebase audit notes
+docs/ARCHITECTURE_GUARDRAILS.md
+docs/performance-audit.md
+docs/REFACTOR_AUDIT.md
+
+# Rust
+target/
+
+# Tauri
+src-tauri/gen/
+
+# Pinned third-party payload is supplied out-of-band and verified before release.
+src-tauri/windows/virtual-audio/vendor/USBip-0.9.7.7-x64.exe
+virtual-audio/target/
+virtual-audio/dist/*.exe
+virtual-audio/dist/*.json
+virtual-audio/dist/*.txt
+!virtual-audio/dist/README.txt
+
+# Netlify local metadata
+.netlify/
+netlify.toml
+
+# Local store/operator workflow (maintainer-only)
+plugin-staging/
+scripts/local-store/
+scripts/store/
+docs/STORE_OPERATOR_GUIDE.md
+src-tauri/src/bin/store_tool.rs
+store-private-key*.txt
+*.midimaster.key
+*.midimaster
