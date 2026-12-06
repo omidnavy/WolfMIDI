@@ -48,23 +48,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p merge-report
           git fetch --no-tags origin \
             +refs/heads/integration/upstream-reconciliation:refs/remotes/origin/integration/upstream-reconciliation \
             +refs/heads/upstream/midimaster-main:refs/remotes/origin/upstream/midimaster-main
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --detach origin/integration/upstream-reconciliation
-          if ! git merge --no-ff --no-edit origin/upstream/midimaster-main; then
-            if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
-              echo "Git reported a merge failure without unresolved paths."
-              exit 1
-            fi
-          fi
-          python scripts/reconciliation/resolve_upstream_merge.py
-          test -z "$(git diff --name-only --diff-filter=U)"
-          git diff --check
-          mkdir -p merge-report
+          {
+            echo "Integration: $(git rev-parse HEAD)"
+            echo "Upstream: $(git rev-parse origin/upstream/midimaster-main)"
+            echo "Merge base: $(git merge-base HEAD origin/upstream/midimaster-main)"
+          } | tee merge-report/refs.txt
+          set +e
+          git merge --no-ff --no-edit origin/upstream/midimaster-main > merge-report/git-merge.log 2>&1
+          merge_code=$?
+          set -e
+          cat merge-report/git-merge.log
+          git status --short > merge-report/status-before-resolution.txt
+          git diff --name-only --diff-filter=U > merge-report/conflicted-files.txt
+          echo "git merge exit code: $merge_code" | tee merge-report/merge-exit-code.txt
+          python -m py_compile scripts/reconciliation/resolve_upstream_merge.py
+          set +e
+          python scripts/reconciliation/resolve_upstream_merge.py > merge-report/resolution.log 2>&1
+          resolver_code=$?
+          set -e
+          cat merge-report/resolution.log
           git status --short > merge-report/status-after-resolution.txt
+          git diff --name-only --diff-filter=U > merge-report/unresolved-after-resolution.txt
+          if [ "$resolver_code" -ne 0 ]; then
+            echo "Resolver failed with exit code $resolver_code"
+            exit "$resolver_code"
+          fi
+          if [ -s merge-report/unresolved-after-resolution.txt ]; then
+            echo "Unresolved Git paths remain after resolver."
+            exit 1
+          fi
+          git diff --check
           git log --graph --oneline --decorate -14 > merge-report/merge-history.txt
 
       - name: Install locked Node dependencies
