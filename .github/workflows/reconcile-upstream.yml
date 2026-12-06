@@ -4,99 +4,111 @@ on:
   push:
     branches:
       - automation/upstream-merge-runner
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  reconcile:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  reconcile-and-validate:
+    runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - name: Check out full Git history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Fetch integration and upstream refs
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            virtual-audio -> target
+          shared-key: wolfmidi-upstream-reconciliation-v1
+          cache-on-failure: true
+
+      - name: Fetch upstream refs and create the merge
         shell: bash
         run: |
+          set -euo pipefail
           git fetch --no-tags origin \
             +refs/heads/integration/upstream-reconciliation:refs/remotes/origin/integration/upstream-reconciliation \
             +refs/heads/upstream/midimaster-main:refs/remotes/origin/upstream/midimaster-main
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --detach origin/integration/upstream-reconciliation
-
-      - name: Merge all upstream commits
-        id: merge
-        shell: bash
-        run: |
-          set +e
-          git merge --no-ff --no-edit origin/upstream/midimaster-main
-          merge_status=$?
-          set -e
-          mkdir -p merge-report
-          git bundle create merge-report/repository.bundle --all
-          git status --short > merge-report/status.txt
-          git diff --name-only --diff-filter=U > merge-report/conflicted-files.txt
-          if [ "$merge_status" -ne 0 ]; then
-            python3 - <<'PY'
-          import base64, json, os, subprocess
-          paths = subprocess.check_output(
-              ["git", "diff", "--name-only", "--diff-filter=U", "-z"]
-          ).decode().split("\0")
-          report = []
-          os.makedirs("merge-report/stages", exist_ok=True)
-          for index, path in enumerate(p for p in paths if p):
-              item = {"path": path, "stages": {}}
-              for stage in (1, 2, 3):
-                  result = subprocess.run(
-                      ["git", "show", f":{stage}:{path}"],
-                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-                  )
-                  if result.returncode == 0:
-                      item["stages"][str(stage)] = base64.b64encode(result.stdout).decode()
-              work = os.path.join("merge-report", "stages", f"{index:03d}.working")
-              source = os.path.join(path)
-              if os.path.isfile(source):
-                  os.makedirs(os.path.dirname(work), exist_ok=True)
-                  with open(source, "rb") as f, open(work, "wb") as out:
-                      out.write(f.read())
-                  item["working_file"] = os.path.relpath(work, "merge-report")
-              report.append(item)
-          with open("merge-report/conflicts.json", "w", encoding="utf-8") as f:
-              json.dump(report, f, ensure_ascii=False, indent=2)
-          print("MERGE CONFLICTS:", len(report))
-          for item in report:
-              print("CONFLICT:", item["path"])
-          PY
-            git diff --check > merge-report/diff-check.txt 2>&1 || true
-            tar -czf merge-conflicts.tar.gz merge-report
-            echo "merge_result=conflicts" >> "$GITHUB_OUTPUT"
-            exit 0
+          if ! git merge --no-ff --no-edit origin/upstream/midimaster-main; then
+            if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
+              echo "Git reported a merge failure without unresolved paths."
+              exit 1
+            fi
           fi
+          python scripts/reconciliation/resolve_upstream_merge.py
+          test -z "$(git diff --name-only --diff-filter=U)"
           git diff --check
+          mkdir -p merge-report
+          git status --short > merge-report/status-after-resolution.txt
           git log --graph --oneline --decorate -14 > merge-report/merge-history.txt
-          echo "merge_result=clean" >> "$GITHUB_OUTPUT"
 
-      - name: Run WolfMIDI regression and architecture checks
-        if: steps.merge.outputs.merge_result == 'clean'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Node dependencies
-        if: steps.merge.outputs.merge_result == 'clean'
+      - name: Install locked Node dependencies
+        shell: bash
         run: npm ci
 
-      - name: Validate bundled plugins
-        if: steps.merge.outputs.merge_result == 'clean'
+      - name: Regenerate bundled plugins from reviewed sources
+        shell: bash
+        run: npm run build:plugins
+
+      - name: Validate generated plugins
+        shell: bash
         run: npm run check:plugins
 
-      - name: Run MIDI and Hue regression guards
-        if: steps.merge.outputs.merge_result == 'clean'
+      - name: Validate localized resources
+        shell: bash
+        run: |
+          node scripts/i18n/validate-locales.mjs
+          node scripts/i18n/translate-locales.mjs --dry-run --fail-on-pending
+          node scripts/i18n/scan-unlocalized.mjs
+
+      - name: Check all JavaScript and module syntax
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, subprocess, sys
+          files = []
+          for root in ("src", "src-tauri/builtin_plugins", "plugin-example", "scripts"):
+              path = pathlib.Path(root)
+              if path.exists():
+                  files.extend(p for p in path.rglob("*") if p.suffix in (".js", ".mjs"))
+          failures = []
+          for path in files:
+              result = subprocess.run(["node", "--check", str(path)], text=True, capture_output=True)
+              if result.returncode:
+                  failures.append((str(path), result.stderr))
+          print(f"Checked {len(files)} JavaScript/MJS files")
+          for path, error in failures:
+              print(f"\n{path}\n{error}")
+          if failures:
+              sys.exit(1)
+          PY
+
+      - name: Run WolfMIDI behavior and persistence regressions
         shell: bash
         run: |
           npm run check:hue-manual-ip-guard
@@ -106,23 +118,67 @@ jobs:
           npm run check:bindings-workspace
           npm run check:midi-editor-robustness
           npm run check:architecture
+          npm run perf:guard
 
-      - name: Check Rust formatting
-        if: steps.merge.outputs.merge_result == 'clean'
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Audit Node dependencies
+        shell: bash
+        run: npm audit --audit-level=low
 
-      - name: Publish reconciled integration branch
-        if: steps.merge.outputs.merge_result == 'clean'
+      - name: Resolve patched Rust dependencies
+        shell: bash
+        run: cargo update --manifest-path src-tauri/Cargo.toml -p ed25519-dalek
+
+      - name: Format and check application Rust code
         shell: bash
         run: |
-          git push origin HEAD:refs/heads/integration/upstream-reconciliation
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 
-      - name: Upload merge diagnostic
+      - name: Check, lint, and test the application
+        shell: bash
+        run: |
+          cargo check --manifest-path src-tauri/Cargo.toml
+          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --bins --benches --all-features -- -D warnings
+          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --bins --locked -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Validate virtual audio workspace
+        shell: bash
+        run: |
+          cargo fmt --manifest-path virtual-audio/Cargo.toml --all -- --check
+          cargo clippy --manifest-path virtual-audio/Cargo.toml --workspace --lib --bins --benches --all-features -- -D warnings
+          cargo build --manifest-path virtual-audio/Cargo.toml --workspace --locked
+
+      - name: Run desktop end-to-end scenarios
+        shell: bash
+        run: npm test
+
+      - name: Install Tauri CLI
+        shell: bash
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build the Windows NSIS installer
+        shell: bash
+        run: cargo tauri build --bundles nsis
+
+      - name: Commit and publish the completed integration candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A
+          git diff --cached --check
+          git commit --no-edit
+          git push origin HEAD:refs/heads/integration/upstream-reconciliation
+          echo "Integrated commit: $(git rev-parse HEAD)" | tee merge-report/integrated-commit.txt
+
+      - name: Upload Windows installer and validation evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wolfmidi-upstream-reconciliation
+          name: wolfmidi-upstream-windows-candidate
           path: |
-            merge-report/
-            merge-conflicts.tar.gz
-          if-no-files-found: ignore
+            src-tauri/target/release/bundle/nsis/*.exe
+            test-results/**
+            merge-report/**
+          if-no-files-found: warn
+          retention-days: 30
