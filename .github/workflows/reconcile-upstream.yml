@@ -1,0 +1,127 @@
+name: Reconcile MIDIMaster upstream
+
+on:
+  push:
+    branches:
+      - automation/upstream-merge-runner
+
+permissions:
+  contents: write
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch integration and upstream refs
+        shell: bash
+        run: |
+          git fetch --no-tags origin \
+            +refs/heads/integration/upstream-reconciliation:refs/remotes/origin/integration/upstream-reconciliation \
+            +refs/heads/upstream/midimaster-main:refs/remotes/origin/upstream/midimaster-main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --detach origin/integration/upstream-reconciliation
+
+      - name: Merge all upstream commits
+        id: merge
+        shell: bash
+        run: |
+          set +e
+          git merge --no-ff --no-edit origin/upstream/midimaster-main
+          merge_status=$?
+          set -e
+          mkdir -p merge-report
+          git status --short > merge-report/status.txt
+          git diff --name-only --diff-filter=U > merge-report/conflicted-files.txt
+          if [ "$merge_status" -ne 0 ]; then
+            python3 - <<'PY'
+          import base64, json, os, subprocess
+          paths = subprocess.check_output(
+              ["git", "diff", "--name-only", "--diff-filter=U", "-z"]
+          ).decode().split("\0")
+          report = []
+          os.makedirs("merge-report/stages", exist_ok=True)
+          for index, path in enumerate(p for p in paths if p):
+              item = {"path": path, "stages": {}}
+              for stage in (1, 2, 3):
+                  result = subprocess.run(
+                      ["git", "show", f":{stage}:{path}"],
+                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+                  )
+                  if result.returncode == 0:
+                      item["stages"][str(stage)] = base64.b64encode(result.stdout).decode()
+              work = os.path.join("merge-report", "stages", f"{index:03d}.working")
+              source = os.path.join(path)
+              if os.path.isfile(source):
+                  os.makedirs(os.path.dirname(work), exist_ok=True)
+                  with open(source, "rb") as f, open(work, "wb") as out:
+                      out.write(f.read())
+                  item["working_file"] = os.path.relpath(work, "merge-report")
+              report.append(item)
+          with open("merge-report/conflicts.json", "w", encoding="utf-8") as f:
+              json.dump(report, f, ensure_ascii=False, indent=2)
+          print("MERGE CONFLICTS:", len(report))
+          for item in report:
+              print("CONFLICT:", item["path"])
+          PY
+            git diff --check > merge-report/diff-check.txt 2>&1 || true
+            tar -czf merge-conflicts.tar.gz merge-report
+            echo "merge_result=conflicts" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --check
+          git log --graph --oneline --decorate -14 > merge-report/merge-history.txt
+          echo "merge_result=clean" >> "$GITHUB_OUTPUT"
+
+      - name: Run WolfMIDI regression and architecture checks
+        if: steps.merge.outputs.merge_result == 'clean'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node dependencies
+        if: steps.merge.outputs.merge_result == 'clean'
+        run: npm ci
+
+      - name: Validate bundled plugins
+        if: steps.merge.outputs.merge_result == 'clean'
+        run: npm run check:plugins
+
+      - name: Run MIDI and Hue regression guards
+        if: steps.merge.outputs.merge_result == 'clean'
+        shell: bash
+        run: |
+          npm run check:hue-manual-ip-guard
+          npm run check:midi-value-pair
+          npm run check:midi-key-batch
+          npm run check:midi-key-output-modes
+          npm run check:bindings-workspace
+          npm run check:midi-editor-robustness
+          npm run check:architecture
+
+      - name: Check Rust formatting
+        if: steps.merge.outputs.merge_result == 'clean'
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Publish reconciled integration branch
+        if: steps.merge.outputs.merge_result == 'clean'
+        shell: bash
+        run: |
+          git push origin HEAD:refs/heads/integration/upstream-reconciliation
+
+      - name: Upload merge diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wolfmidi-upstream-reconciliation
+          path: |
+            merge-report/
+            merge-conflicts.tar.gz
+          if-no-files-found: ignore
