@@ -100,6 +100,10 @@ jobs:
           git diff --check
           git log --graph --oneline --decorate -14 > merge-report/merge-history.txt
 
+      - name: Update vulnerable WebSocket development dependency
+        shell: bash
+        run: npm install --save-dev ws@8.23.1 --package-lock-only
+
       - name: Install locked Node dependencies
         shell: bash
         run: npm ci
