@@ -143,7 +143,7 @@ write(p,s)
 # Reintroduce the bounded Repeat macro action that WolfMIDI already supports.
 p="src-tauri/src/model/macro_types.rs"; s=side(p,"theirs"); wolf=run("show",f"{BASE}:{p}")
 s=rep(s,"pub const MACRO_MAX_WAIT_MS: u64 = 60_000;\n","pub const MACRO_MAX_WAIT_MS: u64 = 60_000;\npub const MACRO_MAX_REPEAT_COUNT: u8 = 20;\npub const MACRO_MAX_REPEAT_INTERVAL_MS: u64 = 10_000;\n",p+" limits")
-s=rep(s,"    Parallel { steps: Vec<MacroActionStep> },\n","    Parallel { steps: Vec<MacroActionStep>,\n    /// Repeats a sequential group of actions a bounded number of times.\n    Repeat { times: u8, interval_ms: u64, steps: Vec<MacroActionStep> },\n",p+" variant")
+s=rep(s,"    Parallel { steps: Vec<MacroActionStep> },\n","    Parallel { steps: Vec<MacroActionStep> },\n    /// Repeats a sequential group of actions a bounded number of times.\n    Repeat { times: u8, interval_ms: u64, steps: Vec<MacroActionStep> },\n",p+" variant")
 arm="""                (draft || !steps.is_empty()).then_some(Self::Parallel { steps })
             }
 """
