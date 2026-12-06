@@ -358,6 +358,14 @@ for asset in ("src/assets/WolfMIDI.png", "src/assets/WolfMIDI-light.png"):
     if image_path.stat().st_size > 204800:
         raise RuntimeError(f"Optimized startup logo still exceeds budget: {asset}")
 
+
+# Tauri's build script validates the configured virtual-audio resource directory
+# even for cargo check/test. Keep the upstream tracked README placeholder so
+# that this directory exists until the Tauri beforeBuildCommand populates it.
+p = "virtual-audio/dist/README.txt"
+placeholder = "This directory is populated by scripts/virtual-audio/Build-VirtualAudio.ps1.\nRelease packaging must use -Strict and an assigned release VID/PID.\n"
+write(p, placeholder)
+
 if run("diff","--name-only","--diff-filter=U").strip(): raise RuntimeError("Unresolved merge paths remain")
 for p in expected:
     if (ROOT/p).is_file():
