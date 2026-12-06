@@ -12,6 +12,7 @@
 
 <p align="center">
   <strong>Windows only</strong> · Tauri v2 · Rust · MIT License
+  <a href="https://omid.navy/wolfmidi">Official Website</a>
 </p>
 
 ---
@@ -184,3 +185,5 @@ Third-party product names, trademarks, and logos belong to their respective owne
 ## License
 
 WolfMIDI is released under the [MIT License](LICENSE). The MIT license and its required copyright notice are retained from the MIDIMaster codebase.
+
+  <a target="_blank" href="https://omid.navy/posts/488/wolfmidi-open-source-midi-control-app">Learn more about WolfMIDI story</a>
