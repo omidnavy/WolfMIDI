@@ -66,6 +66,9 @@ b='''      discovery.applyProfileSettings(ctx.profile?.get?.());
 write(p,rep(s,a,b,p)); side("src-tauri/builtin_plugins/hue/plugin.mjs","theirs")
 
 for p in ["src-tauri/src/binding_services/mutations.rs","src/app/controllers/update_dialog.js","src/app/plugin_runtime.js","src/features/bindings/bindings.js","src/features/profiles/controllers/persistence.js","src/update_notification.js"]: side(p,"theirs")
+p="src-tauri/src/binding_services/mutations.rs"; s=read(p)
+s=rep(s,"            bindings: vec![],\n","            bindings: vec![],\n            translations: vec![],\n            midi_modifiers: vec![],\n            midi_input_mutes: vec![],\n",p+" Wolf profile defaults")
+write(p,s)
 side("src/features/bindings/controllers/macro_tree.js","ours")
 
 # Native commands and script registration.
@@ -83,7 +86,7 @@ write(p,s)
 
 # Upstream MIDI runtime plus WolfMIDI's CC14/fader and Channel Pressure behaviour.
 p="src-tauri/src/midi.rs"; s=side(p,"theirs")
-s=rep(s,"binding_light_feedback_sends, build_feedback_message, parse_midi_message,\n","binding_light_feedback_sends, build_feedback_message, parse_midi_message, Cc14InputState,\n",p+" imports")
+s=rep(s,"binding_light_feedback_sends, build_feedback_message, parse_midi_message,\n","binding_light_feedback_sends, build_feedback_message, Cc14InputState,\n",p+" imports")
 s=s.replace('"MIDIMaster"','"WolfMIDI"'); write(p,s)
 p="src-tauri/src/midi/connections.rs"; s=side(p,"theirs")
 s=rep(s,"        let callback_last_input_seen_at_ms = Arc::clone(&last_input_seen_at_ms);\n","        let callback_last_input_seen_at_ms = Arc::clone(&last_input_seen_at_ms);\n        let mut cc14_input_state = Cc14InputState::default();\n",p+" CC14 state")
