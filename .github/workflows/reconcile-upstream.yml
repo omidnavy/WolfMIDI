@@ -166,7 +166,11 @@ jobs:
 
       - name: Resolve patched Rust dependencies
         shell: bash
-        run: cargo update --manifest-path src-tauri/Cargo.toml -p ed25519-dalek
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml -p ed25519-dalek
+          cargo update --manifest-path src-tauri/Cargo.toml -p cookie --precise 0.18.3
+          cargo update --manifest-path src-tauri/Cargo.toml -p form_urlencoded --precise 1.2.3
+          cargo update --manifest-path src-tauri/Cargo.toml -p url --precise 2.5.9
 
       - name: Format and check application Rust code
         shell: bash
