@@ -49,6 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p merge-report
+          cp scripts/reconciliation/resolve_upstream_merge.py "$RUNNER_TEMP/resolve_upstream_merge.py"
           git fetch --no-tags origin \
             +refs/heads/integration/upstream-reconciliation:refs/remotes/origin/integration/upstream-reconciliation \
             +refs/heads/upstream/midimaster-main:refs/remotes/origin/upstream/midimaster-main
@@ -69,16 +70,16 @@ jobs:
           git diff --name-only --diff-filter=U > merge-report/conflicted-files.txt
           echo "git merge exit code: $merge_code" | tee merge-report/merge-exit-code.txt
           set +e
-          python -m py_compile scripts/reconciliation/resolve_upstream_merge.py > merge-report/pycompile.log 2>&1
+          python -m py_compile "$RUNNER_TEMP/resolve_upstream_merge.py" > merge-report/pycompile.log 2>&1
           compile_code=$?
           set -e
           cat merge-report/pycompile.log
           if [ "$compile_code" -ne 0 ]; then
-            sed -n '1,280p' scripts/reconciliation/resolve_upstream_merge.py > merge-report/resolver-source.txt
+            sed -n '1,280p' "$RUNNER_TEMP/resolve_upstream_merge.py" > merge-report/resolver-source.txt
             exit "$compile_code"
           fi
           set +e
-          python scripts/reconciliation/resolve_upstream_merge.py > merge-report/resolution.log 2>&1
+          python "$RUNNER_TEMP/resolve_upstream_merge.py" > merge-report/resolution.log 2>&1
           resolver_code=$?
           set -e
           cat merge-report/resolution.log
