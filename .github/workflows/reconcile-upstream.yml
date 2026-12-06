@@ -111,9 +111,10 @@ jobs:
       - name: Validate localized resources
         shell: bash
         run: |
-          node scripts/i18n/validate-locales.mjs
-          node scripts/i18n/translate-locales.mjs --dry-run --fail-on-pending
-          node scripts/i18n/scan-unlocalized.mjs
+          set -o pipefail
+          node scripts/i18n/validate-locales.mjs 2>&1 | tee merge-report/locale-catalog.log
+          node scripts/i18n/translate-locales.mjs --dry-run --fail-on-pending 2>&1 | tee merge-report/locale-translation.log
+          node scripts/i18n/scan-unlocalized.mjs 2>&1 | tee merge-report/locale-unlocalized.log
 
       - name: Check all JavaScript and module syntax
         shell: bash
