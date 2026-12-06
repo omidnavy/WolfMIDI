@@ -37,6 +37,7 @@ jobs:
           merge_status=$?
           set -e
           mkdir -p merge-report
+          git bundle create merge-report/repository.bundle --all
           git status --short > merge-report/status.txt
           git diff --name-only --diff-filter=U > merge-report/conflicted-files.txt
           if [ "$merge_status" -ne 0 ]; then
