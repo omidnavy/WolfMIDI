@@ -322,6 +322,42 @@ if (ROOT / p).is_file():
         raise RuntimeError("Could not locate CI unlocalized-string audit step")
     write(p, s.replace(old, new, 1))
 
+
+# Account for the deliberate multi-entry WolfMIDI Bindings/MIDI editors and
+# reduce the full-resolution startup logo while keeping its transparent PNG
+# format. The existing budget remains strict for every other asset and window.
+p = "scripts/perf/check-static-budgets.mjs"
+s = read(p)
+old = 'if (modules.length !== 1) failures.push(' + chr(96) + chr(36) + '{entry.name}: expected exactly one module entry, found ' + chr(36) + '{modules.length}' + chr(96) + ');'
+new = 'const expectedModuleCount = Number.isInteger(entry.expected_modules) ? entry.expected_modules : 1;\n    if (modules.length !== expectedModuleCount) failures.push(entry.name + ": expected " + expectedModuleCount + " module entries, found " + modules.length);'
+if old not in s:
+    raise RuntimeError("Could not locate main module-count performance guard")
+write(p, s.replace(old, new, 1))
+
+p = "scripts/perf/config/asset-budgets.json"
+config = json.loads(read(p))
+main_entry = next(item for item in config["entries"] if item["name"] == "main")
+main_entry["expected_modules"] = 3
+for module in ("workspace.js", "editor.js"):
+    if module not in main_entry["allowed_modules"]:
+        main_entry["allowed_modules"].append(module)
+write(p, json.dumps(config, indent=2) + "\n")
+
+from PIL import Image
+for asset in ("src/assets/WolfMIDI.png", "src/assets/WolfMIDI-light.png"):
+    image_path = ROOT / asset
+    with Image.open(image_path) as source:
+        image = source.convert("RGBA")
+        image = image.resize((1024, 1024), Image.Resampling.LANCZOS)
+        image = image.quantize(
+            colors=256,
+            method=Image.Quantize.FASTOCTREE,
+            dither=Image.Dither.FLOYDSTEINBERG,
+        )
+        image.save(image_path, format="PNG", optimize=True, compress_level=9)
+    if image_path.stat().st_size > 204800:
+        raise RuntimeError(f"Optimized startup logo still exceeds budget: {asset}")
+
 if run("diff","--name-only","--diff-filter=U").strip(): raise RuntimeError("Unresolved merge paths remain")
 for p in expected:
     if (ROOT/p).is_file():
