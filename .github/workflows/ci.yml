@@ -25,9 +25,6 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install development tools
-        run: npm.cmd ci
-
       - name: Refresh patched WebSocket dependency
         if: startsWith(github.event.head_commit.message, '[update-ws]')
         run: npm.cmd install --package-lock-only --ignore-scripts
@@ -43,6 +40,9 @@ jobs:
             git commit -m "chore(deps): update ws to patched 8.23.1"
             git push origin HEAD:integration/upstream-reconciliation
           }
+
+      - name: Install development tools
+        run: npm.cmd ci
 
       - name: Verify generated bundled plugins
         run: npm.cmd run check:plugins
