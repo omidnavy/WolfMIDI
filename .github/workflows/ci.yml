@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   rust-windows:
@@ -38,22 +38,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-
-      - name: Update patched dependency versions for reconciliation
-        if: startsWith(github.event.head_commit.message, '[update-deps]')
-        working-directory: src-tauri
-        shell: pwsh
-        run: |
-          cargo update -p cookie --precise 0.18.3
-          cargo update -p url --precise 2.5.9
-          cargo update -p ed25519-dalek --precise 3.0.0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Cargo.lock
-          if (-not (git diff --cached --quiet)) {
-            git commit -m "chore(deps): refresh patched dependency locks"
-            git push origin HEAD:integration/upstream-reconciliation
-          }
 
       - name: Restore Rust cache
         uses: Swatinem/rust-cache@v2
