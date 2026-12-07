@@ -459,6 +459,16 @@ s = read(p)
 s = rep(s, "last_rate_warning.map_or(true,", "last_rate_warning.is_none_or(", p + " Option simplification")
 write(p, s)
 
+
+# Document the one model-schema size exception created by Rust formatting.
+p = "scripts/architecture/module-limits.json"
+limits = json.loads(read(p))
+limits.setdefault("exceptions", {})["src-tauri/src/model/translations.rs"] = {
+    "maxLines": 800,
+    "reason": "The MIDI translation model keeps its serializable rule schema, validation, action variants, and compatibility defaults together. Splitting these coupled contracts would scatter one persisted profile format across files; new runtime behavior remains in dedicated services and controllers."
+}
+write(p, json.dumps(limits, indent=2) + "\n")
+
 if run("diff","--name-only","--diff-filter=U").strip(): raise RuntimeError("Unresolved merge paths remain")
 for p in expected:
     if (ROOT/p).is_file():
