@@ -58,16 +58,20 @@
       "reason": "Existing install/uninstall sequence and numeric result-file contract stay together. Approved payload metadata and service identifiers now come from the shared protocol crate."
     },
     "src-tauri/src/runtime_helpers.rs": {
-      "maxLines": 650,
-      "reason": "Shared runtime helpers currently group cross-cutting adapters used by the runtime startup and dispatch paths. The module is only modestly above the default ceiling; retain one documented exception until a cohesive helper boundary can be extracted without widening dependencies."
+      "maxLines": 800,
+      "reason": "Shared runtime helpers currently group cross-cutting adapters used by runtime startup, dispatch and translation/modifier execution. The WolfMIDI integration adds a bounded set of runtime coordination helpers; future independent services should remain in focused modules."
     },
     "src-tauri/src/runtime_midi.rs": {
-      "maxLines": 1400,
-      "reason": "MIDI runtime dispatch currently keeps event normalization, routing, translation, modifier application, feedback and output coordination together because their ordering and event ownership are tightly coupled. The exception is explicitly bounded; new independent device services and UI workflows must remain in their own modules. A future split should preserve the single ordered dispatch pipeline and its tests."
+      "maxLines": 1700,
+      "reason": "MIDI runtime dispatch keeps event normalization, routing, translation, modifiers, fader-value actions, feedback and output coordination together because ordering and event ownership are tightly coupled. The exception is bounded; new independent device services and UI workflows remain in sibling modules."
     },
     "src/features/translations/editor.js": {
       "maxLines": 700,
       "reason": "The MIDI Action editor coordinates a single live rule-draft lifecycle: visual rendering, condition editing, validation, preview and ordered commits share the same in-memory rule array. Built-in action templates and live MIDI activity badge timing now live in editor_examples.js and live_input_badges.js. Keep this tighter 700-line ceiling; any new independent workflow must remain in a focused sibling module."
+    },
+    "src-tauri/src/model/translations.rs": {
+      "maxLines": 800,
+      "reason": "WolfMIDI's translation-rule model keeps its schema, normalization, validation and modifier/translation mapping invariants together. The editor and live-input workflows are separate modules; future growth should extract cohesive parsing or validation helpers rather than split the profile rule contract."
     }
   }
 }
