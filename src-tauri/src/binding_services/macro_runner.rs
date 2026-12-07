@@ -1,6 +1,6 @@
 use super::*;
-use std::time::Instant;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 /// Hard upper bound for one macro run, including waits and repeat intervals.
 const MACRO_MAX_RUNTIME: Duration = Duration::from_secs(300);
@@ -57,7 +57,8 @@ impl RunningMacroGuard {
 impl Drop for RunningMacroGuard {
     fn drop(&mut self) {
         if let Ok(mut running) = self.running.lock() {
-            if running.get(&self.binding_id)
+            if running
+                .get(&self.binding_id)
                 .map(|active| Arc::ptr_eq(active, &self.cancellation))
                 .unwrap_or(false)
             {
@@ -320,12 +321,19 @@ pub(super) async fn run_macro_binding(
     let mut sequence = 0_u64;
     for (index, step) in steps.iter().enumerate() {
         if cancellation.load(Ordering::Acquire) {
-            run_logger::info("bindings_cmd", "macro_cancelled", &format!("binding_id={}", binding.id));
+            run_logger::info(
+                "bindings_cmd",
+                "macro_cancelled",
+                &format!("binding_id={}", binding.id),
+            );
             break;
         }
         if macro_time_remaining(started).is_none() {
             budget_exhausted = true;
-            failures.push(format!("Macro exceeded its 5-minute execution limit before step {}", index + 1));
+            failures.push(format!(
+                "Macro exceeded its 5-minute execution limit before step {}",
+                index + 1
+            ));
             break;
         }
         sequence += 1;
@@ -347,12 +355,18 @@ pub(super) async fn run_macro_binding(
                 let remaining = macro_time_remaining(started).unwrap_or_default();
                 let sleep_for = requested.min(remaining);
                 if !macro_wait(sleep_for, &cancellation).await {
-                    run_logger::info("bindings_cmd", "macro_cancelled", &format!("binding_id={}", binding.id));
+                    run_logger::info(
+                        "bindings_cmd",
+                        "macro_cancelled",
+                        &format!("binding_id={}", binding.id),
+                    );
                     break;
                 }
                 if sleep_for < requested {
                     budget_exhausted = true;
-                    failures.push("Macro exceeded its 5-minute execution limit during a wait".to_string());
+                    failures.push(
+                        "Macro exceeded its 5-minute execution limit during a wait".to_string(),
+                    );
                     break;
                 }
             }
@@ -379,7 +393,11 @@ pub(super) async fn run_macro_binding(
                 }
                 sequence += steps.len() as u64;
             }
-            model::MacroStep::Repeat { times, interval_ms, steps } => {
+            model::MacroStep::Repeat {
+                times,
+                interval_ms,
+                steps,
+            } => {
                 let repeat_count = (*times).clamp(1, model::MACRO_MAX_REPEAT_COUNT);
                 for iteration in 0..repeat_count {
                     if cancellation.load(Ordering::Acquire) {
@@ -387,7 +405,10 @@ pub(super) async fn run_macro_binding(
                     }
                     if macro_time_remaining(started).is_none() {
                         budget_exhausted = true;
-                        failures.push(format!("Macro exceeded its 5-minute execution limit during repeat step {}", index + 1));
+                        failures.push(format!(
+                            "Macro exceeded its 5-minute execution limit during repeat step {}",
+                            index + 1
+                        ));
                         break;
                     }
                     for (child_index, action_step) in steps.iter().enumerate() {
@@ -396,28 +417,53 @@ pub(super) async fn run_macro_binding(
                         }
                         if macro_time_remaining(started).is_none() {
                             budget_exhausted = true;
-                            failures.push(format!("Macro exceeded its 5-minute execution limit during repeat step {}", index + 1));
+                            failures.push(format!(
+                                "Macro exceeded its 5-minute execution limit during repeat step {}",
+                                index + 1
+                            ));
                             break;
                         }
                         sequence += 1;
-                        if let Err(err) = execute_macro_action_step(&app, state, &binding, action_step, sequence).await {
+                        if let Err(err) =
+                            execute_macro_action_step(&app, state, &binding, action_step, sequence)
+                                .await
+                        {
                             run_logger::warn(
                                 "bindings_cmd",
                                 "macro_repeat_step_failed",
-                                &format!("binding_id={} step={} iteration={} child={} error={}", binding.id, index + 1, iteration + 1, child_index + 1, err),
+                                &format!(
+                                    "binding_id={} step={} iteration={} child={} error={}",
+                                    binding.id,
+                                    index + 1,
+                                    iteration + 1,
+                                    child_index + 1,
+                                    err
+                                ),
                             );
-                            failures.push(format!("Step {} iteration {}.{}: {}", index + 1, iteration + 1, child_index + 1, err));
+                            failures.push(format!(
+                                "Step {} iteration {}.{}: {}",
+                                index + 1,
+                                iteration + 1,
+                                child_index + 1,
+                                err
+                            ));
                         }
                     }
                     if budget_exhausted {
                         break;
                     }
                     if iteration + 1 < repeat_count && *interval_ms > 0 {
-                        let requested = Duration::from_millis((*interval_ms).min(model::MACRO_MAX_REPEAT_INTERVAL_MS));
+                        let requested = Duration::from_millis(
+                            (*interval_ms).min(model::MACRO_MAX_REPEAT_INTERVAL_MS),
+                        );
                         let remaining = macro_time_remaining(started).unwrap_or_default();
                         let sleep_for = requested.min(remaining);
                         if !macro_wait(sleep_for, &cancellation).await {
-                            run_logger::info("bindings_cmd", "macro_cancelled", &format!("binding_id={}", binding.id));
+                            run_logger::info(
+                                "bindings_cmd",
+                                "macro_cancelled",
+                                &format!("binding_id={}", binding.id),
+                            );
                             break;
                         }
                         if sleep_for < requested {
@@ -509,9 +555,8 @@ mod macro_runtime_budget_tests {
     async fn macro_wait_returns_promptly_after_cancellation() {
         let cancellation = Arc::new(AtomicBool::new(false));
         let worker_flag = cancellation.clone();
-        let worker = tokio::spawn(async move {
-            macro_wait(Duration::from_secs(5), &worker_flag).await
-        });
+        let worker =
+            tokio::spawn(async move { macro_wait(Duration::from_secs(5), &worker_flag).await });
         tokio::time::sleep(Duration::from_millis(20)).await;
         cancellation.store(true, Ordering::Release);
         let completed = tokio::time::timeout(Duration::from_millis(200), worker)

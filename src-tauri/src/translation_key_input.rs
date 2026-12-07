@@ -4,9 +4,9 @@ use crate::runtime_helpers::{hotkey_input_vk, hotkey_vk_is_modifier, normalize_h
 pub(crate) fn send_translation_hotkeys_batch(chords: &[Vec<String>]) {
     use crate::run_logger;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-        KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
-        MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY,
+        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC_EX,
+        VIRTUAL_KEY,
     };
 
     #[derive(Clone, Copy)]
@@ -87,8 +87,20 @@ pub(crate) fn send_translation_hotkeys_batch(chords: &[Vec<String>]) {
 
         inputs.extend(modifiers.iter().copied().map(|key| key_event(key, false)));
         inputs.extend(primaries.iter().copied().map(|key| key_event(key, false)));
-        inputs.extend(primaries.iter().rev().copied().map(|key| key_event(key, true)));
-        inputs.extend(modifiers.iter().rev().copied().map(|key| key_event(key, true)));
+        inputs.extend(
+            primaries
+                .iter()
+                .rev()
+                .copied()
+                .map(|key| key_event(key, true)),
+        );
+        inputs.extend(
+            modifiers
+                .iter()
+                .rev()
+                .copied()
+                .map(|key| key_event(key, true)),
+        );
     }
 
     if !unmapped.is_empty() {
@@ -131,36 +143,64 @@ pub(crate) fn send_translation_hotkeys_batch(_chords: &[Vec<String>]) {}
 pub(crate) fn send_translation_key_state(keys: &[String], pressed: bool) {
     use crate::run_logger;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-        KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
-        MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY,
+        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC_EX,
+        VIRTUAL_KEY,
     };
 
     let (vks, unmapped) = normalize_hotkey_vks(keys);
     if !unmapped.is_empty() {
-        run_logger::warn("translations", "hotkey_unmapped_keys", &format!("keys={}", unmapped.join("+")));
+        run_logger::warn(
+            "translations",
+            "hotkey_unmapped_keys",
+            &format!("keys={}", unmapped.join("+")),
+        );
     }
-    let ordered = if pressed { vks } else { vks.into_iter().rev().collect() };
-    let inputs = ordered.into_iter().filter_map(|vk| {
-        let input_vk = hotkey_input_vk(vk);
-        let scan = unsafe { MapVirtualKeyW(input_vk as u32, MAPVK_VK_TO_VSC_EX) };
-        if scan == 0 { return None; }
-        let mut flags = KEYEVENTF_SCANCODE.0;
-        if !pressed { flags |= KEYEVENTF_KEYUP.0; }
-        if (scan & 0xFF00) != 0 { flags |= KEYEVENTF_EXTENDEDKEY.0; }
-        Some(INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT {
-                wVk: VIRTUAL_KEY(0), wScan: (scan & 0xFF) as u16,
-                dwFlags: KEYBD_EVENT_FLAGS(flags), time: 0, dwExtraInfo: 0,
-            } },
+    let ordered = if pressed {
+        vks
+    } else {
+        vks.into_iter().rev().collect()
+    };
+    let inputs = ordered
+        .into_iter()
+        .filter_map(|vk| {
+            let input_vk = hotkey_input_vk(vk);
+            let scan = unsafe { MapVirtualKeyW(input_vk as u32, MAPVK_VK_TO_VSC_EX) };
+            if scan == 0 {
+                return None;
+            }
+            let mut flags = KEYEVENTF_SCANCODE.0;
+            if !pressed {
+                flags |= KEYEVENTF_KEYUP.0;
+            }
+            if (scan & 0xFF00) != 0 {
+                flags |= KEYEVENTF_EXTENDEDKEY.0;
+            }
+            Some(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VIRTUAL_KEY(0),
+                        wScan: (scan & 0xFF) as u16,
+                        dwFlags: KEYBD_EVENT_FLAGS(flags),
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            })
         })
-    }).collect::<Vec<_>>();
-    if inputs.is_empty() { return; }
+        .collect::<Vec<_>>();
+    if inputs.is_empty() {
+        return;
+    }
     unsafe {
         let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
         if sent != inputs.len() as u32 {
-            run_logger::warn("translations", "key_state_send_partial", &format!("sent={} expected={}", sent, inputs.len()));
+            run_logger::warn(
+                "translations",
+                "key_state_send_partial",
+                &format!("sent={} expected={}", sent, inputs.len()),
+            );
         }
     }
 }
@@ -174,14 +214,17 @@ pub(crate) fn send_translation_key_state(keys: &[String], pressed: bool) {
 pub(crate) fn repeat_translation_key_primaries(keys: &[String]) {
     use crate::run_logger;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-        KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_SCANCODE,
-        MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY,
+        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY,
     };
 
     let (vks, unmapped) = normalize_hotkey_vks(keys);
     if !unmapped.is_empty() {
-        run_logger::warn("translations", "hotkey_unmapped_keys", &format!("keys={}", unmapped.join("+")));
+        run_logger::warn(
+            "translations",
+            "hotkey_unmapped_keys",
+            &format!("keys={}", unmapped.join("+")),
+        );
     }
 
     // Modifiers were pressed by the first Down event and must remain held.
@@ -193,7 +236,11 @@ pub(crate) fn repeat_translation_key_primaries(keys: &[String]) {
             let input_vk = hotkey_input_vk(vk);
             let scan = unsafe { MapVirtualKeyW(input_vk as u32, MAPVK_VK_TO_VSC_EX) };
             if scan == 0 {
-                run_logger::warn("translations", "hotkey_unmapped_scancode", &format!("vk={vk}"));
+                run_logger::warn(
+                    "translations",
+                    "hotkey_unmapped_scancode",
+                    &format!("vk={vk}"),
+                );
                 return None;
             }
             let mut flags = KEYEVENTF_SCANCODE.0;
@@ -202,13 +249,15 @@ pub(crate) fn repeat_translation_key_primaries(keys: &[String]) {
             }
             Some(INPUT {
                 r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 { ki: KEYBDINPUT {
-                    wVk: VIRTUAL_KEY(0),
-                    wScan: (scan & 0xFF) as u16,
-                    dwFlags: KEYBD_EVENT_FLAGS(flags),
-                    time: 0,
-                    dwExtraInfo: 0,
-                } },
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VIRTUAL_KEY(0),
+                        wScan: (scan & 0xFF) as u16,
+                        dwFlags: KEYBD_EVENT_FLAGS(flags),
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
             })
         })
         .collect::<Vec<_>>();

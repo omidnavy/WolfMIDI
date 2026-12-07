@@ -64,10 +64,18 @@ impl Default for MacroActionStep {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum MacroStep {
     Action(Box<MacroActionStep>),
-    Wait { duration_ms: u64 },
-    Parallel { steps: Vec<MacroActionStep> },
+    Wait {
+        duration_ms: u64,
+    },
+    Parallel {
+        steps: Vec<MacroActionStep>,
+    },
     /// Repeats a sequential group of actions a bounded number of times.
-    Repeat { times: u8, interval_ms: u64, steps: Vec<MacroActionStep> },
+    Repeat {
+        times: u8,
+        interval_ms: u64,
+        steps: Vec<MacroActionStep>,
+    },
 }
 
 impl MacroStep {
@@ -79,9 +87,25 @@ impl MacroStep {
             MacroStep::Wait { duration_ms } => Some(MacroStep::Wait {
                 duration_ms: (*duration_ms).min(MACRO_MAX_WAIT_MS),
             }),
-            MacroStep::Repeat { times, interval_ms, steps } => {
-                let normalized: Vec<MacroActionStep> = steps.iter().filter_map(normalize_macro_action_step).take(MACRO_MAX_PARALLEL_STEPS).collect();
-                if normalized.is_empty() { None } else { Some(MacroStep::Repeat { times: (*times).clamp(1, MACRO_MAX_REPEAT_COUNT), interval_ms: (*interval_ms).min(MACRO_MAX_REPEAT_INTERVAL_MS), steps: normalized }) }
+            MacroStep::Repeat {
+                times,
+                interval_ms,
+                steps,
+            } => {
+                let normalized: Vec<MacroActionStep> = steps
+                    .iter()
+                    .filter_map(normalize_macro_action_step)
+                    .take(MACRO_MAX_PARALLEL_STEPS)
+                    .collect();
+                if normalized.is_empty() {
+                    None
+                } else {
+                    Some(MacroStep::Repeat {
+                        times: (*times).clamp(1, MACRO_MAX_REPEAT_COUNT),
+                        interval_ms: (*interval_ms).min(MACRO_MAX_REPEAT_INTERVAL_MS),
+                        steps: normalized,
+                    })
+                }
             }
             MacroStep::Parallel { steps } => {
                 let normalized: Vec<MacroActionStep> = steps
@@ -105,9 +129,21 @@ impl MacroStep {
             MacroStep::Wait { duration_ms } => Some(MacroStep::Wait {
                 duration_ms: (*duration_ms).min(MACRO_MAX_WAIT_MS),
             }),
-            MacroStep::Repeat { times, interval_ms, steps } => {
-                let normalized: Vec<MacroActionStep> = steps.iter().filter_map(normalize_macro_draft_action_step).take(MACRO_MAX_PARALLEL_STEPS).collect();
-                Some(MacroStep::Repeat { times: (*times).clamp(1, MACRO_MAX_REPEAT_COUNT), interval_ms: (*interval_ms).min(MACRO_MAX_REPEAT_INTERVAL_MS), steps: normalized })
+            MacroStep::Repeat {
+                times,
+                interval_ms,
+                steps,
+            } => {
+                let normalized: Vec<MacroActionStep> = steps
+                    .iter()
+                    .filter_map(normalize_macro_draft_action_step)
+                    .take(MACRO_MAX_PARALLEL_STEPS)
+                    .collect();
+                Some(MacroStep::Repeat {
+                    times: (*times).clamp(1, MACRO_MAX_REPEAT_COUNT),
+                    interval_ms: (*interval_ms).min(MACRO_MAX_REPEAT_INTERVAL_MS),
+                    steps: normalized,
+                })
             }
             MacroStep::Parallel { steps } => {
                 let normalized: Vec<MacroActionStep> = steps
@@ -234,9 +270,15 @@ mod repeat_step_tests {
             interval_ms: u64::MAX,
             steps: Vec::new(),
         };
-        let normalized = step.normalized_draft().expect("repeat draft should be retained");
+        let normalized = step
+            .normalized_draft()
+            .expect("repeat draft should be retained");
         match normalized {
-            MacroStep::Repeat { times, interval_ms, steps } => {
+            MacroStep::Repeat {
+                times,
+                interval_ms,
+                steps,
+            } => {
                 assert_eq!(times, MACRO_MAX_REPEAT_COUNT);
                 assert_eq!(interval_ms, MACRO_MAX_REPEAT_INTERVAL_MS);
                 assert!(steps.is_empty());

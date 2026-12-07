@@ -30,24 +30,38 @@ fn reserve_translation_action_budget(
     {
         launches.pop_front();
     }
-    if launches.len() >= maximum { return false; }
+    if launches.len() >= maximum {
+        return false;
+    }
     launches.push_back(now);
     true
 }
 
 fn translation_script_launch_allowed(state: &AppState) -> bool {
-    state.translation_script_launches.lock()
-        .map(|mut launches| reserve_translation_action_budget(
-            &mut launches, Instant::now(), MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
-        ))
+    state
+        .translation_script_launches
+        .lock()
+        .map(|mut launches| {
+            reserve_translation_action_budget(
+                &mut launches,
+                Instant::now(),
+                MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
+            )
+        })
         .unwrap_or(false)
 }
 
 fn embedded_script_run_allowed(state: &AppState) -> bool {
-    state.embedded_script_runs.lock()
-        .map(|mut runs| reserve_translation_action_budget(
-            &mut runs, Instant::now(), MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
-        ))
+    state
+        .embedded_script_runs
+        .lock()
+        .map(|mut runs| {
+            reserve_translation_action_budget(
+                &mut runs,
+                Instant::now(),
+                MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
+            )
+        })
         .unwrap_or(false)
 }
 
@@ -55,13 +69,15 @@ fn embedded_script_run_allowed(state: &AppState) -> bool {
 mod actions;
 #[path = "runtime_midi/aux_controls.rs"]
 mod aux_controls;
-#[path = "runtime_midi/learn.rs"]
-mod learn;
 #[path = "runtime_midi/key_actions.rs"]
 mod key_actions;
+#[path = "runtime_midi/learn.rs"]
+mod learn;
 
 struct TranslationSequenceGuard {
-    running: std::sync::Arc<std::sync::Mutex<HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>>,
+    running: std::sync::Arc<
+        std::sync::Mutex<HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
+    >,
     id: String,
     token: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
@@ -69,10 +85,13 @@ struct TranslationSequenceGuard {
 impl Drop for TranslationSequenceGuard {
     fn drop(&mut self) {
         if let Ok(mut active) = self.running.lock() {
-            let is_current = active.get(&self.id)
+            let is_current = active
+                .get(&self.id)
                 .map(|token| std::sync::Arc::ptr_eq(token, &self.token))
                 .unwrap_or(false);
-            if is_current { active.remove(&self.id); }
+            if is_current {
+                active.remove(&self.id);
+            }
         }
     }
 }
@@ -159,36 +178,45 @@ fn resolve_integration_button_event(
     }
 }
 
-
 fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {
     use std::net::UdpSocket;
     let address = address.trim();
     if !address.starts_with('/') || address.len() > 1024 || address.contains('\0') {
         return Err("OSC address must begin with '/' and be at most 1024 bytes".into());
     }
-    if host.trim().is_empty() || port == 0 { return Err("OSC destination host and port are required".into()); }
+    if host.trim().is_empty() || port == 0 {
+        return Err("OSC destination host and port are required".into());
+    }
     fn padded(value: &[u8], output: &mut Vec<u8>) {
         output.extend_from_slice(value);
         output.push(0);
-        while output.len() % 4 != 0 { output.push(0); }
+        while output.len() % 4 != 0 {
+            output.push(0);
+        }
     }
     let mut packet = Vec::with_capacity(address.len() + 12);
     padded(address.as_bytes(), &mut packet);
     padded(b",f", &mut packet);
     packet.extend_from_slice(&value.to_be_bytes());
     let socket = UdpSocket::bind("0.0.0.0:0").map_err(|error| error.to_string())?;
-    socket.send_to(&packet, (host.trim(), port)).map_err(|error| error.to_string())?;
+    socket
+        .send_to(&packet, (host.trim(), port))
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
 
 fn translation_focused_application(state: &AppState) -> Option<String> {
     if let Ok(cache) = state.translation_focus_cache.lock() {
         if let Some((name, checked_at)) = cache.as_ref() {
-            if checked_at.elapsed() < Duration::from_millis(100) { return name.clone(); }
+            if checked_at.elapsed() < Duration::from_millis(100) {
+                return name.clone();
+            }
         }
     }
     let name = crate::app_state::focused_application_name();
-    if let Ok(mut cache) = state.translation_focus_cache.lock() { *cache = Some((name.clone(), Instant::now())); }
+    if let Ok(mut cache) = state.translation_focus_cache.lock() {
+        *cache = Some((name.clone(), Instant::now()));
+    }
     name
 }
 
@@ -196,13 +224,17 @@ fn translation_app_is_running(state: &AppState, executable: &str) -> bool {
     let key = executable.trim().to_ascii_lowercase();
     if let Ok(cache) = state.translation_app_cache.lock() {
         if let Some((running, checked_at)) = cache.get(&key) {
-            if checked_at.elapsed() < Duration::from_millis(500) { return *running; }
+            if checked_at.elapsed() < Duration::from_millis(500) {
+                return *running;
+            }
         }
     }
     let running = crate::app_state::application_is_running(executable);
     if let Ok(mut cache) = state.translation_app_cache.lock() {
         cache.insert(key, (running, Instant::now()));
-        if cache.len() > 128 { cache.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(5)); }
+        if cache.len() > 128 {
+            cache.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(5));
+        }
     }
     running
 }
@@ -217,21 +249,19 @@ fn reset_translation_input_baseline(translation: &model::MidiTranslation, state:
 /// its profile is replaced. The worker checks this flag between every keypress
 /// and during waits, so cancellation does not have to wait for a long delay.
 fn cancel_translation_sequence(translation_id: &str, state: &AppState) {
-    let token = state.running_translation_sequences.lock().ok()
+    let token = state
+        .running_translation_sequences
+        .lock()
+        .ok()
         .and_then(|mut running| running.remove(translation_id));
     if let Some(token) = token {
         token.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
-fn wait_for_translation_sequence_delay(
-    delay: Duration,
-    cancelled: &std::sync::atomic::AtomicBool,
-) {
+fn wait_for_translation_sequence_delay(delay: Duration, cancelled: &std::sync::atomic::AtomicBool) {
     let mut remaining = delay;
-    while !remaining.is_zero()
-        && !cancelled.load(std::sync::atomic::Ordering::Acquire)
-    {
+    while !remaining.is_zero() && !cancelled.load(std::sync::atomic::Ordering::Acquire) {
         let slice = remaining.min(Duration::from_millis(10));
         std::thread::sleep(slice);
         remaining = remaining.saturating_sub(slice);
@@ -247,7 +277,11 @@ fn update_mouse_button_owners(
     pressed: bool,
 ) -> Option<bool> {
     let was_held = !owners.is_empty();
-    if pressed { owners.insert(owner.to_string()); } else { owners.remove(owner); }
+    if pressed {
+        owners.insert(owner.to_string());
+    } else {
+        owners.remove(owner);
+    }
     let is_held = !owners.is_empty();
     (was_held != is_held).then_some(is_held)
 }
@@ -258,10 +292,14 @@ fn set_translation_mouse_button_hold(
     button: model::MouseButton,
     pressed: bool,
 ) {
-    let Ok(mut holds) = state.mouse_button_holds.lock() else { return; };
+    let Ok(mut holds) = state.mouse_button_holds.lock() else {
+        return;
+    };
     let owners = holds.entry(button).or_default();
     let transition = update_mouse_button_owners(owners, translation_id, pressed);
-    if owners.is_empty() { holds.remove(&button); }
+    if owners.is_empty() {
+        holds.remove(&button);
+    }
     if let Some(is_held) = transition {
         crate::runtime_helpers::send_mouse_button(button, is_held);
     }
@@ -269,7 +307,9 @@ fn set_translation_mouse_button_hold(
 
 fn release_translation_action_holds(translation: &model::MidiTranslation, state: &AppState) {
     cancel_translation_sequence(&translation.id, state);
-    let Some(mut values) = state.translation_last_bands.lock().ok() else { return; };
+    let Some(mut values) = state.translation_last_bands.lock().ok() else {
+        return;
+    };
     match &translation.action {
         model::TranslationAction::MouseButton { button, .. } => {
             let key = format!("{}:mouse-button", translation.id);
@@ -279,13 +319,24 @@ fn release_translation_action_holds(translation: &model::MidiTranslation, state:
         }
         model::TranslationAction::KeyHold { keys, .. } => {
             let key = format!("{}:key-hold", translation.id);
-            if values.remove(&key).unwrap_or(0) != 0 { crate::runtime_helpers::send_key_chord_state(keys, false); }
+            if values.remove(&key).unwrap_or(0) != 0 {
+                crate::runtime_helpers::send_key_chord_state(keys, false);
+            }
         }
-        model::TranslationAction::KeyChord { keys, stroke_type, hold_mode, .. } => {
+        model::TranslationAction::KeyChord {
+            keys,
+            stroke_type,
+            hold_mode,
+            ..
+        } => {
             let state_suffix = match stroke_type {
                 model::KeyStrokeType::Down => Some("key-down"),
-                model::KeyStrokeType::Hold if *hold_mode == model::KeyHoldMode::Match => Some("key-hold-match"),
-                model::KeyStrokeType::Hold if *hold_mode == model::KeyHoldMode::Toggle => Some("key-hold-toggle"),
+                model::KeyStrokeType::Hold if *hold_mode == model::KeyHoldMode::Match => {
+                    Some("key-hold-match")
+                }
+                model::KeyStrokeType::Hold if *hold_mode == model::KeyHoldMode::Toggle => {
+                    Some("key-hold-toggle")
+                }
                 _ => None,
             };
             if let Some(suffix) = state_suffix {
@@ -295,25 +346,43 @@ fn release_translation_action_holds(translation: &model::MidiTranslation, state:
                 }
             }
         }
-        model::TranslationAction::MidiNote { device_id, channel, note, .. } => {
+        model::TranslationAction::MidiNote {
+            device_id,
+            channel,
+            note,
+            ..
+        } => {
             let key = format!("{}:midi-note", translation.id);
             if values.remove(&key).unwrap_or(0) != 0 && *channel < 16 && *note < 128 {
                 let message = [0x80 | *channel, *note, 0];
-                if let Ok(mut midi) = state.midi.lock() { let _ = midi.send_translation_message(device_id, &message); }
+                if let Ok(mut midi) = state.midi.lock() {
+                    let _ = midi.send_translation_message(device_id, &message);
+                }
             }
         }
         _ => {}
     }
-    for suffix in ["active", "key-up-active", "macro", "program-change", "sysex", "wheel", "move", "mouse-click"] {
+    for suffix in [
+        "active",
+        "key-up-active",
+        "macro",
+        "program-change",
+        "sysex",
+        "wheel",
+        "move",
+        "mouse-click",
+    ] {
         values.remove(&format!("{}:{}", translation.id, suffix));
     }
     values.remove(&translation.id);
 }
 
-
 /// A MIDI value mismatch ends Match holds, but Down and Toggle intentionally
 /// remain latched until an explicit Up stroke or profile/scope cleanup.
-fn release_translation_action_on_input_miss(translation: &model::MidiTranslation, state: &AppState) {
+fn release_translation_action_on_input_miss(
+    translation: &model::MidiTranslation,
+    state: &AppState,
+) {
     match &translation.action {
         model::TranslationAction::KeyChord {
             stroke_type: model::KeyStrokeType::Down,
@@ -327,7 +396,6 @@ fn release_translation_action_on_input_miss(translation: &model::MidiTranslation
         _ => release_translation_action_holds(translation, state),
     }
 }
-
 
 fn release_translation_holds(translation: &model::MidiTranslation, state: &AppState) {
     reset_translation_input_baseline(translation, state);
@@ -345,12 +413,22 @@ pub(crate) fn release_profile_translation_holds(profile: &model::Profile, state:
 pub(crate) fn refresh_translation_scope_holds(state: &AppState) {
     use model::{AppCondition, TranslationScope};
 
-    let snapshot = state.active_profile.lock().ok().and_then(|active| active.clone());
-    let Some(snapshot) = snapshot else { return; };
+    let snapshot = state
+        .active_profile
+        .lock()
+        .ok()
+        .and_then(|active| active.clone());
+    let Some(snapshot) = snapshot else {
+        return;
+    };
     let profile = snapshot.profile();
 
     let focused = {
-        let cached = state.translation_focus_cache.lock().ok().and_then(|cache| cache.clone());
+        let cached = state
+            .translation_focus_cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.clone());
         match cached {
             Some((name, checked_at)) if checked_at.elapsed() < Duration::from_millis(100) => name,
             _ => {
@@ -366,18 +444,36 @@ pub(crate) fn refresh_translation_scope_holds(state: &AppState) {
     for translation in &profile.translations {
         let matches_scope = match &translation.scope {
             TranslationScope::Global => true,
-            TranslationScope::Application { executable, condition: AppCondition::Focused } => {
+            TranslationScope::Application {
+                executable,
+                condition: AppCondition::Focused,
+            } => {
                 let expected = std::path::Path::new(executable.trim())
-                    .file_stem().and_then(|value| value.to_str())
-                    .unwrap_or(executable.trim()).trim_end_matches(".exe");
-                focused.as_deref().map(|name| name.eq_ignore_ascii_case(expected)).unwrap_or(false)
+                    .file_stem()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or(executable.trim())
+                    .trim_end_matches(".exe");
+                focused
+                    .as_deref()
+                    .map(|name| name.eq_ignore_ascii_case(expected))
+                    .unwrap_or(false)
             }
-            TranslationScope::Application { executable, condition } => {
+            TranslationScope::Application {
+                executable,
+                condition,
+            } => {
                 let key = executable.trim().to_ascii_lowercase();
-                let cached = state.translation_app_cache.lock().ok()
+                let cached = state
+                    .translation_app_cache
+                    .lock()
+                    .ok()
                     .and_then(|cache| cache.get(&key).copied());
                 let running = match cached {
-                    Some((running, checked_at)) if checked_at.elapsed() < Duration::from_millis(500) => running,
+                    Some((running, checked_at))
+                        if checked_at.elapsed() < Duration::from_millis(500) =>
+                    {
+                        running
+                    }
                     _ => {
                         let running = crate::app_state::application_is_running(executable);
                         if let Ok(mut cache) = state.translation_app_cache.lock() {
@@ -438,28 +534,52 @@ fn translation_cooldown_allows(translation: &model::MidiTranslation, state: &App
     // Bound stale rule IDs after profile edits/imports without adding work to
     // the common zero-cooldown path.
     if last_runs.len() > 4096 {
-        last_runs.retain(|_, last| now.saturating_duration_since(*last) < Duration::from_secs(3600));
+        last_runs
+            .retain(|_, last| now.saturating_duration_since(*last) < Duration::from_secs(3600));
     }
     true
 }
 
-fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &AppHandle, event: &MidiEvent) -> bool {
-    use model::{TranslationAction, TranslationScope, AppCondition};
+fn apply_profile_translations(
+    profile: &model::Profile,
+    state: &AppState,
+    app: &AppHandle,
+    event: &MidiEvent,
+) -> bool {
+    use model::{AppCondition, TranslationAction, TranslationScope};
     let focused = translation_focused_application(state);
     for translation in &profile.translations {
         if !translation.enabled {
             release_translation_holds(translation, state);
             continue;
         }
-        if !translation.matches_event(event) { continue; }
+        if !translation.matches_event(event) {
+            continue;
+        }
         let scope_matches = match &translation.scope {
             TranslationScope::Global => true,
-            TranslationScope::Application { executable, condition: AppCondition::Focused } => {
-                let expected = std::path::Path::new(executable.trim()).file_stem().and_then(|v| v.to_str()).unwrap_or(executable.trim()).trim_end_matches(".exe");
-                focused.as_deref().map(|v| v.eq_ignore_ascii_case(expected)).unwrap_or(false)
-            },
-            TranslationScope::Application { executable, condition: AppCondition::Running } => translation_app_is_running(state, executable),
-            TranslationScope::Application { executable, condition: AppCondition::NotRunning } => !translation_app_is_running(state, executable),
+            TranslationScope::Application {
+                executable,
+                condition: AppCondition::Focused,
+            } => {
+                let expected = std::path::Path::new(executable.trim())
+                    .file_stem()
+                    .and_then(|v| v.to_str())
+                    .unwrap_or(executable.trim())
+                    .trim_end_matches(".exe");
+                focused
+                    .as_deref()
+                    .map(|v| v.eq_ignore_ascii_case(expected))
+                    .unwrap_or(false)
+            }
+            TranslationScope::Application {
+                executable,
+                condition: AppCondition::Running,
+            } => translation_app_is_running(state, executable),
+            TranslationScope::Application {
+                executable,
+                condition: AppCondition::NotRunning,
+            } => !translation_app_is_running(state, executable),
         };
         if !scope_matches {
             release_translation_holds(translation, state);
@@ -469,22 +589,25 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
         // normalized output. This keeps increase/decrease semantics stable when
         // the user reverses output ranges or applies a nonlinear fader curve.
         let raw_value = event.value_14.unwrap_or(event.value as u16);
-        let previous_raw = state.translation_last_input_values.lock().ok().and_then(|mut values| {
-            values.insert(translation.id.clone(), raw_value)
-        });
-        let previous_normalized_value = if matches!(&translation.action, TranslationAction::Script { .. }) {
-            previous_raw.map(|previous| {
-                let mut previous_event = event.clone();
-                if previous_event.value_14.is_some() {
-                    previous_event.value_14 = Some(previous);
-                } else {
-                    previous_event.value = previous.min(127) as u8;
-                }
-                translation.normalized_value(&previous_event)
-            })
-        } else {
-            None
-        };
+        let previous_raw = state
+            .translation_last_input_values
+            .lock()
+            .ok()
+            .and_then(|mut values| values.insert(translation.id.clone(), raw_value));
+        let previous_normalized_value =
+            if matches!(&translation.action, TranslationAction::Script { .. }) {
+                previous_raw.map(|previous| {
+                    let mut previous_event = event.clone();
+                    if previous_event.value_14.is_some() {
+                        previous_event.value_14 = Some(previous);
+                    } else {
+                        previous_event.value = previous.min(127) as u8;
+                    }
+                    translation.normalized_value(&previous_event)
+                })
+            } else {
+                None
+            };
         if !translation.input.direction.matches(previous_raw, raw_value) {
             continue;
         }
@@ -497,17 +620,28 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
             continue;
         }
         let value = translation.normalized_value(event);
-        let trigger_value = if translation.value_match.is_any() { value } else { 1.0 };
+        let trigger_value = if translation.value_match.is_any() {
+            value
+        } else {
+            1.0
+        };
         match &translation.action {
             TranslationAction::KeyHold { keys, threshold } => {
                 let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                let previous = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:key-hold", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                    map.insert(key, if active { 1 } else { 0 });
-                    previous
-                }).unwrap_or(false);
-                if active != previous && (!active || translation_cooldown_allows(translation, state)) {
+                let previous = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:key-hold", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                        map.insert(key, if active { 1 } else { 0 });
+                        previous
+                    })
+                    .unwrap_or(false);
+                if active != previous
+                    && (!active || translation_cooldown_allows(translation, state))
+                {
                     crate::runtime_helpers::send_key_chord_state(keys, active);
                 }
             }
@@ -516,23 +650,36 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
             }
             TranslationAction::KeySequence { steps } => {
                 let active = trigger_value >= 0.5;
-                let should_run = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:active", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) == 1;
-                    map.insert(key, if active { 1 } else { 0 });
-                    should_trigger_translation_event(&translation.value_match, active, previous)
-                }).unwrap_or(false);
+                let should_run = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:active", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) == 1;
+                        map.insert(key, if active { 1 } else { 0 });
+                        should_trigger_translation_event(&translation.value_match, active, previous)
+                    })
+                    .unwrap_or(false);
                 if should_run && translation_cooldown_allows(translation, state) {
                     // A fast fader/button can produce another rising edge before a
                     // sequence finishes. Keep one sequence per translation active so
                     // key chains do not interleave unpredictably.
                     let sequence_id = translation.id.clone();
                     let running = state.running_translation_sequences.clone();
-                    let cancellation = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                    let accepted = running.lock().map(|mut active| {
-                        if active.contains_key(&sequence_id) { false }
-                        else { active.insert(sequence_id.clone(), cancellation.clone()); true }
-                    }).unwrap_or(false);
+                    let cancellation =
+                        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let accepted = running
+                        .lock()
+                        .map(|mut active| {
+                            if active.contains_key(&sequence_id) {
+                                false
+                            } else {
+                                active.insert(sequence_id.clone(), cancellation.clone());
+                                true
+                            }
+                        })
+                        .unwrap_or(false);
                     if accepted {
                         let steps = steps.clone();
                         let worker_cancel = cancellation.clone();
@@ -544,18 +691,26 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
                                     id: sequence_id,
                                     token: worker_cancel.clone(),
                                 };
-                                if worker_cancel.load(std::sync::atomic::Ordering::Acquire) { return; }
+                                if worker_cancel.load(std::sync::atomic::Ordering::Acquire) {
+                                    return;
+                                }
                                 if steps.iter().all(|step| step.delay_ms == 0) {
                                     // With no requested inter-step delay, emit every
                                     // down/up pair in one ordered SendInput array.
-                                    crate::translation_key_queue::send_translation_key_sequence_now(&steps);
+                                    crate::translation_key_queue::send_translation_key_sequence_now(
+                                        &steps,
+                                    );
                                     return;
                                 }
 
                                 let last_step = steps.len().saturating_sub(1);
                                 for (index, step) in steps.into_iter().enumerate() {
-                                    if worker_cancel.load(std::sync::atomic::Ordering::Acquire) { break; }
-                                    crate::translation_key_queue::send_translation_hotkey_now(&step.keys);
+                                    if worker_cancel.load(std::sync::atomic::Ordering::Acquire) {
+                                        break;
+                                    }
+                                    crate::translation_key_queue::send_translation_hotkey_now(
+                                        &step.keys,
+                                    );
                                     if index < last_step {
                                         wait_for_translation_sequence_delay(
                                             Duration::from_millis(step.delay_ms as u64),
@@ -566,36 +721,62 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
                             });
                         if spawn_result.is_err() {
                             if let Ok(mut active) = state.running_translation_sequences.lock() {
-                                let is_current = active.get(&translation.id)
+                                let is_current = active
+                                    .get(&translation.id)
                                     .map(|token| std::sync::Arc::ptr_eq(token, &cancellation))
                                     .unwrap_or(false);
-                                if is_current { active.remove(&translation.id); }
+                                if is_current {
+                                    active.remove(&translation.id);
+                                }
                             }
                         }
                     }
                 }
             }
             TranslationAction::ValueKeyBands { bands } => {
-                let matched = bands.iter().position(|band| value >= band.min && value <= band.max);
-                let previous = state.translation_last_bands.lock().ok().and_then(|mut map| {
-                    let prior = map.get(&translation.id).copied();
-                    match matched { Some(index) => { map.insert(translation.id.clone(), index); }, None => { map.remove(&translation.id); } }
-                    prior
-                });
+                let matched = bands
+                    .iter()
+                    .position(|band| value >= band.min && value <= band.max);
+                let previous = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| {
+                        let prior = map.get(&translation.id).copied();
+                        match matched {
+                            Some(index) => {
+                                map.insert(translation.id.clone(), index);
+                            }
+                            None => {
+                                map.remove(&translation.id);
+                            }
+                        }
+                        prior
+                    });
                 if let Some(index) = matched.filter(|index| Some(*index) != previous) {
                     if translation_cooldown_allows(translation, state) {
-                        if let Some(band) = bands.get(index) { crate::translation_key_queue::queue_translation_hotkey(&band.keys); }
+                        if let Some(band) = bands.get(index) {
+                            crate::translation_key_queue::queue_translation_hotkey(&band.keys);
+                        }
                     }
                 }
             }
             TranslationAction::MouseWheel { axis, scale } => {
-                let resolution = if event.value_14.is_some() { 16383.0 } else { 127.0 };
+                let resolution = if event.value_14.is_some() {
+                    16383.0
+                } else {
+                    127.0
+                };
                 let current = value * resolution;
-                let previous = state.translation_last_bands.lock().ok().and_then(|mut map| {
-                    let key = format!("{}:wheel", translation.id);
-                    let previous = map.insert(key, current.round() as usize)? as f32;
-                    Some(previous)
-                });
+                let previous = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| {
+                        let key = format!("{}:wheel", translation.id);
+                        let previous = map.insert(key, current.round() as usize)? as f32;
+                        Some(previous)
+                    });
                 if let Some(previous) = previous {
                     let delta = ((current - previous) * scale).round() as i32;
                     if delta != 0 && translation_cooldown_allows(translation, state) {
@@ -604,9 +785,17 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
                 }
             }
             TranslationAction::MouseMove { axis, scale } => {
-                let previous = state.translation_last_bands.lock().ok().and_then(|mut map| {
-                    map.insert(format!("{}:move", translation.id), (value * 1_000_000.0) as usize).map(|v| v as f32 / 1_000_000.0)
-                });
+                let previous = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| {
+                        map.insert(
+                            format!("{}:move", translation.id),
+                            (value * 1_000_000.0) as usize,
+                        )
+                        .map(|v| v as f32 / 1_000_000.0)
+                    });
                 if let Some(previous) = previous {
                     let delta = ((value - previous) * *scale).round() as i32;
                     if delta != 0 && translation_cooldown_allows(translation, state) {
@@ -621,12 +810,17 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
             }
             TranslationAction::MouseClick { button, threshold } => {
                 let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                let should_click = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:mouse-click", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                    map.insert(key, if active { 1 } else { 0 });
-                    should_trigger_translation_event(&translation.value_match, active, previous)
-                }).unwrap_or(false);
+                let should_click = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:mouse-click", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                        map.insert(key, if active { 1 } else { 0 });
+                        should_trigger_translation_event(&translation.value_match, active, previous)
+                    })
+                    .unwrap_or(false);
                 if should_click && translation_cooldown_allows(translation, state) {
                     // Treat a click as a short-lived owner so it cannot release
                     // a button that another translation is currently holding.
@@ -637,128 +831,263 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
             }
             TranslationAction::MouseButton { button, threshold } => {
                 let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                let previous = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:mouse-button", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                    map.insert(key, if active { 1 } else { 0 });
-                    previous
-                }).unwrap_or(false);
-                if active != previous && (!active || translation_cooldown_allows(translation, state)) {
+                let previous = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:mouse-button", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                        map.insert(key, if active { 1 } else { 0 });
+                        previous
+                    })
+                    .unwrap_or(false);
+                if active != previous
+                    && (!active || translation_cooldown_allows(translation, state))
+                {
                     set_translation_mouse_button_hold(state, &translation.id, *button, active);
                 }
             }
-            TranslationAction::OscFloat { host, port, address } => {
+            TranslationAction::OscFloat {
+                host,
+                port,
+                address,
+            } => {
                 if translation_cooldown_allows(translation, state) {
                     let _ = send_osc_float(host, *port, address, value);
                 }
             }
-            TranslationAction::MidiControlChange { device_id, channel, controller } => {
-                if *channel < 16 && *controller < 128 && translation_cooldown_allows(translation, state) {
+            TranslationAction::MidiControlChange {
+                device_id,
+                channel,
+                controller,
+            } => {
+                if *channel < 16
+                    && *controller < 128
+                    && translation_cooldown_allows(translation, state)
+                {
                     let midi_value = (value.clamp(0.0, 1.0) * 127.0).round() as u8;
                     let message = [0xB0 | *channel, *controller, midi_value];
-                    if let Ok(mut midi) = state.midi.lock() { let _ = midi.send_translation_message(device_id, &message); }
+                    if let Ok(mut midi) = state.midi.lock() {
+                        let _ = midi.send_translation_message(device_id, &message);
+                    }
                 }
             }
             TranslationAction::MidiPitchBend { device_id, channel } => {
                 if *channel < 16 && translation_cooldown_allows(translation, state) {
                     let bend = (value.clamp(0.0, 1.0) * 16383.0).round() as u16;
-                    let message = [0xE0 | *channel, (bend & 0x7F) as u8, ((bend >> 7) & 0x7F) as u8];
-                    if let Ok(mut midi) = state.midi.lock() { let _ = midi.send_translation_message(device_id, &message); }
-                }
-            }
-            TranslationAction::MidiProgramChange { device_id, channel, program, threshold } => {
-                let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                let should_send = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:program-change", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                    map.insert(key, if active { 1 } else { 0 });
-                    should_trigger_translation_event(&translation.value_match, active, previous)
-                }).unwrap_or(false);
-                if should_send && *channel < 16 && *program < 128 && translation_cooldown_allows(translation, state) {
-                    let message = [0xC0 | *channel, *program];
-                    if let Ok(mut midi) = state.midi.lock() { let _ = midi.send_translation_message(device_id, &message); }
-                }
-            }
-            TranslationAction::MidiSysEx { device_id, bytes, threshold } => {
-                let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                let should_send = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:sysex", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                    map.insert(key, if active { 1 } else { 0 });
-                    should_trigger_translation_event(&translation.value_match, active, previous)
-                }).unwrap_or(false);
-                // Keep a runtime guard for profiles loaded from older or externally edited files.
-                let valid_packet = bytes.len() >= 2 && bytes.len() <= 1024
-                    && bytes.first() == Some(&0xF0) && bytes.last() == Some(&0xF7)
-                    && bytes[1..bytes.len() - 1].iter().all(|byte| *byte <= 0x7F);
-                if should_send && valid_packet && translation_cooldown_allows(translation, state) {
-                    if let Ok(mut midi) = state.midi.lock() { let _ = midi.send_translation_message(device_id, bytes); }
-                }
-            }
-            TranslationAction::MidiNote { device_id, channel, note, threshold } => {
-                if *channel < 16 && *note < 128 {
-                    let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                    let previous = state.translation_last_bands.lock().ok().map(|mut map| {
-                        let key = format!("{}:midi-note", translation.id);
-                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                        map.insert(key, if active { 1 } else { 0 });
-                        previous
-                    }).unwrap_or(false);
-                    if active != previous && (!active || translation_cooldown_allows(translation, state)) {
-                        let velocity = if active { (value.clamp(0.0, 1.0) * 127.0).round().max(1.0) as u8 } else { 0 };
-                        let message = [if active { 0x90 | *channel } else { 0x80 | *channel }, *note, velocity];
-                        if let Ok(mut midi) = state.midi.lock() { let _ = midi.send_translation_message(device_id, &message); }
+                    let message = [
+                        0xE0 | *channel,
+                        (bend & 0x7F) as u8,
+                        ((bend >> 7) & 0x7F) as u8,
+                    ];
+                    if let Ok(mut midi) = state.midi.lock() {
+                        let _ = midi.send_translation_message(device_id, &message);
                     }
                 }
             }
-            TranslationAction::Macro { binding_id, threshold } => {
+            TranslationAction::MidiProgramChange {
+                device_id,
+                channel,
+                program,
+                threshold,
+            } => {
                 let active = trigger_value >= threshold.clamp(0.0, 1.0);
-                let should_run = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:macro", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) != 0;
-                    map.insert(key, if active { 1 } else { 0 });
-                    should_trigger_translation_event(&translation.value_match, active, previous)
-                }).unwrap_or(false);
-                if should_run && !binding_id.trim().is_empty() && translation_cooldown_allows(translation, state) {
-                    crate::binding_services::spawn_macro_binding(app.clone(), binding_id.clone(), false);
+                let should_send = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:program-change", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                        map.insert(key, if active { 1 } else { 0 });
+                        should_trigger_translation_event(&translation.value_match, active, previous)
+                    })
+                    .unwrap_or(false);
+                if should_send
+                    && *channel < 16
+                    && *program < 128
+                    && translation_cooldown_allows(translation, state)
+                {
+                    let message = [0xC0 | *channel, *program];
+                    if let Ok(mut midi) = state.midi.lock() {
+                        let _ = midi.send_translation_message(device_id, &message);
+                    }
+                }
+            }
+            TranslationAction::MidiSysEx {
+                device_id,
+                bytes,
+                threshold,
+            } => {
+                let active = trigger_value >= threshold.clamp(0.0, 1.0);
+                let should_send = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:sysex", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                        map.insert(key, if active { 1 } else { 0 });
+                        should_trigger_translation_event(&translation.value_match, active, previous)
+                    })
+                    .unwrap_or(false);
+                // Keep a runtime guard for profiles loaded from older or externally edited files.
+                let valid_packet = bytes.len() >= 2
+                    && bytes.len() <= 1024
+                    && bytes.first() == Some(&0xF0)
+                    && bytes.last() == Some(&0xF7)
+                    && bytes[1..bytes.len() - 1].iter().all(|byte| *byte <= 0x7F);
+                if should_send && valid_packet && translation_cooldown_allows(translation, state) {
+                    if let Ok(mut midi) = state.midi.lock() {
+                        let _ = midi.send_translation_message(device_id, bytes);
+                    }
+                }
+            }
+            TranslationAction::MidiNote {
+                device_id,
+                channel,
+                note,
+                threshold,
+            } => {
+                if *channel < 16 && *note < 128 {
+                    let active = trigger_value >= threshold.clamp(0.0, 1.0);
+                    let previous = state
+                        .translation_last_bands
+                        .lock()
+                        .ok()
+                        .map(|mut map| {
+                            let key = format!("{}:midi-note", translation.id);
+                            let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                            map.insert(key, if active { 1 } else { 0 });
+                            previous
+                        })
+                        .unwrap_or(false);
+                    if active != previous
+                        && (!active || translation_cooldown_allows(translation, state))
+                    {
+                        let velocity = if active {
+                            (value.clamp(0.0, 1.0) * 127.0).round().max(1.0) as u8
+                        } else {
+                            0
+                        };
+                        let message = [
+                            if active {
+                                0x90 | *channel
+                            } else {
+                                0x80 | *channel
+                            },
+                            *note,
+                            velocity,
+                        ];
+                        if let Ok(mut midi) = state.midi.lock() {
+                            let _ = midi.send_translation_message(device_id, &message);
+                        }
+                    }
+                }
+            }
+            TranslationAction::Macro {
+                binding_id,
+                threshold,
+            } => {
+                let active = trigger_value >= threshold.clamp(0.0, 1.0);
+                let should_run = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:macro", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) != 0;
+                        map.insert(key, if active { 1 } else { 0 });
+                        should_trigger_translation_event(&translation.value_match, active, previous)
+                    })
+                    .unwrap_or(false);
+                if should_run
+                    && !binding_id.trim().is_empty()
+                    && translation_cooldown_allows(translation, state)
+                {
+                    crate::binding_services::spawn_macro_binding(
+                        app.clone(),
+                        binding_id.clone(),
+                        false,
+                    );
                 }
             }
             TranslationAction::Script { source } => {
-                let should_run = state.translation_action_last_run.lock().ok().map(|mut map| {
-                    let now = Instant::now();
-                    let allowed = map.get(&translation.id)
-                        .map(|last| now.duration_since(*last) >= Duration::from_millis(16))
-                        .unwrap_or(true);
-                    if allowed { map.insert(translation.id.clone(), now); }
-                    allowed
-                }).unwrap_or(false);
+                let should_run = state
+                    .translation_action_last_run
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let now = Instant::now();
+                        let allowed = map
+                            .get(&translation.id)
+                            .map(|last| now.duration_since(*last) >= Duration::from_millis(16))
+                            .unwrap_or(true);
+                        if allowed {
+                            map.insert(translation.id.clone(), now);
+                        }
+                        allowed
+                    })
+                    .unwrap_or(false);
                 // Keep embedded scripts responsive for continuous fader input
                 // while bounding aggregate interpreter work to 60 runs/s.
-                if should_run && translation_cooldown_allows(translation, state) && embedded_script_run_allowed(state) {
+                if should_run
+                    && translation_cooldown_allows(translation, state)
+                    && embedded_script_run_allowed(state)
+                {
                     let raw_value = event.value_14.unwrap_or(event.value as u16);
                     if let Err(error) = crate::script_engine::run_translation_script(
-                        source, value, previous_normalized_value, raw_value, event.channel, event.controller,
-                        &event.device_id, &translation.id, Some(state.midi.clone()), false,
+                        source,
+                        value,
+                        previous_normalized_value,
+                        raw_value,
+                        event.channel,
+                        event.controller,
+                        &event.device_id,
+                        &translation.id,
+                        Some(state.midi.clone()),
+                        false,
                     ) {
                         run_logger::warn(
-                            "translations", "embedded_script_failed",
+                            "translations",
+                            "embedded_script_failed",
                             &format!("translation_id={} error={}", translation.id, error),
                         );
                     }
                 }
             }
-            TranslationAction::ScriptCommand { executable, arguments, pass_value, pass_raw_value } => {
+            TranslationAction::ScriptCommand {
+                executable,
+                arguments,
+                pass_value,
+                pass_raw_value,
+            } => {
                 let executable = executable.trim();
-                let should_run = state.translation_action_last_run.lock().ok().map(|mut map| {
-                    let now = Instant::now();
-                    let allowed = map.get(&translation.id).map(|last| now.duration_since(*last) >= Duration::from_millis(20)).unwrap_or(true);
-                    if allowed { map.insert(translation.id.clone(), now); }
-                    allowed
-                }).unwrap_or(false);
+                let should_run = state
+                    .translation_action_last_run
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let now = Instant::now();
+                        let allowed = map
+                            .get(&translation.id)
+                            .map(|last| now.duration_since(*last) >= Duration::from_millis(20))
+                            .unwrap_or(true);
+                        if allowed {
+                            map.insert(translation.id.clone(), now);
+                        }
+                        allowed
+                    })
+                    .unwrap_or(false);
                 // The per-translation cooldown prevents one control from
                 // launching on every MIDI tick; this shared budget also caps
                 // aggregate launches when many script mappings are active.
-                if should_run && !executable.is_empty() && translation_cooldown_allows(translation, state) && translation_script_launch_allowed(state) {
+                if should_run
+                    && !executable.is_empty()
+                    && translation_cooldown_allows(translation, state)
+                    && translation_script_launch_allowed(state)
+                {
                     let raw_value = event.value_14.unwrap_or(event.value as u16);
                     let mut command = std::process::Command::new(executable);
                     for argument in arguments {
@@ -770,28 +1099,45 @@ fn apply_profile_translations(profile: &model::Profile, state: &AppState, app: &
                             .replace("{device}", &event.device_id);
                         command.arg(expanded);
                     }
-                    if *pass_value { command.arg(format!("{value:.6}")); }
-                    if *pass_raw_value { command.arg(event.value_14.unwrap_or(event.value as u16).to_string()); }
+                    if *pass_value {
+                        command.arg(format!("{value:.6}"));
+                    }
+                    if *pass_raw_value {
+                        command.arg(event.value_14.unwrap_or(event.value as u16).to_string());
+                    }
                     if let Err(error) = command.spawn() {
                         run_logger::warn(
                             "translations",
                             "script_command_spawn_failed",
-                            &format!("translation_id={} executable={} error={}", translation.id, executable, error),
+                            &format!(
+                                "translation_id={} executable={} error={}",
+                                translation.id, executable, error
+                            ),
                         );
                     }
                 }
             }
             TranslationAction::AutoHotkey { path } => {
                 let active = trigger_value >= 0.5;
-                let should_run = state.translation_last_bands.lock().ok().map(|mut map| {
-                    let key = format!("{}:active", translation.id);
-                    let previous = map.get(&key).copied().unwrap_or(0) == 1;
-                    map.insert(key, if active { 1 } else { 0 });
-                    should_trigger_translation_event(&translation.value_match, active, previous)
-                }).unwrap_or(false);
-                if should_run && !path.trim().is_empty() && translation_cooldown_allows(translation, state) {
+                let should_run = state
+                    .translation_last_bands
+                    .lock()
+                    .ok()
+                    .map(|mut map| {
+                        let key = format!("{}:active", translation.id);
+                        let previous = map.get(&key).copied().unwrap_or(0) == 1;
+                        map.insert(key, if active { 1 } else { 0 });
+                        should_trigger_translation_event(&translation.value_match, active, previous)
+                    })
+                    .unwrap_or(false);
+                if should_run
+                    && !path.trim().is_empty()
+                    && translation_cooldown_allows(translation, state)
+                {
                     let path = std::path::Path::new(path.trim());
-                    if path.is_file() { let _ = crate::runtime_helpers::open_path_with_shell_association(path); }
+                    if path.is_file() {
+                        let _ = crate::runtime_helpers::open_path_with_shell_association(path);
+                    }
                 }
             }
         }
@@ -820,7 +1166,11 @@ pub(crate) fn apply_midi_event(
         Some(profile) => profile,
         None => return Ok(()),
     };
-    if profile.midi_input_mutes.iter().any(|mute| mute.matches_event(&event)) {
+    if profile
+        .midi_input_mutes
+        .iter()
+        .any(|mute| mute.matches_event(&event))
+    {
         // Release any stateful translation output owned by this hardware input;
         // otherwise a muted fader could leave a synthetic key/button held down.
         for translation in &profile.translations {
@@ -1283,7 +1633,6 @@ pub(crate) fn apply_midi_event(
     Ok(())
 }
 
-
 #[cfg(test)]
 mod tests {
     #[cfg(test)]
@@ -1302,8 +1651,16 @@ mod tests {
             let start = Instant::now();
             let cooldown = Duration::from_millis(250);
             assert!(cooldown_has_elapsed(None, start, cooldown));
-            assert!(!cooldown_has_elapsed(Some(start), start + Duration::from_millis(249), cooldown));
-            assert!(cooldown_has_elapsed(Some(start), start + cooldown, cooldown));
+            assert!(!cooldown_has_elapsed(
+                Some(start),
+                start + Duration::from_millis(249),
+                cooldown
+            ));
+            assert!(cooldown_has_elapsed(
+                Some(start),
+                start + cooldown,
+                cooldown
+            ));
         }
     }
 
@@ -1315,32 +1672,61 @@ mod tests {
         #[test]
         fn multiple_translations_share_a_held_mouse_button() {
             let mut owners = HashSet::new();
-            assert_eq!(update_mouse_button_owners(&mut owners, "fader-x", true), Some(true));
-            assert_eq!(update_mouse_button_owners(&mut owners, "button-y", true), None);
-            assert_eq!(update_mouse_button_owners(&mut owners, "fader-x", false), None);
-            assert_eq!(update_mouse_button_owners(&mut owners, "button-y", false), Some(false));
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "fader-x", true),
+                Some(true)
+            );
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "button-y", true),
+                None
+            );
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "fader-x", false),
+                None
+            );
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "button-y", false),
+                Some(false)
+            );
             assert!(owners.is_empty());
         }
 
         #[test]
         fn duplicate_press_and_unmatched_release_are_idempotent() {
             let mut owners = HashSet::new();
-            assert_eq!(update_mouse_button_owners(&mut owners, "same", true), Some(true));
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "same", true),
+                Some(true)
+            );
             assert_eq!(update_mouse_button_owners(&mut owners, "same", true), None);
-            assert_eq!(update_mouse_button_owners(&mut owners, "unknown", false), None);
-            assert_eq!(update_mouse_button_owners(&mut owners, "same", false), Some(false));
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "unknown", false),
+                None
+            );
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "same", false),
+                Some(false)
+            );
         }
 
         #[test]
         fn transient_click_owner_does_not_release_another_hold() {
             let mut owners = HashSet::new();
-            assert_eq!(update_mouse_button_owners(&mut owners, "hold", true), Some(true));
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "hold", true),
+                Some(true)
+            );
             assert_eq!(update_mouse_button_owners(&mut owners, "click", true), None);
-            assert_eq!(update_mouse_button_owners(&mut owners, "click", false), None);
-            assert_eq!(update_mouse_button_owners(&mut owners, "hold", false), Some(false));
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "click", false),
+                None
+            );
+            assert_eq!(
+                update_mouse_button_owners(&mut owners, "hold", false),
+                Some(false)
+            );
         }
     }
-
 
     #[cfg(test)]
     mod translation_sequence_cancellation_tests {
@@ -1372,7 +1758,6 @@ mod tests {
         }
     }
 
-
     #[cfg(test)]
     mod translation_sequence_guard_tests {
         use super::super::TranslationSequenceGuard;
@@ -1396,12 +1781,12 @@ mod tests {
             }
             drop(guard);
             let active = running.lock().expect("sequence map lock");
-            assert!(active.get("translation-1")
+            assert!(active
+                .get("translation-1")
                 .map(|token| Arc::ptr_eq(token, &new_token))
                 .unwrap_or(false));
         }
     }
-
 
     #[cfg(test)]
     mod translation_script_launch_budget_tests {
@@ -1431,11 +1816,15 @@ mod tests {
             let mut runs = VecDeque::new();
             for _ in 0..MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND {
                 assert!(reserve_translation_action_budget(
-                    &mut runs, start, MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
+                    &mut runs,
+                    start,
+                    MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
                 ));
             }
             assert!(!reserve_translation_action_budget(
-                &mut runs, start, MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
+                &mut runs,
+                start,
+                MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
             ));
         }
 
@@ -1445,18 +1834,19 @@ mod tests {
             let mut launches = VecDeque::new();
             for _ in 0..MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND {
                 assert!(reserve_translation_action_budget(
-                    &mut launches, start, MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
+                    &mut launches,
+                    start,
+                    MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
                 ));
             }
             assert!(reserve_translation_action_budget(
-                &mut launches, start + TRANSLATION_ACTION_WINDOW,
+                &mut launches,
+                start + TRANSLATION_ACTION_WINDOW,
                 MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
             ));
             assert_eq!(launches.len(), 1);
         }
-
     }
-
 
     #[cfg(test)]
     mod translation_event_trigger_tests {
@@ -1466,7 +1856,9 @@ mod tests {
         #[test]
         fn left_right_value_sets_trigger_for_every_matching_message_including_repeats() {
             let left_values = MidiValueMatch::OneOf { values: vec![0, 1] };
-            let right_values = MidiValueMatch::OneOf { values: vec![126, 127] };
+            let right_values = MidiValueMatch::OneOf {
+                values: vec![126, 127],
+            };
             let repeated_input = [0_u16, 0, 0, 1, 1, 1, 126, 127, 126, 1, 0];
             let mut left_was_active = false;
             let mut right_was_active = false;
@@ -1474,11 +1866,15 @@ mod tests {
             let mut right_fired = 0;
             for raw in repeated_input {
                 let left_active = left_values.matches(raw);
-                if should_trigger_translation_event(&left_values, left_active, left_was_active) { left_fired += 1; }
+                if should_trigger_translation_event(&left_values, left_active, left_was_active) {
+                    left_fired += 1;
+                }
                 left_was_active = left_active;
 
                 let right_active = right_values.matches(raw);
-                if should_trigger_translation_event(&right_values, right_active, right_was_active) { right_fired += 1; }
+                if should_trigger_translation_event(&right_values, right_active, right_was_active) {
+                    right_fired += 1;
+                }
                 right_was_active = right_active;
             }
             assert_eq!(left_fired, 8);

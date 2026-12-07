@@ -427,7 +427,9 @@ impl Default for Cc14InputState {
 
 impl Cc14InputState {
     pub(super) fn parse(&mut self, device_id: &str, message: &[u8]) -> Vec<MidiEvent> {
-        let Some(mut event) = parse_midi_message(device_id, message) else { return Vec::new(); };
+        let Some(mut event) = parse_midi_message(device_id, message) else {
+            return Vec::new();
+        };
         if event.msg_type != MidiMessageType::ControlChange || event.controller > 63 {
             return vec![event];
         }
@@ -451,9 +453,7 @@ impl Cc14InputState {
                     channel: event.channel,
                     controller: base_controller,
                     value: self.msb[index],
-                    value_14: Some(
-                        ((self.msb[index] as u16) << 7) | self.lsb[index] as u16,
-                    ),
+                    value_14: Some(((self.msb[index] as u16) << 7) | self.lsb[index] as u16),
                     msg_type: MidiMessageType::ControlChange,
                 });
             }
@@ -518,7 +518,6 @@ pub(super) fn parse_midi_message(device_id: &str, message: &[u8]) -> Option<Midi
         _ => None,
     }
 }
-
 
 #[cfg(test)]
 mod midi_input_parser_tests {

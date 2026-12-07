@@ -73,32 +73,22 @@ pub(super) fn apply_key_chord_action(
     };
 
     let active = trigger_value >= 0.5;
-    let previous_active = update_translation_output_state(
-        state,
-        &translation.id,
-        "active",
-        active,
-    )
-    .unwrap_or(false);
-    let should_trigger = if *stroke_type == model::KeyStrokeType::Up
-        && translation.value_match.is_any()
-    {
-        !active && previous_active
-    } else {
-        should_trigger_translation_event(&translation.value_match, active, previous_active)
-    };
+    let previous_active =
+        update_translation_output_state(state, &translation.id, "active", active).unwrap_or(false);
+    let should_trigger =
+        if *stroke_type == model::KeyStrokeType::Up && translation.value_match.is_any() {
+            !active && previous_active
+        } else {
+            should_trigger_translation_event(&translation.value_match, active, previous_active)
+        };
 
     match stroke_type {
         model::KeyStrokeType::Hold if *hold_mode == model::KeyHoldMode::Match => {
             // Match holds must process both edges: press while active, release
             // when the source becomes inactive.
-            let previous = update_translation_output_state(
-                state,
-                &translation.id,
-                "key-hold-match",
-                active,
-            )
-            .unwrap_or(active);
+            let previous =
+                update_translation_output_state(state, &translation.id, "key-hold-match", active)
+                    .unwrap_or(active);
             if previous != active && (!active || translation_cooldown_allows(translation, state)) {
                 crate::translation_key_input::send_translation_key_state(keys, active);
             }
@@ -109,13 +99,9 @@ pub(super) fn apply_key_chord_action(
                     crate::translation_key_queue::queue_translation_hotkey(keys);
                 }
                 model::KeyStrokeType::Down => {
-                    let already_down = update_translation_output_state(
-                        state,
-                        &translation.id,
-                        "key-down",
-                        true,
-                    )
-                    .unwrap_or(true);
+                    let already_down =
+                        update_translation_output_state(state, &translation.id, "key-down", true)
+                            .unwrap_or(true);
                     if !already_down {
                         crate::translation_key_input::send_translation_key_state(keys, true);
                     } else {
@@ -126,7 +112,8 @@ pub(super) fn apply_key_chord_action(
                     }
                 }
                 model::KeyStrokeType::Up => {
-                    let _released_down_rules = release_matching_key_down_rules(profile, keys, state);
+                    let _released_down_rules =
+                        release_matching_key_down_rules(profile, keys, state);
                     // Up can also release a key held by another output type or
                     // outside WolfMIDI, so it deliberately sends an up stroke.
                     crate::translation_key_input::send_translation_key_state(keys, false);

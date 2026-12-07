@@ -26,8 +26,8 @@ mod midi_reconciliation;
 pub mod model;
 mod monitor_brightness;
 mod monitors;
-mod osd_window;
 mod osc_input;
+mod osd_window;
 #[cfg(feature = "perf-audit")]
 mod perf_audit;
 mod plugin_api;
@@ -36,8 +36,6 @@ mod profile_store;
 mod profile_target_state;
 mod run_logger;
 mod runtime_helpers;
-mod translation_key_input;
-mod translation_key_queue;
 mod runtime_midi;
 mod script_engine;
 mod settings_services;
@@ -46,13 +44,15 @@ mod solo;
 mod soundboard;
 mod store_api;
 mod telemetry;
+mod translation_key_input;
+mod translation_key_queue;
 mod virtual_audio;
 mod voicemeeter;
 mod wavelink;
 mod window_focus;
 mod windows_autostart;
-mod wolf_updater;
 mod windows_display;
+mod wolf_updater;
 mod ws_bridge;
 
 #[cfg(feature = "perf-audit")]

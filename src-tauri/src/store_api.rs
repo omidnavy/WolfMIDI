@@ -254,9 +254,10 @@ fn install_catalog_plugin(
         .clone();
 
     if !plugin.latest.compatible {
-        return Err(plugin.latest.compatibility_reason.unwrap_or_else(|| {
-            "Plugin is not compatible with this WolfMIDI version".to_string()
-        }));
+        return Err(plugin
+            .latest
+            .compatibility_reason
+            .unwrap_or_else(|| "Plugin is not compatible with this WolfMIDI version".to_string()));
     }
 
     let latest_version = parsed_version(&plugin.latest.version, "Store plugin version")?;

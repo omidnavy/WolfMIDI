@@ -3,10 +3,7 @@ use std::path::PathBuf;
 use tauri::Manager;
 
 pub const APP_DATA_DIR_NAME: &str = "MIDIMaster";
-const LEGACY_TAURI_IDENTIFIER_DIRS: &[&str] = &[
-    "com.midimaster.midimaster",
-    "com.midimaster.app",
-];
+const LEGACY_TAURI_IDENTIFIER_DIRS: &[&str] = &["com.midimaster.midimaster", "com.midimaster.app"];
 
 #[cfg(feature = "perf-audit")]
 const PERF_APP_DATA_ENV: &str = "MIDIMASTER_PERF_APP_DATA_DIR";

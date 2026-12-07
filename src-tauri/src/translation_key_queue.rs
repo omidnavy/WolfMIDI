@@ -7,7 +7,10 @@ use std::sync::{
 };
 
 #[cfg(any(target_os = "windows", test))]
-use std::{collections::HashMap, time::{Duration, Instant}};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 /// One ordered worker keeps MIDI-triggered keyboard actions off the MIDI
 /// dispatcher. The bounded queue protects memory during pathological bursts.
@@ -95,7 +98,10 @@ fn expire_duration_holds(
     let mut expired_chords: Vec<(Vec<String>, Vec<String>)> = Vec::new();
     for id in expired_ids {
         if let Some(hold) = active.remove(&id) {
-            if !expired_chords.iter().any(|(signature, _)| *signature == hold.signature) {
+            if !expired_chords
+                .iter()
+                .any(|(signature, _)| *signature == hold.signature)
+            {
                 expired_chords.push((hold.signature, hold.keys));
             }
         }
@@ -113,7 +119,10 @@ fn expire_duration_holds(
 fn release_all_duration_holds(active: &mut HashMap<String, ActiveDurationHold>) {
     let mut signatures: Vec<(Vec<String>, Vec<String>)> = Vec::new();
     for hold in active.drain().map(|(_, hold)| hold) {
-        if !signatures.iter().any(|(signature, _)| *signature == hold.signature) {
+        if !signatures
+            .iter()
+            .any(|(signature, _)| *signature == hold.signature)
+        {
             signatures.push((hold.signature, hold.keys));
         }
     }
@@ -128,7 +137,9 @@ fn run_duration_hold_worker(receiver: Receiver<DurationHoldRequest>) {
     loop {
         let next_deadline = active.values().map(|hold| hold.deadline).min();
         let incoming = match next_deadline {
-            Some(deadline) => match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Some(deadline) => match receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
                 Ok(request) => Some(request),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     for (keys, pressed) in expire_duration_holds(&mut active, Instant::now()) {
@@ -204,7 +215,10 @@ pub(crate) fn send_translation_hotkey_now(keys: &[String]) {
 
 #[cfg(target_os = "windows")]
 pub(crate) fn send_translation_key_sequence_now(steps: &[crate::model::KeySequenceStep]) {
-    let chords = steps.iter().map(|step| step.keys.clone()).collect::<Vec<_>>();
+    let chords = steps
+        .iter()
+        .map(|step| step.keys.clone())
+        .collect::<Vec<_>>();
     crate::translation_key_input::send_translation_hotkeys_batch(&chords);
 }
 
@@ -281,11 +295,14 @@ mod tests {
 
         let first = receiver.recv().unwrap();
         let batch = collect_ready_hotkeys(&receiver, first);
-        assert_eq!(batch, vec![
-            vec!["LEFT".to_string()],
-            vec!["RIGHT".to_string()],
-            vec!["LEFT".to_string()],
-        ]);
+        assert_eq!(
+            batch,
+            vec![
+                vec!["LEFT".to_string()],
+                vec!["RIGHT".to_string()],
+                vec!["LEFT".to_string()],
+            ]
+        );
     }
 
     #[test]
@@ -298,39 +315,84 @@ mod tests {
     #[cfg(any(target_os = "windows", test))]
     #[test]
     fn repeated_duration_trigger_extends_the_same_hold_without_repressing() {
-        use super::{expire_duration_holds, update_duration_holds, ActiveDurationHold, DurationHoldRequest};
-        use std::{collections::HashMap, time::{Duration, Instant}};
+        use super::{
+            expire_duration_holds, update_duration_holds, ActiveDurationHold, DurationHoldRequest,
+        };
+        use std::{
+            collections::HashMap,
+            time::{Duration, Instant},
+        };
         let start = Instant::now();
         let keys = vec!["ALT".to_string(), "TAB".to_string()];
         let mut active = HashMap::<String, ActiveDurationHold>::new();
         assert_eq!(
-            update_duration_holds(&mut active, DurationHoldRequest {
-                translation_id: "rule-a".into(), keys: keys.clone(), duration: Duration::from_millis(100),
-            }, start),
+            update_duration_holds(
+                &mut active,
+                DurationHoldRequest {
+                    translation_id: "rule-a".into(),
+                    keys: keys.clone(),
+                    duration: Duration::from_millis(100),
+                },
+                start
+            ),
             vec![(keys.clone(), true)],
         );
-        assert!(update_duration_holds(&mut active, DurationHoldRequest {
-            translation_id: "rule-a".into(), keys: keys.clone(), duration: Duration::from_millis(100),
-        }, start + Duration::from_millis(50)).is_empty());
+        assert!(update_duration_holds(
+            &mut active,
+            DurationHoldRequest {
+                translation_id: "rule-a".into(),
+                keys: keys.clone(),
+                duration: Duration::from_millis(100),
+            },
+            start + Duration::from_millis(50)
+        )
+        .is_empty());
         assert!(expire_duration_holds(&mut active, start + Duration::from_millis(149)).is_empty());
-        assert_eq!(expire_duration_holds(&mut active, start + Duration::from_millis(151)), vec![(keys, false)]);
+        assert_eq!(
+            expire_duration_holds(&mut active, start + Duration::from_millis(151)),
+            vec![(keys, false)]
+        );
     }
 
     #[cfg(any(target_os = "windows", test))]
     #[test]
     fn shared_duration_chord_releases_only_after_its_last_owner_expires() {
-        use super::{expire_duration_holds, update_duration_holds, ActiveDurationHold, DurationHoldRequest};
-        use std::{collections::HashMap, time::{Duration, Instant}};
+        use super::{
+            expire_duration_holds, update_duration_holds, ActiveDurationHold, DurationHoldRequest,
+        };
+        use std::{
+            collections::HashMap,
+            time::{Duration, Instant},
+        };
         let start = Instant::now();
         let keys = vec!["CTRL".to_string(), "A".to_string()];
         let mut active = HashMap::<String, ActiveDurationHold>::new();
-        assert_eq!(update_duration_holds(&mut active, DurationHoldRequest {
-            translation_id: "rule-a".into(), keys: keys.clone(), duration: Duration::from_millis(100),
-        }, start), vec![(keys.clone(), true)]);
-        assert!(update_duration_holds(&mut active, DurationHoldRequest {
-            translation_id: "rule-b".into(), keys: keys.clone(), duration: Duration::from_millis(200),
-        }, start + Duration::from_millis(25)).is_empty());
+        assert_eq!(
+            update_duration_holds(
+                &mut active,
+                DurationHoldRequest {
+                    translation_id: "rule-a".into(),
+                    keys: keys.clone(),
+                    duration: Duration::from_millis(100),
+                },
+                start
+            ),
+            vec![(keys.clone(), true)]
+        );
+        assert!(update_duration_holds(
+            &mut active,
+            DurationHoldRequest {
+                translation_id: "rule-b".into(),
+                keys: keys.clone(),
+                duration: Duration::from_millis(200),
+            },
+            start + Duration::from_millis(25)
+        )
+        .is_empty());
         assert!(expire_duration_holds(&mut active, start + Duration::from_millis(101)).is_empty());
-        assert_eq!(expire_duration_holds(&mut active, start + Duration::from_millis(226)), vec![(keys, false)]);
+        assert_eq!(
+            expire_duration_holds(&mut active, start + Duration::from_millis(226)),
+            vec![(keys, false)]
+        );
     }
 }

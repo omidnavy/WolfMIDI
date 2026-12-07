@@ -180,7 +180,12 @@ fn stop_managed_resources(app: &AppHandle) {
     let state = app.state::<AppState>();
     state.cancel_running_macros();
     state.cancel_running_translation_sequences();
-    if let Some(profile) = state.active_profile.lock().ok().and_then(|profile| profile.clone()) {
+    if let Some(profile) = state
+        .active_profile
+        .lock()
+        .ok()
+        .and_then(|profile| profile.clone())
+    {
         crate::runtime_midi::release_profile_translation_holds(profile.profile(), &state);
     }
     if let Some(profile) = state
@@ -241,7 +246,12 @@ fn stop_managed_resources_best_effort(app: &AppHandle) {
     let state = app.state::<AppState>();
     state.cancel_running_macros();
     state.cancel_running_translation_sequences();
-    if let Some(profile) = state.active_profile.try_lock().ok().and_then(|profile| profile.clone()) {
+    if let Some(profile) = state
+        .active_profile
+        .try_lock()
+        .ok()
+        .and_then(|profile| profile.clone())
+    {
         crate::runtime_midi::release_profile_translation_holds(profile.profile(), &state);
     }
     state.soundboard.stop_all();

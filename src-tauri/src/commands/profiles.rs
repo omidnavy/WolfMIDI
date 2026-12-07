@@ -198,7 +198,10 @@ pub fn save_profile(
     for translation in &profile.translations {
         translation.validate()?;
         if !translation_ids.insert(translation.id.trim().to_string()) {
-            return Err(format!("Duplicate translation ID '{}'. Translation IDs must be unique within a profile.", translation.id));
+            return Err(format!(
+                "Duplicate translation ID '{}'. Translation IDs must be unique within a profile.",
+                translation.id
+            ));
         }
     }
     if profile.midi_modifiers.len() > 128 {
@@ -218,7 +221,10 @@ pub fn save_profile(
     for modifier in &profile.midi_modifiers {
         modifier.validate()?;
         if !modifier_ids.insert(modifier.id.trim().to_string()) {
-            return Err(format!("Duplicate MIDI modifier ID '{}'. Modifier IDs must be unique within a profile.", modifier.id));
+            return Err(format!(
+                "Duplicate MIDI modifier ID '{}'. Modifier IDs must be unique within a profile.",
+                modifier.id
+            ));
         }
     }
     normalize_profile_midi_preference(&mut profile);
@@ -400,7 +406,10 @@ pub fn import_profile_from_file() -> Result<Option<Profile>, String> {
     for translation in &profile.translations {
         translation.validate()?;
         if !translation_ids.insert(translation.id.trim().to_string()) {
-            return Err(format!("Imported profile contains duplicate translation ID '{}'.", translation.id));
+            return Err(format!(
+                "Imported profile contains duplicate translation ID '{}'.",
+                translation.id
+            ));
         }
     }
     if profile.midi_modifiers.len() > 128 {
@@ -413,14 +422,20 @@ pub fn import_profile_from_file() -> Result<Option<Profile>, String> {
     for mute in &profile.midi_input_mutes {
         mute.validate()?;
         if !mute_ids.insert(mute.id.trim().to_string()) {
-            return Err(format!("Imported profile contains duplicate MIDI input mute ID '{}'.", mute.id));
+            return Err(format!(
+                "Imported profile contains duplicate MIDI input mute ID '{}'.",
+                mute.id
+            ));
         }
     }
     let mut modifier_ids = std::collections::HashSet::with_capacity(profile.midi_modifiers.len());
     for modifier in &profile.midi_modifiers {
         modifier.validate()?;
         if !modifier_ids.insert(modifier.id.trim().to_string()) {
-            return Err(format!("Imported profile contains duplicate MIDI modifier ID '{}'.", modifier.id));
+            return Err(format!(
+                "Imported profile contains duplicate MIDI modifier ID '{}'.",
+                modifier.id
+            ));
         }
     }
     Ok(Some(profile))

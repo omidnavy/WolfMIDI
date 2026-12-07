@@ -187,7 +187,10 @@ pub(crate) fn spawn_osc_input_loop(
             || shutdown_requested(&shutdown),
             |event| {
                 let state = app_handle.state::<AppState>();
-                let preserve_individual = crate::midi_event_queue::active_profile_requires_individual_delivery(&state, &event);
+                let preserve_individual =
+                    crate::midi_event_queue::active_profile_requires_individual_delivery(
+                        &state, &event,
+                    );
                 if let Ok(mut queue) = state.midi_event_queue.lock() {
                     queue.enqueue_with_preserve(event, preserve_individual);
                     notify_midi_event_queued();
@@ -203,12 +206,16 @@ pub(crate) fn spawn_translation_scope_watch_loop(
 ) -> JoinHandle<()> {
     tauri::async_runtime::spawn(async move {
         loop {
-            if shutdown_requested(&shutdown) { break; }
+            if shutdown_requested(&shutdown) {
+                break;
+            }
             {
                 let state = app_handle.state::<AppState>();
                 crate::runtime_midi::refresh_translation_scope_holds(&state);
             }
-            if sleep_or_shutdown(&mut shutdown, TRANSLATION_SCOPE_WATCH_INTERVAL).await { break; }
+            if sleep_or_shutdown(&mut shutdown, TRANSLATION_SCOPE_WATCH_INTERVAL).await {
+                break;
+            }
         }
         run_logger::info("app", "translation_scope_watch_loop_stopped", "");
     })
@@ -368,21 +375,22 @@ pub(crate) fn spawn_feedback_refresh_loop(
                                     }
                                 }
                             }
-                            let modifiers = binding
-                                .modifier_controls()
-                                .filter_map(|(kind, control, _)| {
-                                    let address = BindingKey::from_aux(control);
-                                    let value = feedback_snapshot.get(&address).copied();
-                                    match kind {
-                                        crate::model::FaderModifierKind::Mute => {
-                                            value.map(|v| (address, v))
+                            let modifiers =
+                                binding
+                                    .modifier_controls()
+                                    .filter_map(|(kind, control, _)| {
+                                        let address = BindingKey::from_aux(control);
+                                        let value = feedback_snapshot.get(&address).copied();
+                                        match kind {
+                                            crate::model::FaderModifierKind::Mute => {
+                                                value.map(|v| (address, v))
+                                            }
+                                            crate::model::FaderModifierKind::Solo => {
+                                                Some((address, value.unwrap_or(0.0)))
+                                            }
+                                            crate::model::FaderModifierKind::Assign => None,
                                         }
-                                        crate::model::FaderModifierKind::Solo => {
-                                            Some((address, value.unwrap_or(0.0)))
-                                        }
-                                        crate::model::FaderModifierKind::Assign => None,
-                                    }
-                                });
+                                    });
                             for (control, value) in feedback::assign_buttons_feedback(binding)
                                 .into_iter()
                                 .chain(modifiers)

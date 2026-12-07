@@ -142,7 +142,9 @@ impl MidiManager {
             let reconnecting = previous_route.is_some();
             if let Some(previous_route) = previous_route {
                 if let Some(output) = self.output_routes.get_mut(&previous_route.output_device_id) {
-                    output.feedback.forget_input(&previous_route.input_device_id);
+                    output
+                        .feedback
+                        .forget_input(&previous_route.input_device_id);
                 }
             }
             if reconnecting {

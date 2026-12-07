@@ -38,12 +38,25 @@ pub struct MidiModifier {
 impl Default for MidiModifier {
     fn default() -> Self {
         Self {
-            id: String::new(), name: "New MIDI modifier".into(), enabled: true,
-            input_device_id: None, input_channel: None, input_controller: None,
-            input_message_type: None, output_device_id: None, output_channel: None,
-            output_controller: None, note_zone_min: None, note_zone_max: None,
-            zone_output_channel: None, zone_note_offset: 0, note_transpose: 0, value_scale: 1.0,
-            value_offset: 0.0, invert_value: false, curve: ModifierCurve::Linear,
+            id: String::new(),
+            name: "New MIDI modifier".into(),
+            enabled: true,
+            input_device_id: None,
+            input_channel: None,
+            input_controller: None,
+            input_message_type: None,
+            output_device_id: None,
+            output_channel: None,
+            output_controller: None,
+            note_zone_min: None,
+            note_zone_max: None,
+            zone_output_channel: None,
+            zone_note_offset: 0,
+            note_transpose: 0,
+            value_scale: 1.0,
+            value_offset: 0.0,
+            invert_value: false,
+            curve: ModifierCurve::Linear,
             suppress_matching: false,
         }
     }
@@ -51,23 +64,37 @@ impl Default for MidiModifier {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
-pub enum ModifierCurve { #[default] Linear, Exponential, Logarithmic }
+pub enum ModifierCurve {
+    #[default]
+    Linear,
+    Exponential,
+    Logarithmic,
+}
 
 impl MidiModifier {
     pub fn validate(&self) -> Result<(), String> {
         let fail = |message: &str| Err(format!("MIDI modifier '{}': {}", self.name, message));
-        if self.id.trim().is_empty() { return fail("ID cannot be empty."); }
-        if self.name.trim().is_empty() { return fail("name cannot be empty."); }
+        if self.id.trim().is_empty() {
+            return fail("ID cannot be empty.");
+        }
+        if self.name.trim().is_empty() {
+            return fail("name cannot be empty.");
+        }
         if self.input_channel.map(|v| v > 15).unwrap_or(false)
-            || self.output_channel.map(|v| v > 15).unwrap_or(false) {
+            || self.output_channel.map(|v| v > 15).unwrap_or(false)
+        {
             return fail("MIDI channels must be 0–15.");
         }
         if self.input_controller.map(|v| v > 127).unwrap_or(false)
-            || self.output_controller.map(|v| v > 127).unwrap_or(false) {
+            || self.output_controller.map(|v| v > 127).unwrap_or(false)
+        {
             return fail("MIDI controller/note numbers must be 0–127.");
         }
-        if !self.value_scale.is_finite() || !(-16.0..=16.0).contains(&self.value_scale)
-            || !self.value_offset.is_finite() || !(-16.0..=16.0).contains(&self.value_offset) {
+        if !self.value_scale.is_finite()
+            || !(-16.0..=16.0).contains(&self.value_scale)
+            || !self.value_offset.is_finite()
+            || !(-16.0..=16.0).contains(&self.value_offset)
+        {
             return fail("value scale and offset must be finite and within ±16.");
         }
         if self.zone_output_channel.map(|v| v > 15).unwrap_or(false) {
@@ -75,7 +102,8 @@ impl MidiModifier {
         }
         if self.note_zone_min.map(|v| v > 127).unwrap_or(false)
             || self.note_zone_max.map(|v| v > 127).unwrap_or(false)
-            || matches!((self.note_zone_min, self.note_zone_max), (Some(min), Some(max)) if min > max) {
+            || matches!((self.note_zone_min, self.note_zone_max), (Some(min), Some(max)) if min > max)
+        {
             return fail("note zone must be an ordered range within 0–127.");
         }
         if !(-127..=127).contains(&self.zone_note_offset) {
@@ -92,36 +120,74 @@ impl MidiModifier {
 
     fn matches(&self, event: &MidiEvent) -> bool {
         let note_in_zone = event.msg_type != MidiMessageType::Note
-            || (self.note_zone_min.map(|v| event.controller >= v).unwrap_or(true)
-                && self.note_zone_max.map(|v| event.controller <= v).unwrap_or(true));
+            || (self
+                .note_zone_min
+                .map(|v| event.controller >= v)
+                .unwrap_or(true)
+                && self
+                    .note_zone_max
+                    .map(|v| event.controller <= v)
+                    .unwrap_or(true));
         self.enabled
             && note_in_zone
-            && self.input_device_id.as_ref().map(|v| v == &event.device_id).unwrap_or(true)
-            && self.input_channel.map(|v| v == event.channel).unwrap_or(true)
-            && self.input_controller.map(|v| v == event.controller).unwrap_or(true)
-            && self.input_message_type.as_ref().map(|v| v == &event.msg_type).unwrap_or(true)
+            && self
+                .input_device_id
+                .as_ref()
+                .map(|v| v == &event.device_id)
+                .unwrap_or(true)
+            && self
+                .input_channel
+                .map(|v| v == event.channel)
+                .unwrap_or(true)
+            && self
+                .input_controller
+                .map(|v| v == event.controller)
+                .unwrap_or(true)
+            && self
+                .input_message_type
+                .as_ref()
+                .map(|v| v == &event.msg_type)
+                .unwrap_or(true)
     }
 
     /// Returns false only when this enabled modifier matches and suppresses the event.
     pub fn apply(&self, event: &mut MidiEvent) -> bool {
-        if !self.matches(event) { return true; }
-        if self.suppress_matching { return false; }
+        if !self.matches(event) {
+            return true;
+        }
+        if self.suppress_matching {
+            return false;
+        }
 
-        if let Some(device) = &self.output_device_id { event.device_id = device.clone(); }
-        if let Some(channel) = self.output_channel { event.channel = channel; }
-        if let Some(controller) = self.output_controller { event.controller = controller; }
+        if let Some(device) = &self.output_device_id {
+            event.device_id = device.clone();
+        }
+        if let Some(channel) = self.output_channel {
+            event.channel = channel;
+        }
+        if let Some(controller) = self.output_controller {
+            event.controller = controller;
+        }
         if event.msg_type == MidiMessageType::Note {
-            if let Some(channel) = self.zone_output_channel { event.channel = channel; }
+            if let Some(channel) = self.zone_output_channel {
+                event.channel = channel;
+            }
             let offset = self.note_transpose.saturating_add(self.zone_note_offset);
             if offset != 0 {
                 event.controller = (event.controller as i16 + offset as i16).clamp(0, 127) as u8;
             }
         }
 
-        let max = if event.value_14.is_some() { 16383.0 } else { 127.0 };
+        let max = if event.value_14.is_some() {
+            16383.0
+        } else {
+            127.0
+        };
         let raw = event.value_14.unwrap_or(event.value as u16) as f32;
         let mut normalized = (raw / max).clamp(0.0, 1.0);
-        if self.invert_value { normalized = 1.0 - normalized; }
+        if self.invert_value {
+            normalized = 1.0 - normalized;
+        }
         normalized = match self.curve {
             ModifierCurve::Linear => normalized,
             ModifierCurve::Exponential => normalized * normalized,
@@ -143,8 +209,14 @@ impl MidiModifier {
 mod tests {
     use super::*;
     fn event() -> MidiEvent {
-        MidiEvent { device_id: "input".into(), channel: 0, controller: 60, value: 64,
-            value_14: None, msg_type: MidiMessageType::Note }
+        MidiEvent {
+            device_id: "input".into(),
+            channel: 0,
+            controller: 60,
+            value: 64,
+            value_14: None,
+            msg_type: MidiMessageType::Note,
+        }
     }
     #[test]
     fn remaps_device_channel_and_transposes_note_without_losing_velocity() {
@@ -197,7 +269,8 @@ mod tests {
             "id": "legacy", "name": "Legacy modifier", "enabled": true,
             "note_transpose": 0, "value_scale": 1.0, "value_offset": 0.0,
             "invert_value": false, "curve": "linear", "suppress_matching": false
-        })).expect("legacy modifier should deserialize");
+        }))
+        .expect("legacy modifier should deserialize");
         assert_eq!(modifier.note_zone_min, None);
         assert_eq!(modifier.note_zone_max, None);
         assert_eq!(modifier.zone_output_channel, None);

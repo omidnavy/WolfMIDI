@@ -13,8 +13,8 @@ mod protocol;
 use self::ports::*;
 use self::protocol::{
     automatic_led_control, binding_feedback_position_send, binding_led_feedback_send,
-    binding_light_feedback_sends, build_feedback_message, Cc14InputState,
-    BindingLightFeedbackSend, FeedbackMessage,
+    binding_light_feedback_sends, build_feedback_message, BindingLightFeedbackSend, Cc14InputState,
+    FeedbackMessage,
 };
 use crate::model::{Binding, DeviceInfo, MidiDeviceRoute, MidiEvent, MidiMessageType};
 use crate::run_logger;

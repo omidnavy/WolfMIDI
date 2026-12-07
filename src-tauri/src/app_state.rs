@@ -15,8 +15,8 @@ use crate::soundboard::SoundboardService;
 use crate::virtual_audio::VirtualAudioRuntime;
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
@@ -86,16 +86,32 @@ pub(crate) fn application_is_running(executable: &str) -> bool {
         TH32CS_SNAPPROCESS,
     };
     let wanted = std::path::Path::new(executable.trim())
-        .file_name().and_then(|name| name.to_str()).unwrap_or(executable.trim());
-    if wanted.is_empty() { return false; }
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(executable.trim());
+    if wanted.is_empty() {
+        return false;
+    }
     unsafe {
-        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false; };
-        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
         let mut found = false;
         let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
         while more {
-            let end = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
-            if String::from_utf16_lossy(&entry.szExeFile[..end]).eq_ignore_ascii_case(wanted) { found = true; break; }
+            let end = entry
+                .szExeFile
+                .iter()
+                .position(|c| *c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            if String::from_utf16_lossy(&entry.szExeFile[..end]).eq_ignore_ascii_case(wanted) {
+                found = true;
+                break;
+            }
             more = Process32NextW(snapshot, &mut entry).is_ok();
         }
         let _ = CloseHandle(snapshot);
@@ -103,7 +119,9 @@ pub(crate) fn application_is_running(executable: &str) -> bool {
     }
 }
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn application_is_running(_executable: &str) -> bool { false }
+pub(crate) fn application_is_running(_executable: &str) -> bool {
+    false
+}
 
 pub(crate) struct AppState {
     pub(crate) audio: Box<dyn AudioBackend>,
@@ -129,9 +147,11 @@ pub(crate) struct AppState {
     pub(crate) translation_script_launches: Mutex<VecDeque<Instant>>,
     /// Higher-throughput global budget for in-process embedded script executions.
     pub(crate) embedded_script_runs: Mutex<VecDeque<Instant>>,
-    pub(crate) running_translation_sequences: Arc<Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>>,
+    pub(crate) running_translation_sequences:
+        Arc<Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>>,
     /// Translation owners currently holding each synthetic mouse button.
-    pub(crate) mouse_button_holds: Mutex<HashMap<model::MouseButton, std::collections::HashSet<String>>>,
+    pub(crate) mouse_button_holds:
+        Mutex<HashMap<model::MouseButton, std::collections::HashSet<String>>>,
     pub(crate) integration_connection_states: Mutex<HashMap<String, bool>>,
     pub(crate) activity_button_light_generations: Arc<Mutex<HashMap<BindingKey, u64>>>,
     pub(crate) running_macros: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
@@ -163,10 +183,10 @@ fn cancel_macro_workers(running: &Mutex<HashMap<String, Arc<AtomicBool>>>) {
     }
 }
 
-fn cancel_translation_sequence_workers(
-    running: &Mutex<HashMap<String, Arc<AtomicBool>>>,
-) {
-    let active = running.lock().ok()
+fn cancel_translation_sequence_workers(running: &Mutex<HashMap<String, Arc<AtomicBool>>>) {
+    let active = running
+        .lock()
+        .ok()
         .map(|mut workers| std::mem::take(&mut *workers))
         .unwrap_or_default();
     for cancellation in active.into_values() {
@@ -828,7 +848,6 @@ impl AppState {
     }
 }
 
-
 #[cfg(test)]
 mod translation_sequence_shutdown_tests {
     use super::cancel_translation_sequence_workers;
@@ -853,7 +872,6 @@ mod translation_sequence_shutdown_tests {
     }
 }
 
-
 #[cfg(test)]
 mod macro_profile_replacement_tests {
     use super::cancel_macro_workers;
@@ -864,9 +882,10 @@ mod macro_profile_replacement_tests {
     #[test]
     fn profile_replacement_cancels_existing_macros_without_closing_admission() {
         let cancellation = Arc::new(AtomicBool::new(false));
-        let running = Mutex::new(HashMap::from([
-            ("old-profile-macro".to_string(), cancellation.clone()),
-        ]));
+        let running = Mutex::new(HashMap::from([(
+            "old-profile-macro".to_string(),
+            cancellation.clone(),
+        )]));
 
         cancel_macro_workers(&running);
 
