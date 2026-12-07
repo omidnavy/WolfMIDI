@@ -311,15 +311,7 @@ pub async fn test_midi_output(
             packet.first.len()
         ),
     );
-    let description = match message_type.as_str() {
-        "controlChange" => "Control Change",
-        "pitchBend" => "Pitch Bend",
-        "programChange" => "Program Change",
-        "note" => "Note On/Off",
-        "systemExclusive" => "System Exclusive",
-        _ => "MIDI",
-    };
-    Ok(format!("Sent {} test message to {}.", description, device_name))
+    Ok(device_name)
 }
 
 #[cfg(test)]

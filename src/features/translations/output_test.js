@@ -1,3 +1,5 @@
+import { t } from "../../app/i18n.js";
+
 export function initializeMidiOutputTester({ invoke, windowRef = window, documentRef = document }) {
   const deviceSelect = documentRef.getElementById("translations-output-test-device");
   const typeSelect = documentRef.getElementById("translations-output-test-type");
@@ -20,12 +22,12 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
     const data2Label = get("translations-output-test-data2-label");
     const data2 = get("translations-output-test-data2");
     if (data1Label) {
-      data1Label.textContent = type === "programChange" ? "Program (0–127)"
-        : type === "note" ? "Note number (0–127)" : "Controller (0–127)";
+      data1Label.textContent = type === "programChange" ? t("translations.outputTest.program")
+        : type === "note" ? t("translations.outputTest.noteNumber") : t("translations.outputTest.controller");
     }
     if (data2Label) {
-      data2Label.textContent = type === "pitchBend" ? "14-bit pitch value (0–16383)"
-        : type === "note" ? "Velocity (1–127)" : "Value (0–127)";
+      data2Label.textContent = type === "pitchBend" ? t("translations.outputTest.pitchValue")
+        : type === "note" ? t("translations.outputTest.velocity") : t("translations.outputTest.value");
     }
     if (data2) {
       const min = type === "note" ? 1 : 0;
@@ -45,16 +47,16 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
       deviceSelect.replaceChildren();
       const option = documentRef.createElement("option");
       option.value = "";
-      option.textContent = "MIDI output API is unavailable";
+      option.textContent = t("translations.outputTest.apiUnavailable");
       deviceSelect.append(option);
-      if (status) status.textContent = "MIDI output testing is available only in the desktop app.";
+      if (status) status.textContent = t("translations.outputTest.desktopOnly");
       sendButton.disabled = true;
       return;
     }
 
     const refresh = get("translations-output-test-refresh");
     if (refresh) refresh.disabled = true;
-    if (status) status.textContent = "Refreshing MIDI output devices…";
+    if (status) status.textContent = t("translations.outputTest.refreshing");
     try {
       const devices = await invoke("list_midi_output_devices");
       const rows = Array.isArray(devices) ? devices : [];
@@ -62,7 +64,7 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
       deviceSelect.replaceChildren();
       const placeholder = documentRef.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = rows.length ? "Select a MIDI output…" : "No MIDI output devices detected";
+      placeholder.textContent = rows.length ? t("translations.outputTest.selectDevice") : t("translations.outputTest.noDevices");
       deviceSelect.append(placeholder);
       rows.forEach(device => {
         const option = documentRef.createElement("option");
@@ -73,16 +75,16 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
       deviceSelect.value = rows.some(device => device.id === previous) ? previous : "";
       if (status) {
         status.textContent = rows.length
-          ? rows.length + " MIDI output device" + (rows.length === 1 ? "" : "s") + " available."
-          : "No MIDI output devices detected. Connect one and refresh.";
+          ? t(rows.length === 1 ? "translations.outputTest.oneDeviceAvailable" : "translations.outputTest.manyDevicesAvailable", { count: rows.length })
+          : t("translations.outputTest.noDevicesRefresh");
       }
     } catch (error) {
       deviceSelect.replaceChildren();
       const option = documentRef.createElement("option");
       option.value = "";
-      option.textContent = "Could not load MIDI outputs";
+      option.textContent = t("translations.outputTest.couldNotLoad");
       deviceSelect.append(option);
-      if (status) status.textContent = "MIDI output discovery failed: " + error;
+      if (status) status.textContent = t("translations.outputTest.discoveryFailed", { error: String(error) });
     } finally {
       if (refresh) refresh.disabled = false;
       sendButton.disabled = !deviceSelect.value;
@@ -93,12 +95,10 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
     const deviceId = deviceSelect.value;
     const messageType = typeSelect.value;
     if (!deviceId) {
-      if (status) status.textContent = "Select a MIDI output device first.";
+      if (status) status.textContent = t("translations.outputTest.selectFirst");
       return;
     }
-    if (messageType === "systemExclusive" && !windowRef.confirm(
-      "Send this SysEx packet to the selected device? SysEx messages may change the receiving hardware's settings or state."
-    )) return;
+    if (messageType === "systemExclusive" && !windowRef.confirm(t("translations.outputTest.sysexConfirm"))) return;
 
     const number = id => Number(get(id)?.value);
     const channel = number("translations-output-test-channel");
@@ -107,9 +107,9 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
     const durationMs = number("translations-output-test-duration");
     const sysexHex = get("translations-output-test-sysex")?.value || "";
     sendButton.disabled = true;
-    if (status) status.textContent = "Sending test message…";
+    if (status) status.textContent = t("translations.outputTest.sending");
     try {
-      const message = await invoke("test_midi_output", {
+      const deviceName = await invoke("test_midi_output", {
         deviceId,
         messageType,
         channel,
@@ -118,9 +118,17 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
         durationMs,
         sysexHex
       });
-      if (status) status.textContent = message;
+      if (status) {
+        const typeKey = {
+          controlChange: "typeControlChange", pitchBend: "typePitchBend",
+          programChange: "typeProgramChange", note: "typeNote", systemExclusive: "typeSystemExclusive"
+        }[messageType];
+        status.textContent = t("translations.outputTest.sent", {
+          message: t("translations.outputTest." + typeKey), device: deviceName
+        });
+      }
     } catch (error) {
-      if (status) status.textContent = "MIDI output test failed: " + error;
+      if (status) status.textContent = t("translations.outputTest.sendFailed", { error: String(error) });
     } finally {
       sendButton.disabled = !deviceSelect.value;
     }

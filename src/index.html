@@ -237,7 +237,7 @@
                   </div>
                   <div id="translations-quick-learned" class="translations-learned-signal" aria-live="polite">No signal learned yet. You can enter a controller number manually.</div>
                   <div class="translations-quick-fields">
-                    <label>Message type<select id="translations-quick-message"><option value="ControlChange">Control Change (CC)</option><option value="Note">Note</option><option value="PitchBend">Pitch Bend</option><option value="ProgramChange">Program Change</option><option value="ChannelPressure">Channel Pressure</option></select></label>
+                    <label><span data-i18n="translations.outputTest.messageType">Message type</span><select id="translations-quick-message"><option value="ControlChange">Control Change (CC)</option><option value="Note">Note</option><option value="PitchBend">Pitch Bend</option><option value="ProgramChange">Program Change</option><option value="ChannelPressure">Channel Pressure</option></select></label>
                     <label id="translations-quick-controller-label"><span>CC / note number</span><input id="translations-quick-controller" type="number" min="0" max="127" step="1" value="1"></label>
                     <label>Channel<select id="translations-quick-channel"><option value="">Any channel</option></select></label>
                   </div>
@@ -319,43 +319,43 @@
                 </div>
               </details>
               <details class="translations-dev-tools" id="translations-midi-output-test">
-                <summary>MIDI output tester (sends to a real device)</summary>
-                <p>Send a controlled test message to a selected MIDI output. Note tests automatically send Note Off. SysEx requires confirmation because it can change the receiving device's state.</p>
+                <summary data-i18n="translations.outputTest.summary">MIDI output tester (sends to a real device)</summary>
+                <p data-i18n="translations.outputTest.description">Send a controlled test message to a selected MIDI output. Note tests automatically send Note Off. SysEx requires confirmation because it can change the receiving device's state.</p>
                 <div class="translations-quick-fields">
-                  <label>MIDI output device
-                    <select id="translations-output-test-device"><option value="">Loading MIDI outputs…</option></select>
+                  <label><span data-i18n="translations.outputTest.device">MIDI output device</span>
+                    <select id="translations-output-test-device"><option value="" data-i18n="translations.outputTest.loadingOutputs">Loading MIDI outputs…</option></select>
                   </label>
-                  <button id="translations-output-test-refresh" type="button" class="secondary-action">Refresh devices</button>
+                  <button id="translations-output-test-refresh" type="button" class="secondary-action" data-i18n="translations.outputTest.refresh">Refresh devices</button>
                   <label>Message type
                     <select id="translations-output-test-type">
-                      <option value="controlChange">Control Change</option>
-                      <option value="pitchBend">Pitch Bend</option>
-                      <option value="programChange">Program Change</option>
-                      <option value="note">Note On / Off</option>
-                      <option value="systemExclusive">System Exclusive (SysEx)</option>
+                      <option value="controlChange" data-i18n="translations.outputTest.typeControlChange">Control Change</option>
+                      <option value="pitchBend" data-i18n="translations.outputTest.typePitchBend">Pitch Bend</option>
+                      <option value="programChange" data-i18n="translations.outputTest.typeProgramChange">Program Change</option>
+                      <option value="note" data-i18n="translations.outputTest.typeNote">Note On / Off</option>
+                      <option value="systemExclusive" data-i18n="translations.outputTest.typeSystemExclusive">System Exclusive (SysEx)</option>
                     </select>
                   </label>
-                  <label id="translations-output-test-channel-field">Channel (0–15)
+                  <label id="translations-output-test-channel-field"><span data-i18n="translations.outputTest.channel">Channel (0–15)</span>
                     <input id="translations-output-test-channel" type="number" min="0" max="15" step="1" value="0">
                   </label>
                   <label id="translations-output-test-data1-field">
-                    <span id="translations-output-test-data1-label">Controller (0–127)</span>
+                    <span id="translations-output-test-data1-label" data-i18n="translations.outputTest.controller">Controller (0–127)</span>
                     <input id="translations-output-test-data1" type="number" min="0" max="127" step="1" value="1">
                   </label>
                   <label id="translations-output-test-data2-field">
-                    <span id="translations-output-test-data2-label">Value (0–127)</span>
+                    <span id="translations-output-test-data2-label" data-i18n="translations.outputTest.value">Value (0–127)</span>
                     <input id="translations-output-test-data2" type="number" min="0" max="127" step="1" value="64">
                   </label>
-                  <label id="translations-output-test-duration-field" class="hidden">Note duration (ms)
+                  <label id="translations-output-test-duration-field" class="hidden"><span data-i18n="translations.outputTest.noteDuration">Note duration (ms)</span>
                     <input id="translations-output-test-duration" type="number" min="50" max="2000" step="10" value="180">
                   </label>
-                  <label id="translations-output-test-sysex-field" class="hidden">SysEx bytes (hex)
+                  <label id="translations-output-test-sysex-field" class="hidden"><span data-i18n="translations.outputTest.sysexBytes">SysEx bytes (hex)</span>
                     <input id="translations-output-test-sysex" type="text" value="F0 7D 01 F7" spellcheck="false">
                   </label>
                 </div>
                 <div class="translations-advanced-actions">
-                  <button id="translations-output-test-send" type="button" class="binding-add-button" disabled>Send test message</button>
-                  <span id="translations-output-test-status" role="status" aria-live="polite">Checking available MIDI outputs…</span>
+                  <button id="translations-output-test-send" type="button" class="binding-add-button" disabled data-i18n="translations.outputTest.send">Send test message</button>
+                  <span id="translations-output-test-status" role="status" aria-live="polite" data-i18n="translations.outputTest.loadingOutputs">Checking available MIDI outputs…</span>
                 </div>
               </details>
               <label for="translations-json">Advanced translation JSON</label>
