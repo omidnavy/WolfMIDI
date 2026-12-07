@@ -75,6 +75,9 @@ jobs:
         working-directory: src-tauri
         run: cargo fmt --all -- --check
 
+      - name: Build and stage virtual audio resources
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/virtual-audio/Build-VirtualAudio.ps1 -Configuration Release
+
       - name: Check
         working-directory: src-tauri
         run: cargo check
