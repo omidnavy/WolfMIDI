@@ -143,7 +143,6 @@ pub fn list_midi_output_devices(state: State<AppState>) -> Result<Vec<DeviceInfo
         .map_err(|err| err.to_string())
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct MidiOutputTestPacket {
     first: Vec<u8>,
@@ -160,11 +159,16 @@ fn parse_test_sysex(hex_text: &str) -> Result<Vec<u8>, String> {
         .filter(|token| !token.is_empty())
         .collect::<Vec<_>>();
     if !(2..=1024).contains(&tokens.len()) {
-        return Err("Enter a complete SysEx packet, for example F0 7D 01 F7 (maximum 1024 bytes).".into());
+        return Err(
+            "Enter a complete SysEx packet, for example F0 7D 01 F7 (maximum 1024 bytes).".into(),
+        );
     }
     let mut bytes = Vec::with_capacity(tokens.len());
     for token in tokens {
-        let token = token.strip_prefix("0x").or_else(|| token.strip_prefix("0X")).unwrap_or(token);
+        let token = token
+            .strip_prefix("0x")
+            .or_else(|| token.strip_prefix("0X"))
+            .unwrap_or(token);
         if token.len() != 2 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("SysEx data must contain two-digit hexadecimal bytes.".into());
         }
@@ -193,7 +197,10 @@ fn build_midi_output_test_packet(
     let packet = match message_type {
         "controlChange" => {
             if channel > 15 || data1 > 127 || data2 > 127 {
-                return Err("Control Change requires channel 0–15, controller 0–127, and value 0–127.".into());
+                return Err(
+                    "Control Change requires channel 0–15, controller 0–127, and value 0–127."
+                        .into(),
+                );
             }
             MidiOutputTestPacket {
                 first: vec![0xB0 | channel, data1 as u8, data2 as u8],
@@ -203,7 +210,9 @@ fn build_midi_output_test_packet(
         }
         "pitchBend" => {
             if channel > 15 || data2 > 16_383 {
-                return Err("Pitch Bend requires channel 0–15 and a 14-bit value from 0–16383.".into());
+                return Err(
+                    "Pitch Bend requires channel 0–15 and a 14-bit value from 0–16383.".into(),
+                );
             }
             MidiOutputTestPacket {
                 first: vec![
@@ -227,7 +236,9 @@ fn build_midi_output_test_packet(
         }
         "note" => {
             if channel > 15 || data1 > 127 || !(1..=127).contains(&data2) {
-                return Err("Note test requires channel 0–15, note 0–127, and velocity 1–127.".into());
+                return Err(
+                    "Note test requires channel 0–15, note 0–127, and velocity 1–127.".into(),
+                );
             }
             if !(50..=2_000).contains(&duration_ms) {
                 return Err("Test note duration must be between 50 and 2000 milliseconds.".into());
@@ -274,7 +285,10 @@ pub async fn test_midi_output(
     )?;
 
     let device_name = {
-        let midi = state.midi.lock().map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+        let midi = state
+            .midi
+            .lock()
+            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
         midi.list_output_devices()
             .map_err(|error| error.to_string())?
             .into_iter()
@@ -287,7 +301,10 @@ pub async fn test_midi_output(
     };
 
     {
-        let mut midi = state.midi.lock().map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+        let mut midi = state
+            .midi
+            .lock()
+            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
         midi.send_test_message(&device_id, &device_name, &packet.first)
             .map_err(|error| error.to_string())?;
     }
@@ -343,8 +360,8 @@ mod midi_output_test_tests {
 
     #[test]
     fn note_test_packet_always_has_a_matching_note_off_and_bounded_duration() {
-        let packet = build_midi_output_test_packet("note", 3, 60, 100, 250, "")
-            .expect("valid note");
+        let packet =
+            build_midi_output_test_packet("note", 3, 60, 100, 250, "").expect("valid note");
         assert_eq!(packet.first, [0x93, 60, 100]);
         assert_eq!(packet.second, Some(vec![0x83, 60, 0]));
         assert_eq!(packet.delay_ms, Some(250));
@@ -354,10 +371,8 @@ mod midi_output_test_tests {
 
     #[test]
     fn sysex_test_packet_accepts_complete_seven_bit_payloads() {
-        let packet = build_midi_output_test_packet(
-            "systemExclusive", 0, 0, 0, 180, "F0, 7D;01 F7",
-        )
-        .expect("valid SysEx");
+        let packet = build_midi_output_test_packet("systemExclusive", 0, 0, 0, 180, "F0, 7D;01 F7")
+            .expect("valid SysEx");
         assert_eq!(packet.first, [0xF0, 0x7D, 0x01, 0xF7]);
     }
 
