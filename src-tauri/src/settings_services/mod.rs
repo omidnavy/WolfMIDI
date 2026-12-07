@@ -161,10 +161,7 @@ pub fn take_storage_recovery_notices(
     Ok(std::mem::take(&mut *notices))
 }
 
-pub fn set_compact_bindings(
-    state: &AppState,
-    compact_bindings: bool,
-) -> Result<bool, String> {
+pub fn set_compact_bindings(state: &AppState, compact_bindings: bool) -> Result<bool, String> {
     let updated = persist_app_settings_update(&state, |settings| {
         settings.compact_bindings = compact_bindings;
     })?;
@@ -336,10 +333,7 @@ pub fn clear_midi_device_preferences(state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
-pub fn set_active_profile_preference(
-    state: &AppState,
-    profile_name: String,
-) -> Result<(), String> {
+pub fn set_active_profile_preference(state: &AppState, profile_name: String) -> Result<(), String> {
     let trimmed = profile_name.trim().to_string();
     persist_app_settings_update(&state, |settings| {
         settings.active_profile_name = if trimmed.is_empty() {

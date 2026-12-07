@@ -60,9 +60,7 @@ pub fn export_appearance_theme(theme: AppearanceTheme) -> Result<Option<String>,
     Ok(Some(path.display().to_string()))
 }
 
-pub fn import_appearance_theme(
-    state: &AppState,
-) -> Result<Option<AppAppearanceSettings>, String> {
+pub fn import_appearance_theme(state: &AppState) -> Result<Option<AppAppearanceSettings>, String> {
     let Some(path) = crate::file_dialog::pick(rfd::FileDialog::new().add_filter("JSON", &["json"]))
     else {
         return Ok(None);
