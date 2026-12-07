@@ -107,7 +107,28 @@ export const workflows = [
         .midi_device_preference;
       await app.click(".midi-routes-button");
       await app.shown(".midi-routes-popover");
+      const rowsBefore = await app.query(
+        ".midi-routes-body",
+        "e.querySelectorAll('.midi-route-row').length",
+      );
       await app.click("#midi-routes-add");
+      const rowsAfter = await app.query(
+        ".midi-routes-body",
+        "e.querySelectorAll('.midi-route-row').length",
+      );
+      if (rowsAfter === rowsBefore) {
+        assert.match(
+          await app.query("#midi-status", "e.textContent"),
+          /No available input\/output route to add\./,
+          "without physical MIDI ports the editor should report that no route can be added",
+        );
+      } else {
+        assert.equal(
+          rowsAfter,
+          rowsBefore + 1,
+          "adding a route should create exactly one unsaved draft row",
+        );
+      }
       await app.click("#midi-routes-cancel");
       await app.hidden(".midi-routes-popover");
       assert.deepEqual(
