@@ -438,14 +438,13 @@ write(p, s)
 
 p = "src-tauri/src/script_engine.rs"
 s = read(p)
-for (name, old, new) in [
+for name, old, new in [
     ("log counter", "static SCRIPT_LOG_MESSAGES: Cell<usize> = Cell::new(0);", "static SCRIPT_LOG_MESSAGES: Cell<usize> = const { Cell::new(0) };"),
     ("action counter", "static SCRIPT_SYSTEM_ACTIONS: Cell<usize> = Cell::new(0);", "static SCRIPT_SYSTEM_ACTIONS: Cell<usize> = const { Cell::new(0) };"),
     ("MIDI manager", "static SCRIPT_MIDI_MANAGER: RefCell<Option<Arc<Mutex<crate::midi::MidiManager>>>> = RefCell::new(None);", "static SCRIPT_MIDI_MANAGER: RefCell<Option<Arc<Mutex<crate::midi::MidiManager>>>> = const { RefCell::new(None) };"),
     ("dry run", "static SCRIPT_DRY_RUN: Cell<bool> = Cell::new(false);", "static SCRIPT_DRY_RUN: Cell<bool> = const { Cell::new(false) };"),
-] {
-  s = rep(s, old, new, p + " const thread local " + name);
-}
+]:
+    s = rep(s, old, new, p + " const thread local " + name)
 s = rep(s, "fn osc_padded(value: &[u8], output: &mut Vec<u8>) {", "#[allow(clippy::manual_is_multiple_of)] // Keep the 1.82 MSRV; is_multiple_of stabilized later.\\nfn osc_padded(value: &[u8], output: &mut Vec<u8>) {", p + " OSC padding MSRV")
 s = rep(s, "fn build_engine() -> Engine {", "#[allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)] // Keep parsing compatible with the 1.82 MSRV.\\nfn build_engine() -> Engine {", p + " bounded registration parsing MSRV")
 write(p, s)
