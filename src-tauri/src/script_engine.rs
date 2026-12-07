@@ -15,10 +15,10 @@ const MAX_LOG_MESSAGES_PER_EXECUTION: usize = 10;
 const MAX_SYSTEM_ACTIONS_PER_EXECUTION: usize = 32;
 
 thread_local! {
-    static SCRIPT_LOG_MESSAGES: Cell<usize> = Cell::new(0);
-    static SCRIPT_SYSTEM_ACTIONS: Cell<usize> = Cell::new(0);
-    static SCRIPT_MIDI_MANAGER: RefCell<Option<Arc<Mutex<crate::midi::MidiManager>>>> = RefCell::new(None);
-    static SCRIPT_DRY_RUN: Cell<bool> = Cell::new(false);
+    static SCRIPT_LOG_MESSAGES: Cell<usize> = const { Cell::new(0) };
+    static SCRIPT_SYSTEM_ACTIONS: Cell<usize> = const { Cell::new(0) };
+    static SCRIPT_MIDI_MANAGER: RefCell<Option<Arc<Mutex<crate::midi::MidiManager>>>> = const { RefCell::new(None) };
+    static SCRIPT_DRY_RUN: Cell<bool> = const { Cell::new(false) };
 }
 
 fn reserve_script_system_action() -> bool {
@@ -73,7 +73,7 @@ fn send_script_midi(device_id: &str, message: &[u8]) -> bool {
 fn osc_padded(value: &[u8], output: &mut Vec<u8>) {
     output.extend_from_slice(value);
     output.push(0);
-    while output.len() % 4 != 0 {
+    while !output.len().is_multiple_of(4) {
         output.push(0);
     }
 }
@@ -281,13 +281,13 @@ fn build_engine() -> Engine {
     engine.register_fn("midi_sysex", |device: String, hex: String| -> bool {
         if hex.len() < 4
             || hex.len() > 2048
-            || hex.len() % 2 != 0
+            || !hex.len().is_multiple_of(2)
             || !reserve_script_system_action()
         {
             return false;
         }
         let mut bytes = Vec::with_capacity(hex.len() / 2);
-        for pair in hex.as_bytes().chunks_exact(2) {
+        for pair in hex.as_bytes().chunks(2) {
             let Ok(part) = std::str::from_utf8(pair) else {
                 return false;
             };

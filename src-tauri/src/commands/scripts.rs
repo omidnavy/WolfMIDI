@@ -8,6 +8,7 @@ pub fn validate_embedded_script(source: String) -> Result<(), String> {
 
 /// Execute an embedded script against a synthetic MIDI event with all output
 /// functions in dry-run mode. No keyboard, mouse, MIDI, or OSC packets are sent.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn test_embedded_script(
     source: String,

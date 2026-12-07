@@ -241,7 +241,7 @@ pub(crate) fn listen(
                     token_bucket.refill(now.duration_since(last_refill));
                     last_refill = now;
                     if !token_bucket.try_consume(controls.len()) {
-                        if last_rate_warning.map_or(true, |last| {
+                        if last_rate_warning.is_none_or(|last| {
                             now.duration_since(last) >= Duration::from_secs(1)
                         }) {
                             crate::run_logger::warn(

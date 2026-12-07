@@ -107,6 +107,6 @@ pub fn preview_osd(app: AppHandle, state: &AppState) -> Result<(), String> {
         "binding_id": null,
         "preview": true
     });
-    crate::AppState::emit_osd_update(&app, &state, &payload, false);
+    crate::AppState::emit_osd_update(&app, state, &payload, false);
     Ok(())
 }

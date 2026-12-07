@@ -15,7 +15,7 @@ pub fn update_appearance_settings(
         ),
     );
 
-    let updated = persist_app_settings_update(&state, |settings| {
+    let updated = persist_app_settings_update(state, |settings| {
         settings.ui_theme = legacy_theme_for_appearance(&normalized);
         settings.appearance = normalized.clone();
     })?;
@@ -33,7 +33,7 @@ pub fn update_fader_curve_presets(
         &format!("preset_count={}", normalized.len()),
     );
 
-    persist_app_settings_update(&state, |settings| {
+    persist_app_settings_update(state, |settings| {
         settings.fader_curve_presets = normalized.clone();
     })?;
     Ok(normalized)

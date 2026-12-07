@@ -261,46 +261,34 @@ impl MidiDirection {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum TranslationScope {
+    #[default]
     Global,
     Application {
         executable: String,
         condition: AppCondition,
     },
 }
-impl Default for TranslationScope {
-    fn default() -> Self {
-        Self::Global
-    }
-}
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum AppCondition {
+    #[default]
     Focused,
     Running,
     NotRunning,
 }
-impl Default for AppCondition {
-    fn default() -> Self {
-        Self::Focused
-    }
-}
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum TranslationCurve {
+    #[default]
     Linear,
     Exponential,
     Logarithmic,
     SCurve,
-}
-impl Default for TranslationCurve {
-    fn default() -> Self {
-        Self::Linear
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -743,6 +731,8 @@ impl MidiTranslation {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::field_reassign_with_default)]
+
     use super::*;
     fn event(value: u8) -> MidiEvent {
         MidiEvent {

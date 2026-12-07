@@ -162,7 +162,7 @@ pub fn take_storage_recovery_notices(
 }
 
 pub fn set_compact_bindings(state: &AppState, compact_bindings: bool) -> Result<bool, String> {
-    let updated = persist_app_settings_update(&state, |settings| {
+    let updated = persist_app_settings_update(state, |settings| {
         settings.compact_bindings = compact_bindings;
     })?;
     Ok(updated.compact_bindings)
@@ -241,7 +241,7 @@ pub fn update_midi_device_inventory_consent(
         "update_midi_device_inventory_consent",
         &format!("consent={:?} notice_version={}", consent, notice_version),
     );
-    let updated = persist_app_settings_update(&state, |settings| {
+    let updated = persist_app_settings_update(state, |settings| {
         let consent_changed = settings.midi_device_inventory_consent != consent;
         settings.midi_device_inventory_consent = consent;
         settings.midi_device_inventory_notice_version = notice_version;
@@ -259,7 +259,7 @@ pub fn set_theme_preference(state: &AppState, theme: String) -> Result<(), Strin
         _ => "light".to_string(),
     };
 
-    persist_app_settings_update(&state, |settings| {
+    persist_app_settings_update(state, |settings| {
         settings.ui_theme = normalized.clone();
         settings.appearance.active_theme_id = normalized;
     })?;
@@ -284,7 +284,7 @@ pub fn set_midi_device_preferences(
             output_device_name.as_deref().unwrap_or("")
         ),
     );
-    persist_midi_preference_update(&state, |settings| {
+    persist_midi_preference_update(state, |settings| {
         settings.midi_input_device_id = Some(input_device_id);
         settings.midi_output_device_id = Some(output_device_id);
         settings.midi_input_device_name = input_device_name;
@@ -304,7 +304,7 @@ pub fn set_midi_device_routes(
         "set_midi_device_routes",
         &format!("route_count={}", normalized.len()),
     );
-    persist_midi_preference_update(&state, |settings| {
+    persist_midi_preference_update(state, |settings| {
         settings.midi_device_routes = normalized.clone();
         if let Some(first) = normalized.first() {
             settings.midi_input_device_id = first.input_device_id.clone();
@@ -323,7 +323,7 @@ pub fn set_midi_device_routes(
 
 pub fn clear_midi_device_preferences(state: &AppState) -> Result<(), String> {
     run_logger::info("settings", "clear_midi_device_preferences", "");
-    persist_midi_preference_update(&state, |settings| {
+    persist_midi_preference_update(state, |settings| {
         settings.midi_input_device_id = None;
         settings.midi_output_device_id = None;
         settings.midi_input_device_name = None;
@@ -335,7 +335,7 @@ pub fn clear_midi_device_preferences(state: &AppState) -> Result<(), String> {
 
 pub fn set_active_profile_preference(state: &AppState, profile_name: String) -> Result<(), String> {
     let trimmed = profile_name.trim().to_string();
-    persist_app_settings_update(&state, |settings| {
+    persist_app_settings_update(state, |settings| {
         settings.active_profile_name = if trimmed.is_empty() {
             None
         } else {

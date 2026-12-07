@@ -190,7 +190,7 @@ fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<()
     fn padded(value: &[u8], output: &mut Vec<u8>) {
         output.extend_from_slice(value);
         output.push(0);
-        while output.len() % 4 != 0 {
+        while !output.len().is_multiple_of(4) {
             output.push(0);
         }
     }
