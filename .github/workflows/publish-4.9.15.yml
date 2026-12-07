@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.head_commit.message == 'ci(release): publish tested WolfMIDI 4.9.15 installer'
+    if: github.event.head_commit.message == 'publish-wolfmidi-4.9.15'
     name: Publish tested Windows installer
     runs-on: ubuntu-latest
     steps:
