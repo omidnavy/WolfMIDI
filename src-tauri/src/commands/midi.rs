@@ -261,7 +261,7 @@ fn build_midi_output_test_packet(
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct MidiOutputTestRequest {
+pub struct MidiOutputTestRequest {
     device_id: String,
     message_type: String,
     channel: u8,
