@@ -471,8 +471,8 @@ outputSendButton.listeners.get("click")();
 await Promise.resolve();
 await Promise.resolve();
 assert.equal(outputTestCalls.length, 1, "note test invokes the guarded backend command once");
-assert.equal(outputTestCalls[0].args.messageType, "note");
-assert.equal(outputTestCalls[0].args.durationMs, 180);
+assert.equal(outputTestCalls[0].args.request.messageType, "note");
+assert.equal(outputTestCalls[0].args.request.durationMs, 180);
 
 outputTypeSelect.value = "systemExclusive";
 outputTypeSelect.listeners.get("change")();
@@ -487,6 +487,6 @@ await Promise.resolve();
 await Promise.resolve();
 assert.equal(outputTestConfirmCalls, 2);
 assert.equal(outputTestCalls.length, 2, "confirmed SysEx reaches the backend");
-assert.equal(outputTestCalls[1].args.messageType, "systemExclusive");
+assert.equal(outputTestCalls[1].args.request.messageType, "systemExclusive");
 console.log("Live MIDI output tester regression passed: discovery, disabled-until-selected, note parameters, and confirmed SysEx send.");
 

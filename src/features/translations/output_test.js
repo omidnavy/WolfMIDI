@@ -110,13 +110,15 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
     if (status) status.textContent = t("translations.outputTest.sending");
     try {
       const deviceName = await invoke("test_midi_output", {
-        deviceId,
-        messageType,
-        channel,
-        data1,
-        data2,
-        durationMs,
-        sysexHex
+        request: {
+          deviceId,
+          messageType,
+          channel,
+          data1,
+          data2,
+          durationMs,
+          sysexHex
+        }
       });
       if (status) {
         const messageLabels = {

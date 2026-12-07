@@ -8,7 +8,7 @@ use crate::{
     model::{DeviceInfo, MidiDeviceRoute, Profile},
     AppState,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -259,11 +259,9 @@ fn build_midi_output_test_packet(
     Ok(packet)
 }
 
-/// Send an explicitly requested test message to a freshly verified MIDI output port.
-/// Note tests always send a matching Note Off after the configured short hold.
-#[tauri::command]
-pub async fn test_midi_output(
-    state: State<'_, AppState>,
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MidiOutputTestRequest {
     device_id: String,
     message_type: String,
     channel: u8,
@@ -271,7 +269,25 @@ pub async fn test_midi_output(
     data2: u16,
     duration_ms: u16,
     sysex_hex: String,
+}
+
+/// Send an explicitly requested test message to a freshly verified MIDI output port.
+/// Note tests always send a matching Note Off after the configured short hold.
+#[tauri::command]
+pub async fn test_midi_output(
+    state: State<'_, AppState>,
+    request: MidiOutputTestRequest,
 ) -> Result<String, String> {
+    let MidiOutputTestRequest {
+        device_id,
+        message_type,
+        channel,
+        data1,
+        data2,
+        duration_ms,
+        sysex_hex,
+    } = request;
+
     if device_id.trim().is_empty() || device_id.len() > 512 {
         return Err("Select a MIDI output device first.".into());
     }
