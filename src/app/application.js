@@ -100,9 +100,13 @@ export function createApplication() {
     event.preventDefault();
   });
 
+  function rebuildBindingLookupIndex() {
+    profileState.bindingLookupIndex = createBindingLookupIndex(profileState.bindings);
+  }
+
   function setBindings(bindings) {
     profileState.bindings = bindings;
-    profileState.bindingLookupIndex = createBindingLookupIndex(bindings);
+    rebuildBindingLookupIndex();
     try {
       getPluginHost()?.setBindings?.(bindings);
     } catch (error) {
@@ -605,7 +609,10 @@ export function createApplication() {
   features.bindings = createBindingsFeature({
     invoke,
     dom: dom.bindings,
+    getPlaybackDevices: () => audioState.playbackDevices,
+    getRecordingDevices: () => audioState.recordingDevices,
     getBindings: () => profileState.bindings,
+    setBindings,
     bindingFallbackName,
     controlLabel,
     getMidiDeviceLabel: (id) => features.midi?.getDeviceMappingLabel(id) || preferenceActions.midiDeviceLabelForBindingDevice(id),
@@ -613,7 +620,7 @@ export function createApplication() {
     getVolumeForTarget,
     getMuteForTarget,
     i18n: { t },
-    bindingEdits,
+    saveBindingsForProfile: (...args) => features.profiles?.saveBindingsForProfile?.(...args),
     getFaderCurvePresets: () => settingsStore.get().faderCurvePresets || [],
     saveFaderCurvePresets,
     getEditingBindingId: () => viewState.editingBindingId,
@@ -636,6 +643,7 @@ export function createApplication() {
     resolveOsdTarget,
     showAlert,
     showConfirm,
+    onBindingsRendered: rebuildBindingLookupIndex,
   });
   const midiInventoryController = createMidiInventoryController({
     invoke,
