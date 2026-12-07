@@ -433,7 +433,7 @@
   "settings.primaryBadge": "マイン",
   "settings.toggleOsd": "画面上の表示をトグル",
   "settings.appearance": "インフォメーション",
-  "settings.appearance.description": "Customize how WolfMIDI looks and feels.",
+  "settings.appearance.description": "WolfMIDI の外観と使い心地をカスタマイズします。",
   "settings.appearance.themePresets": "Theme Presets",
   "settings.appearance.presetSystem": "System",
   "settings.appearance.presetDark": "Dark",

@@ -433,7 +433,7 @@
   "settings.primaryBadge": "主要",
   "settings.toggleOsd": "切换屏幕显示",
   "settings.appearance": "外观",
-  "settings.appearance.description": "Customize how WolfMIDI looks and feels.",
+  "settings.appearance.description": "自定义 WolfMIDI 的外观和使用体验。",
   "settings.appearance.themePresets": "Theme Presets",
   "settings.appearance.presetSystem": "System",
   "settings.appearance.presetDark": "Dark",

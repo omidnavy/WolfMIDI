@@ -433,7 +433,7 @@
   "settings.primaryBadge": "이름 *",
   "settings.toggleOsd": "스크린 디스플레이",
   "settings.appearance": "이름 *",
-  "settings.appearance.description": "Customize how WolfMIDI looks and feels.",
+  "settings.appearance.description": "WolfMIDI의 모양과 사용 경험을 맞춤 설정합니다.",
   "settings.appearance.themePresets": "Theme Presets",
   "settings.appearance.presetSystem": "System",
   "settings.appearance.presetDark": "Dark",

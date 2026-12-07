@@ -433,7 +433,7 @@
   "settings.primaryBadge": "PRINCIPAUX",
   "settings.toggleOsd": "Basculer l'affichage à l'écran",
   "settings.appearance": "Apparence",
-  "settings.appearance.description": "Customize how WolfMIDI looks and feels.",
+  "settings.appearance.description": "Personnalisez l’apparence et l’expérience d’utilisation de WolfMIDI.",
   "settings.appearance.themePresets": "Theme Presets",
   "settings.appearance.presetSystem": "System",
   "settings.appearance.presetDark": "Dark",
