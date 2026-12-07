@@ -242,3 +242,10 @@ Use **Validate selected script** on the Translations page to compile-check the s
 ## Dry-run preview and simulator
 
 Each visual translation card previews the configured input-range/deadzone/curve/output-range mapping against the simulator's raw MIDI value and describes the selected output action. The preview is informational and never sends keyboard, mouse, MIDI, OSC, or process-launch output. The script simulator accepts configurable normalized value, previous value, raw MIDI value, channel, controller/note, and device ID; embedded scripts are executed with all output APIs in dry-run mode.
+
+
+## Testing real MIDI output
+
+The **Examples and advanced tools → MIDI output tester** sends a deliberate test message to a selected live MIDI output port. It supports Control Change, 14-bit Pitch Bend, Program Change, Note On/Off, and complete SysEx packets. Note tests always send a matching Note Off after the selected short duration. SysEx requires explicit confirmation because hardware may interpret it as a configuration command. The device is re-checked by ID and current port name before each send, so a changed port inventory is not silently treated as the same output.
+
+This tester sends to hardware; it is not the dry-run preview. Use **Test with simulated MIDI** for embedded scripts when you want to validate behavior without sending any output.

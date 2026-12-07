@@ -206,6 +206,21 @@ export const editors = [
   ],
   ...targetDetails,
   [
+    "MIDI output tester exposes guarded real-device test controls",
+    async (app) => {
+      await app.click('[data-page="bindings"]');
+      await app.click('#bindings-view-actions');
+      await app.click("#translations-page .translations-secondary-section > summary");
+      await app.click("#translations-midi-output-test > summary");
+      assert.equal(await app.visible("#translations-output-test-device"), true);
+      assert.equal(await app.visible("#translations-output-test-type"), true);
+      assert.equal(await app.visible("#translations-output-test-send"), true);
+      assert.equal(await app.eval("document.querySelector('#translations-output-test-send')?.disabled"), true,
+        "sending must stay disabled until a real MIDI output is selected");
+      assert.equal(await app.visible("#translations-output-test-status"), true);
+    },
+  ],
+  [
     "quick MIDI action builder creates independent repeated-value fader shortcuts",
     async (app) => {
       const original = await app.invoke("get_active_profile");

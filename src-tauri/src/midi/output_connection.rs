@@ -169,6 +169,26 @@ impl MidiManager {
 }
 
 impl MidiManager {
+    pub(crate) fn send_test_message(
+        &mut self,
+        output_device_id: &str,
+        expected_output_device_name: &str,
+        message: &[u8],
+    ) -> Result<()> {
+        self.ensure_output_connected(output_device_id, Some(expected_output_device_name))?;
+        let route = self
+            .output_routes
+            .get_mut(output_device_id)
+            .ok_or_else(|| anyhow!("MIDI output route is unavailable"))?;
+        let connection = route
+            .output_connection
+            .as_mut()
+            .ok_or_else(|| anyhow!("MIDI output connection is unavailable"))?;
+        connection
+            .send(message)
+            .map_err(|error| anyhow!("MIDI output test send failed: {}", error))
+    }
+
     pub(crate) fn send_translation_message(
         &mut self,
         output_device_id: &str,

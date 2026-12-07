@@ -29,6 +29,7 @@ macro_rules! command_registry {
             checkpoint_profile_state,
             list_midi_devices,
             list_midi_output_devices,
+            test_midi_output,
             get_midi_connection_health,
             get_midi_route_health,
             resync_midi_feedback,
