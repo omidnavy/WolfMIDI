@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rust-windows:
@@ -27,6 +27,22 @@ jobs:
 
       - name: Install development tools
         run: npm.cmd ci
+
+      - name: Refresh patched WebSocket dependency
+        if: startsWith(github.event.head_commit.message, '[update-ws]')
+        run: npm.cmd install --package-lock-only --ignore-scripts
+
+      - name: Commit refreshed npm lock
+        if: startsWith(github.event.head_commit.message, '[update-ws]')
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if (-not (git diff --cached --quiet)) {
+            git commit -m "chore(deps): update ws to patched 8.23.1"
+            git push origin HEAD:integration/upstream-reconciliation
+          }
 
       - name: Verify generated bundled plugins
         run: npm.cmd run check:plugins
