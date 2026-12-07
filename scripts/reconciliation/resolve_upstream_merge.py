@@ -474,14 +474,14 @@ write(p, json.dumps(limits, indent=2) + "\n")
 # editor; upstream no longer invokes it from the standard bindings UI.
 p = "src-tauri/src/commands/mod.rs"
 s = read(p)
-s = rep(s, "            filter_focusable_applications,\\n", "            filter_focusable_applications,\\n            is_application_running,\\n", p + " app-running query registration")
+s = rep(s, "            filter_focusable_applications,\n", "            filter_focusable_applications,\n            is_application_running,\n", p + " app-running query registration")
 write(p, s)
 
 # WolfMIDI intentionally ships without an updater feed/key yet. Use the
 # existing no-update UI state and reject installation until that gate is true.
 p = "src-tauri/src/commands/updates.rs"
 s = read(p)
-check_anchor = "    let current_version = app.package_info().version.to_string();\\n"
+check_anchor = "    let current_version = app.package_info().version.to_string();\n"
 check_guard = '''    let current_version = app.package_info().version.to_string();
     if !crate::wolf_updater::is_configured() {
         emit_status(
@@ -505,7 +505,7 @@ check_guard = '''    let current_version = app.package_info().version.to_string(
     }
 '''
 s = rep(s, check_anchor, check_guard, p + " updater feed guard")
-download_anchor = "pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {\\n"
+download_anchor = "pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {\n"
 download_guard = '''pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
     if !crate::wolf_updater::is_configured() {
         let message = "WolfMIDI updates are not configured for this build.".to_string();
