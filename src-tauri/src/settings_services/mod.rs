@@ -22,7 +22,7 @@ use crate::{
 use normalization::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, process::Command};
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 const SUPPORTED_LANGUAGE_CODES: &[&str] = &[
     "en", "fr", "es", "de", "it", "pt-BR", "nl", "pl", "ja", "ko", "zh-Hans",
@@ -101,7 +101,6 @@ pub struct PickAutoHotkeyScriptResult {
     pub display: String,
 }
 
-#[tauri::command]
 pub fn frontend_log(level: String, component: String, event: String, details: String) {
     const MAX_DETAILS_LEN: usize = 4096;
     let component = capped_field(&component, 64);
@@ -123,8 +122,7 @@ fn capped_field(value: &str, max_chars: usize) -> String {
     output
 }
 
-#[tauri::command]
-pub fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
+pub fn get_app_settings(state: &AppState) -> Result<AppSettings, String> {
     state
         .app_settings
         .lock()
@@ -153,9 +151,8 @@ where
     Ok(updated)
 }
 
-#[tauri::command]
 pub fn take_storage_recovery_notices(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<StorageRecoveryNotice>, String> {
     let mut notices = state
         .storage_recovery_notices
@@ -164,9 +161,8 @@ pub fn take_storage_recovery_notices(
     Ok(std::mem::take(&mut *notices))
 }
 
-#[tauri::command]
 pub fn set_compact_bindings(
-    state: State<'_, AppState>,
+    state: &AppState,
     compact_bindings: bool,
 ) -> Result<bool, String> {
     let updated = persist_app_settings_update(&state, |settings| {
@@ -175,16 +171,14 @@ pub fn set_compact_bindings(
     Ok(updated.compact_bindings)
 }
 
-#[tauri::command]
 pub fn get_app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
 #[allow(clippy::too_many_arguments)]
-#[tauri::command]
 pub fn update_app_settings(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: &AppState,
     start_with_windows: bool,
     start_in_tray: bool,
     minimize_to_tray: bool,
@@ -238,9 +232,8 @@ pub fn update_app_settings(
     Ok(updated)
 }
 
-#[tauri::command]
 pub fn update_midi_device_inventory_consent(
-    state: State<'_, AppState>,
+    state: &AppState,
     consent: MidiDeviceInventoryConsent,
     notice_version: Option<u32>,
 ) -> Result<AppSettings, String> {
@@ -262,8 +255,7 @@ pub fn update_midi_device_inventory_consent(
     Ok(updated)
 }
 
-#[tauri::command]
-pub fn set_theme_preference(state: State<'_, AppState>, theme: String) -> Result<(), String> {
+pub fn set_theme_preference(state: &AppState, theme: String) -> Result<(), String> {
     let normalized = match theme.as_str() {
         "dark" => "dark".to_string(),
         "system" => "system".to_string(),
@@ -277,9 +269,8 @@ pub fn set_theme_preference(state: State<'_, AppState>, theme: String) -> Result
     Ok(())
 }
 
-#[tauri::command]
 pub fn set_midi_device_preferences(
-    state: State<'_, AppState>,
+    state: &AppState,
     input_device_id: String,
     output_device_id: String,
     input_device_name: Option<String>,
@@ -306,9 +297,8 @@ pub fn set_midi_device_preferences(
     Ok(())
 }
 
-#[tauri::command]
 pub fn set_midi_device_routes(
-    state: State<'_, AppState>,
+    state: &AppState,
     routes: Vec<MidiDeviceRoute>,
 ) -> Result<(), String> {
     let normalized = crate::model::normalized_routes_with_legacy(&routes, None, None, None, None);
@@ -334,8 +324,7 @@ pub fn set_midi_device_routes(
     Ok(())
 }
 
-#[tauri::command]
-pub fn clear_midi_device_preferences(state: State<'_, AppState>) -> Result<(), String> {
+pub fn clear_midi_device_preferences(state: &AppState) -> Result<(), String> {
     run_logger::info("settings", "clear_midi_device_preferences", "");
     persist_midi_preference_update(&state, |settings| {
         settings.midi_input_device_id = None;
@@ -347,9 +336,8 @@ pub fn clear_midi_device_preferences(state: State<'_, AppState>) -> Result<(), S
     Ok(())
 }
 
-#[tauri::command]
 pub fn set_active_profile_preference(
-    state: State<'_, AppState>,
+    state: &AppState,
     profile_name: String,
 ) -> Result<(), String> {
     let trimmed = profile_name.trim().to_string();

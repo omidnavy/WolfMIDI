@@ -1,6 +1,5 @@
 use super::*;
 
-#[tauri::command]
 pub fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
     let monitors = collect_monitor_descriptors(&app)?;
     Ok(monitors
@@ -14,8 +13,7 @@ pub fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
         .collect())
 }
 
-#[tauri::command]
-pub fn get_osd_settings(state: State<'_, AppState>) -> Result<OsdSettings, String> {
+pub fn get_osd_settings(state: &AppState) -> Result<OsdSettings, String> {
     state
         .osd_settings
         .lock()
@@ -24,10 +22,9 @@ pub fn get_osd_settings(state: State<'_, AppState>) -> Result<OsdSettings, Strin
 }
 
 #[allow(clippy::too_many_arguments)]
-#[tauri::command]
 pub fn update_osd_settings(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: &AppState,
     enabled: bool,
     monitor_index: usize,
     monitor_name: Option<String>,
@@ -102,8 +99,7 @@ pub(super) fn normalize_osd_style(style: Option<&str>) -> String {
     }
 }
 
-#[tauri::command]
-pub fn preview_osd(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn preview_osd(app: AppHandle, state: &AppState) -> Result<(), String> {
     let payload = serde_json::json!({
         "target": "Master",
         "volume": 0.5,
