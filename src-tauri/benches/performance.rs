@@ -7,8 +7,8 @@ use wolfmidi::perf_bench::{
     enqueue_log_records, prepare_feedback_state, DurableProfileBench, IndexedProfileBench,
     ProfileStoreBench,
 };
-use wolfmidi::target_match::{application_name_matches, ApplicationMatchInfo};
 use serde_json::json;
+use wolfmidi::target_match::{application_name_matches, ApplicationMatchInfo};
 
 fn fixture_profile(binding_count: usize, icon_bytes: usize) -> Profile {
     let icon_data = format!("data:image/png;base64,{}", "A".repeat(icon_bytes));
