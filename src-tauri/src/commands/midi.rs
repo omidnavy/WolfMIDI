@@ -342,7 +342,9 @@ pub async fn test_midi_output(
                 .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
             midi.send_test_message(&device_id, &device_name, note_off)
                 .map_err(|error| {
-                    format!("The test Note On was sent, but its Note Off could not be sent: {error}")
+                    format!(
+                        "The test Note On was sent, but its Note Off could not be sent: {error}"
+                    )
                 })?;
         }
 
