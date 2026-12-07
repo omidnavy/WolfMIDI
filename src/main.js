@@ -158,3 +158,8 @@ async function boot() {
 }
 
 boot();
+
+
+// Keep feature entry modules inside the single main startup graph.
+void import("./features/bindings/workspace.js");
+void import("./features/translations/editor.js");
