@@ -1,4 +1,4 @@
-import { createProfileWriteQueue } from "../features/profiles/write_queue.js";
+import { profileWriteQueue } from "./profile_save_queue.js";
 import { createBindingPersistence } from "../features/bindings/controllers/binding_persistence.js";
 import { getFaderModifiers } from "../core/fader_modifiers.js";
 import { createApplicationState } from "./application_state.js";
@@ -110,7 +110,7 @@ export function createApplication() {
     }
   }
 
-  const profileWrites = createProfileWriteQueue();
+  const profileWrites = profileWriteQueue;
   const bindingEdits = createBindingPersistence({
     profileWrites, invoke, getBindings: () => profileState.bindings, setBindings,
     getProfileName: () => profileState.name,

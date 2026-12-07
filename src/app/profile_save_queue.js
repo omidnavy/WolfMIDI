@@ -1,13 +1,15 @@
-// Serialize full-profile saves across the original MIDIMaster settings editor
-// and the WolfMIDI translation editor. Every writer must read the active
-// snapshot inside this queue before changing its own fields.
-let saveTail = Promise.resolve();
+// One queue serializes every full-profile writer: bindings, preferences, MIDI Actions, and MIDI reconciliation.
+import { createProfileWriteQueue } from "../features/profiles/write_queue.js";
+
+export const profileWriteQueue = createProfileWriteQueue();
 
 export function enqueueProfileSave(operation) {
   if (typeof operation !== "function") {
     return Promise.reject(new TypeError("Profile save operation must be a function."));
   }
-  const run = saveTail.catch(() => {}).then(operation);
-  saveTail = run.catch(() => {});
-  return run;
+  return profileWriteQueue.run(operation);
+}
+
+export function flushProfileSave() {
+  return profileWriteQueue.flush();
 }
