@@ -730,5 +730,6 @@
   "bindings.removeOutput": "Remove selected output",
   "bindings.reorderOutput": "Reorder output (Alt + Up/Down)",
   "bindings.defaultOutput": "Default output cannot be removed",
-  "bindings.outputsHelp": "Send fader values and LED feedback to your MIDI devices. Multiple feedback and LED outputs can be added."
+  "bindings.outputsHelp": "Send fader values and LED feedback to your MIDI devices. Multiple feedback and LED outputs can be added.",
+  "settings.midiDeviceInventoryDisabled": "Temporarily disabled: WolfMIDI has not configured its own telemetry service. No device inventory is sent."
 }

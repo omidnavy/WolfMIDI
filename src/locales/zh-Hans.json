@@ -730,5 +730,6 @@
   "bindings.removeOutput": "删除选中输出",
   "bindings.reorderOutput": "重新排列输出 (Alt + 上/下)",
   "bindings.defaultOutput": "无法删除默认输出",
-  "bindings.outputsHelp": "将推子值和 LED 反馈发送到 MIDI 设备。可以添加多个反馈输出和 LED 输出。"
+  "bindings.outputsHelp": "将推子值和 LED 反馈发送到 MIDI 设备。可以添加多个反馈输出和 LED 输出。",
+  "settings.midiDeviceInventoryDisabled": "暂时禁用：WolfMIDI 尚未配置自己的遥测服务，不会发送任何设备清单。"
 }

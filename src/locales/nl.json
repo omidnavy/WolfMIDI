@@ -730,5 +730,6 @@
   "bindings.removeOutput": "Geselecteerde uitvoer verwijderen",
   "bindings.reorderOutput": "Uitvoer herschikken (Alt + Omhoog/Omlaag)",
   "bindings.defaultOutput": "Standaard uitvoer kan niet verwijderd worden",
-  "bindings.outputsHelp": "Stuur faderwaarden en LED-feedback naar uw MIDI-apparaten. U kunt meerdere feedback- en LED-uitgangen toevoegen."
+  "bindings.outputsHelp": "Stuur faderwaarden en LED-feedback naar uw MIDI-apparaten. U kunt meerdere feedback- en LED-uitgangen toevoegen.",
+  "settings.midiDeviceInventoryDisabled": "Tijdelijk uitgeschakeld: WolfMIDI heeft nog geen eigen telemetriedienst ingesteld. Er wordt geen apparaatinventaris verzonden."
 }

@@ -730,5 +730,6 @@
   "bindings.removeOutput": "Ausgewählten Ausgang entfernen",
   "bindings.reorderOutput": "Ausgang neu anordnen (Alt + Auf/Ab)",
   "bindings.defaultOutput": "Standardausgang kann nicht entfernt werden",
-  "bindings.outputsHelp": "Senden Sie Faderwerte und LED-Rückmeldungen an Ihre MIDI-Geräte. Sie können mehrere Feedback- und LED-Ausgänge hinzufügen."
+  "bindings.outputsHelp": "Senden Sie Faderwerte und LED-Rückmeldungen an Ihre MIDI-Geräte. Sie können mehrere Feedback- und LED-Ausgänge hinzufügen.",
+  "settings.midiDeviceInventoryDisabled": "Vorübergehend deaktiviert: WolfMIDI hat noch keinen eigenen Telemetriedienst eingerichtet. Es werden keine Geräteinventardaten gesendet."
 }

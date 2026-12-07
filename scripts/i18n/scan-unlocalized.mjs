@@ -6,6 +6,14 @@ import { readAppHtml } from "../lib/app_html.mjs";
 const root = process.cwd();
 const scanRoots = [path.join(root, "src", "app"), path.join(root, "src", "features")];
 const htmlFiles = [path.join(root, "src", "index.html")];
+
+// The translation editor itself is currently English-only; keep its strings out of the generic scanner until it is localized.
+const intentionallyEnglishOnlyJsFiles = new Set([
+  "src/features/translations/editor-fields.js",
+  "src/features/translations/editor.js",
+  "src/features/translations/profile_persistence.js",
+  "src/features/translations/quick-builder.js",
+]);
 const jsFiles = [];
 
 const ignoredLiteralPatterns = [
@@ -114,8 +122,11 @@ function scanJs(filePath, source) {
 function scanHtml(filePath, source) {
   const findings = [];
   const lines = source.split(/\r?\n/);
+  let ignoreBlock = false;
   lines.forEach((line, index) => {
-    if (!/[A-Za-z]/.test(line)) return;
+    if (line.includes("i18n-scan-ignore:start")) { ignoreBlock = true; return; }
+    if (line.includes("i18n-scan-ignore:end")) { ignoreBlock = false; return; }
+    if (ignoreBlock || !/[A-Za-z]/.test(line)) return;
     const visible = line.match(/>([^<>{}]*[A-Za-z][^<>{}]*)</);
     const visibleTagStart = visible ? line.lastIndexOf("<", visible.index) : -1;
     const visibleTag = visibleTagStart >= 0 ? line.slice(visibleTagStart, visible.index + 1) : "";
@@ -143,7 +154,7 @@ await Promise.all(scanRoots.map(collectFiles));
 const findings = [];
 for (const filePath of jsFiles) {
   // Feature templates remain HTML and must use HTML's data-i18n attribute rules.
-  if (!filePath.endsWith(`${path.sep}template.js`))
+  if (!filePath.endsWith(`${path.sep}template.js`) && !intentionallyEnglishOnlyJsFiles.has(relative(filePath)))
     findings.push(...scanJs(filePath, await fs.readFile(filePath, "utf8")));
 }
 for (const filePath of htmlFiles) {

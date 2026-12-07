@@ -730,5 +730,6 @@
   "bindings.removeOutput": "選択した出力を削除",
   "bindings.reorderOutput": "出力を並べ替え (Alt + 上/下)",
   "bindings.defaultOutput": "デフォルト出力は削除できません",
-  "bindings.outputsHelp": "フェーダーの値とLEDフィードバックをMIDIデバイスに送信します。フィードバック出力とLED出力は複数追加できます。"
+  "bindings.outputsHelp": "フェーダーの値とLEDフィードバックをMIDIデバイスに送信します。フィードバック出力とLED出力は複数追加できます。",
+  "settings.midiDeviceInventoryDisabled": "一時的に無効です。WolfMIDI 独自のテレメトリーサービスはまだ設定されていません。デバイス情報は送信されません。"
 }

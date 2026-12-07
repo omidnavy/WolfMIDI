@@ -730,5 +730,6 @@
   "bindings.removeOutput": "Supprimer la sortie sélectionnée",
   "bindings.reorderOutput": "Réorganiser la sortie (Alt + Haut/Bas)",
   "bindings.defaultOutput": "La sortie par défaut ne peut pas être supprimée",
-  "bindings.outputsHelp": "Envoyez les valeurs des faders et le retour LED à vos appareils MIDI. Vous pouvez ajouter plusieurs sorties de retour et LED."
+  "bindings.outputsHelp": "Envoyez les valeurs des faders et le retour LED à vos appareils MIDI. Vous pouvez ajouter plusieurs sorties de retour et LED.",
+  "settings.midiDeviceInventoryDisabled": "Temporairement désactivé : WolfMIDI n’a pas encore configuré son propre service de télémétrie. Aucune donnée d’inventaire des appareils n’est envoyée."
 }

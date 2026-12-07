@@ -730,5 +730,6 @@
   "bindings.removeOutput": "Usuń wybrane wyjście",
   "bindings.reorderOutput": "Zmień kolejność wyjścia (Alt + Góra/Dół)",
   "bindings.defaultOutput": "Domyślne wyjście nie może zostać usunięte",
-  "bindings.outputsHelp": "Wysyłaj wartości suwaka i sygnały zwrotne LED do urządzeń MIDI. Możesz dodać wiele wyjść sygnałów zwrotnych i LED."
+  "bindings.outputsHelp": "Wysyłaj wartości suwaka i sygnały zwrotne LED do urządzeń MIDI. Możesz dodać wiele wyjść sygnałów zwrotnych i LED.",
+  "settings.midiDeviceInventoryDisabled": "Tymczasowo wyłączone: WolfMIDI nie skonfigurowało jeszcze własnej usługi telemetrycznej. Żaden spis urządzeń nie jest wysyłany."
 }
