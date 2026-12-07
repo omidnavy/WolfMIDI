@@ -316,26 +316,44 @@ pub async fn test_midi_output(
             })?
     };
 
-    {
-        let mut midi = state
-            .midi
-            .lock()
-            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
-        midi.send_test_message(&device_id, &device_name, &packet.first)
-            .map_err(|error| error.to_string())?;
-    }
+    let send_result: Result<(), String> = async {
+        {
+            let mut midi = state
+                .midi
+                .lock()
+                .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+            midi.send_test_message(&device_id, &device_name, &packet.first)
+                .map_err(|error| error.to_string())?;
+        }
 
-    if let (Some(note_off), Some(delay_ms)) = (packet.second.as_deref(), packet.delay_ms) {
-        tokio::time::sleep(std::time::Duration::from_millis(delay_ms as u64)).await;
-        let mut midi = state
-            .midi
-            .lock()
-            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
-        midi.send_test_message(&device_id, &device_name, note_off)
-            .map_err(|error| {
-                format!("The test Note On was sent, but its Note Off could not be sent: {error}")
-            })?;
+        if let (Some(note_off), Some(delay_ms)) = (packet.second.as_deref(), packet.delay_ms) {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms as u64)).await;
+            let mut midi = state
+                .midi
+                .lock()
+                .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+            midi.send_test_message(&device_id, &device_name, note_off)
+                .map_err(|error| {
+                    format!("The test Note On was sent, but its Note Off could not be sent: {error}")
+                })?;
+        }
+
+        Ok(())
     }
+    .await;
+
+    // Always clean up test-only routes, including when a send fails. The Note On
+    // and Note Off above deliberately share the same managed connection.
+    let cleanup_result = state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI manager lock is unavailable.".to_string())
+        .map(|mut midi| midi.release_test_output_if_unreferenced(&device_id));
+
+    if let Err(error) = send_result {
+        return Err(error);
+    }
+    cleanup_result?;
 
     run_logger::info(
         "midi_test",

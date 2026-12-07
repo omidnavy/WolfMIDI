@@ -175,22 +175,6 @@ impl MidiManager {
         expected_output_device_name: &str,
         message: &[u8],
     ) -> Result<()> {
-        let has_active_route = self
-            .input_routes
-            .values()
-            .any(|route| route.output_device_id.as_str() == output_device_id);
-
-        if !has_active_route {
-            // Keep test-only destinations out of the managed route table. Otherwise
-            // this connection remains open until the next routing reconciliation.
-            self.output_routes.remove(output_device_id);
-            let (mut output_connection, _) =
-                Self::open_output_connection(output_device_id, Some(expected_output_device_name))?;
-            return output_connection
-                .send(message)
-                .map_err(|error| anyhow!("MIDI output test send failed: {}", error));
-        }
-
         self.ensure_output_connected(output_device_id, Some(expected_output_device_name))?;
         let route = self
             .output_routes
@@ -203,6 +187,18 @@ impl MidiManager {
         connection
             .send(message)
             .map_err(|error| anyhow!("MIDI output test send failed: {}", error))
+    }
+
+    /// Drop test-created output routes after a complete test sequence, but keep
+    /// output connections that are still referenced by an active input route.
+    pub(crate) fn release_test_output_if_unreferenced(&mut self, output_device_id: &str) {
+        let has_active_route = self
+            .input_routes
+            .values()
+            .any(|route| route.output_device_id.as_str() == output_device_id);
+        if !has_active_route {
+            self.output_routes.remove(output_device_id);
+        }
     }
 
     pub(crate) fn send_translation_message(
