@@ -469,6 +469,53 @@ limits.setdefault("exceptions", {})["src-tauri/src/model/translations.rs"] = {
 }
 write(p, json.dumps(limits, indent=2) + "\n")
 
+
+# Re-register the WolfMIDI app-running query used by the per-app translation
+# editor; upstream no longer invokes it from the standard bindings UI.
+p = "src-tauri/src/commands/mod.rs"
+s = read(p)
+s = rep(s, "            filter_focusable_applications,\\n", "            filter_focusable_applications,\\n            is_application_running,\\n", p + " app-running query registration")
+write(p, s)
+
+# WolfMIDI intentionally ships without an updater feed/key yet. Use the
+# existing no-update UI state and reject installation until that gate is true.
+p = "src-tauri/src/commands/updates.rs"
+s = read(p)
+check_anchor = "    let current_version = app.package_info().version.to_string();\\n"
+check_guard = '''    let current_version = app.package_info().version.to_string();
+    if !crate::wolf_updater::is_configured() {
+        emit_status(
+            &app,
+            UpdateStatusEvent {
+                phase: "no_update".to_string(),
+                message: Some("WolfMIDI updates are not configured for this build.".to_string()),
+                current_version: Some(current_version.clone()),
+                version: None,
+                downloaded: None,
+                content_length: None,
+            },
+        );
+        return Ok(UpdateInfo {
+            available: false,
+            current_version,
+            version: None,
+            body: None,
+            date: None,
+        });
+    }
+'''
+s = rep(s, check_anchor, check_guard, p + " updater feed guard")
+download_anchor = "pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {\\n"
+download_guard = '''pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
+    if !crate::wolf_updater::is_configured() {
+        let message = "WolfMIDI updates are not configured for this build.".to_string();
+        emit_failed(&app, message.clone());
+        return Err(message);
+    }
+'''
+s = rep(s, download_anchor, download_guard, p + " updater install guard")
+write(p, s)
+
 if run("diff","--name-only","--diff-filter=U").strip(): raise RuntimeError("Unresolved merge paths remain")
 for p in expected:
     if (ROOT/p).is_file():
