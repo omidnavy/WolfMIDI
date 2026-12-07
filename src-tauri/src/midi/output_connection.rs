@@ -293,13 +293,17 @@ mod test_output_connection_lifecycle_tests {
         midi.begin_test_output("test-output");
 
         assert_eq!(
-            midi.test_output_users.get("test-output").map(|usage| usage.users),
+            midi.test_output_users
+                .get("test-output")
+                .map(|usage| usage.users),
             Some(2)
         );
         midi.end_test_output("test-output");
         assert!(midi.output_routes.contains_key("test-output"));
         assert_eq!(
-            midi.test_output_users.get("test-output").map(|usage| usage.users),
+            midi.test_output_users
+                .get("test-output")
+                .map(|usage| usage.users),
             Some(1)
         );
 
@@ -316,7 +320,9 @@ mod test_output_connection_lifecycle_tests {
 
         midi.begin_test_output("translation-output");
         assert_eq!(
-            midi.test_output_users.get("translation-output").map(|usage| usage.remove_when_idle),
+            midi.test_output_users
+                .get("translation-output")
+                .map(|usage| usage.remove_when_idle),
             Some(false)
         );
         midi.end_test_output("translation-output");
