@@ -87,7 +87,7 @@ pub struct MidiManager {
     feedback_revision: u64,
     input_routes: HashMap<String, MidiInputRoute>,
     output_routes: HashMap<String, MidiOutputRoute>,
-    test_output_users: HashMap<String, usize>,
+    test_output_users: HashMap<String, TestOutputUsage>,
 }
 
 struct MidiInputRoute {
@@ -101,6 +101,11 @@ struct MidiInputRoute {
     last_input_seen_at_ms: Arc<AtomicU64>,
     resync_requested: Arc<AtomicBool>,
     periodic_feedback: bool,
+}
+
+struct TestOutputUsage {
+    users: usize,
+    remove_when_idle: bool,
 }
 
 struct MidiOutputRoute {

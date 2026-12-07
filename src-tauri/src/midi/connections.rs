@@ -220,7 +220,9 @@ impl MidiManager {
             .collect::<std::collections::HashSet<_>>();
         let existing_outputs = self.output_routes.keys().cloned().collect::<Vec<_>>();
         for output_device_id in existing_outputs {
-            if !referenced_outputs.contains(&output_device_id) {
+            if !referenced_outputs.contains(&output_device_id)
+                && !self.test_output_users.contains_key(&output_device_id)
+            {
                 self.output_routes.remove(&output_device_id);
                 run_logger::info(
                     "midi",
@@ -358,7 +360,7 @@ impl MidiManager {
         if let Some(output) = self.output_routes.get_mut(&output_device_id) {
             output.feedback.forget_input(input_device_id);
         }
-        if !still_referenced {
+        if !still_referenced && !self.test_output_users.contains_key(&output_device_id) {
             self.output_routes.remove(&output_device_id);
         }
         run_logger::info(
