@@ -8,11 +8,7 @@ import {
 } from "../../../core/fader_modifiers.js";
 import { muteIconSvg, bindingActionIconSvg } from "../icons.js";
 import { assignModeTooltip, muteBehaviorTooltip } from "../shape_helpers.js";
-import { bindFaderAddMenu, createFaderListDrag } from "./fader_list_drag.js";
-
-const messageLabels = new Map([
-  ["Note", "Note"], ["PitchBend", "PB"], ["ProgramChange", "Program"],
-]);
+import { createFaderListDrag } from "./fader_list_drag.js";
 
 export function createFaderModifiers({
   elements,
@@ -30,13 +26,20 @@ export function createFaderModifiers({
     gripSelector: ".binding-config-modifier-grip",
     getId: (row) => row.dataset.modifierId,
     move: moveModifier,
-    getOrder: () => getConfigBinding()?.modifiers.map((modifier) => modifier.id) || [],
     locked: () => locked(),
     lifetime,
   });
 
   function disposeModifiers() {
     drag.cancel();
+    for (const entry of dropdowns.values()) {
+      window.removeEventListener("resize", entry.root.__positionDropdownMenu);
+      window.removeEventListener(
+        "scroll",
+        entry.root.__positionDropdownMenu,
+        true,
+      );
+    }
     dropdowns.clear();
   }
 
@@ -114,25 +117,48 @@ export function createFaderModifiers({
       (modifier) => modifier.control?.device_id?.trim(),
     );
     for (const modifier of modifiers) {
-      const row = document.getElementById("binding-config-modifier-row-template").content.firstElementChild.cloneNode(true);
+      const row = document.createElement("div");
+      row.className = "binding-config-modifier-row";
       row.dataset.modifierId = modifier.id;
-      const grip = row.querySelector(".binding-config-modifier-grip");
+      const grip = document.createElement("button");
+      grip.type = "button";
+      grip.className = "binding-config-modifier-grip";
+      grip.setAttribute("aria-label", t("bindings.reorderModifier"));
       grip.title = t("bindings.reorderModifier");
-      grip.setAttribute("aria-label", grip.title);
-      const icon = row.querySelector(".binding-config-modifier-icon");
-      icon.classList.add("binding-config-modifier-icon--" + modifier.kind.toLowerCase());
+      grip.innerHTML = '<span class="drag-grip" aria-hidden="true"></span>';
+      const icon = document.createElement("span");
+      icon.className = `binding-config-modifier-icon binding-config-modifier-icon--${modifier.kind.toLowerCase()}`;
       icon.innerHTML =
         modifier.kind === "Mute"
           ? muteIconSvg(false)
           : bindingActionIconSvg(modifier.kind === "Solo" ? "solo" : "assign");
-      row.querySelector("strong").textContent = label(modifier.kind);
-      const control = modifier.control;
-      const type = messageLabels.get(control.msg_type) || "CC";
-      renderMidiMappingSummary(
-        row.querySelector(".binding-config-modifier-mapping"), control.device_id, control,
-        `Ch ${control.channel} ${type} ${control.controller}`,
-      );
-      const mode = row.querySelector("select");
+      icon.setAttribute("aria-hidden", "true");
+      const copy = document.createElement("div");
+      copy.className = "binding-config-modifier-copy";
+      const title = document.createElement("strong");
+      title.textContent = label(modifier.kind);
+      const mapping = document.createElement("span");
+      mapping.className = "binding-config-modifier-mapping";
+      {
+        const control = modifier.control;
+        const type =
+          control.msg_type === "Note"
+            ? "Note"
+            : control.msg_type === "PitchBend"
+              ? "PB"
+              : control.msg_type === "ProgramChange"
+                ? "Program"
+                : "CC";
+        renderMidiMappingSummary(
+          mapping,
+          control.device_id,
+          control,
+          `Ch ${control.channel} ${type} ${control.controller}`,
+        );
+      }
+      copy.append(title, mapping);
+      const mode = document.createElement("select");
+      mode.className = "binding-config-modifier-mode";
       mode.dataset.modifierMode = modifier.id;
       mode.setAttribute(
         "aria-label",
@@ -162,10 +188,16 @@ export function createFaderModifiers({
             modifier.mute_behavior ||
             "ToggleOnPress";
       mode.title = modeTooltip(modifier.kind, mode.value);
-      const learn = row.querySelector("[data-modifier-learn]");
+      const learn = document.createElement("button");
+      learn.type = "button";
+      learn.className =
+        "binding-config-button binding-config-button--primary binding-config-icon-button";
       learn.dataset.modifierLearn = modifierField(modifier.id);
       learn.innerHTML = elements.bindingConfigFeedbackLearn?.innerHTML || "";
-      const clear = row.querySelector("[data-modifier-remove]");
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className =
+        "binding-config-button binding-config-button--secondary binding-config-icon-button";
       clear.dataset.modifierRemove = modifier.id;
       clear.title = t("bindings.removeModifier");
       clear.setAttribute(
@@ -173,6 +205,7 @@ export function createFaderModifiers({
         `${t("bindings.removeModifier")}: ${label(modifier.kind)}`,
       );
       clear.innerHTML = bindingActionIconSvg("remove");
+      row.append(grip, icon, copy, mode, learn, clear);
       list.appendChild(row);
       const entry = createSelectDropdownShell({
         selectEl: mode,
@@ -215,7 +248,14 @@ export function createFaderModifiers({
   }
 
   function bindModifiersUi() {
-    const closeMenu = bindFaderAddMenu(lifetime, elements.bindingConfigModifierAdd, elements.bindingConfigModifierMenu);
+    lifetime.listen(elements.bindingConfigModifierAdd, "click", () => {
+      const menu = elements.bindingConfigModifierMenu;
+      const open = menu.classList.toggle("hidden") === false;
+      elements.bindingConfigModifierAdd.setAttribute(
+        "aria-expanded",
+        String(open),
+      );
+    });
     lifetime.listen(elements.bindingConfigModifierMenu, "click", async (event) => {
       const kind = event.target.closest("[data-modifier-kind]")?.dataset
         .modifierKind;
@@ -229,7 +269,8 @@ export function createFaderModifiers({
         mute_behavior: "ToggleOnPress",
       };
       ensureFaderModifiers(binding).push(modifier);
-      closeMenu();
+      elements.bindingConfigModifierMenu.classList.add("hidden");
+      elements.bindingConfigModifierAdd.setAttribute("aria-expanded", "false");
       renderModifiers(binding);
       await startAuxLearn(modifierField(modifier.id));
     });
@@ -239,7 +280,7 @@ export function createFaderModifiers({
       const learn = event.target.closest("[data-modifier-learn]");
       const clear = event.target.closest("[data-modifier-remove]");
       if (learn)
-        startAuxLearn(learn.dataset.modifierLearn);
+        startAuxLearn(learn.dataset.modifierLearn).catch(console.error);
       else if (clear) remove(clear.dataset.modifierRemove);
       updateModifierLearnUi();
     });
@@ -258,6 +299,30 @@ export function createFaderModifiers({
       renderModeDropdown(dropdowns.get(id), event.target);
     });
     drag.bind();
+    lifetime.listen(elements.bindingConfigModifiersList, "keydown", (event) => {
+      if (
+        !event.altKey ||
+        !["ArrowUp", "ArrowDown"].includes(event.key) ||
+        locked()
+      )
+        return;
+      const binding = getConfigBinding();
+      const id = event.target.closest("[data-modifier-id]")?.dataset.modifierId;
+      if (!binding || !id) return;
+      const from = binding.modifiers.findIndex((item) => item.id === id);
+      const to = from + (event.key === "ArrowUp" ? -1 : 1);
+      if (from < 0 || to < 0 || to >= binding.modifiers.length) return;
+      event.preventDefault();
+      moveModifier(id, to);
+    });
+    lifetime.listen(document, "pointerdown", (event) => {
+      if (
+        elements.bindingConfigModifierAdd?.parentElement?.contains(event.target)
+      )
+        return;
+      elements.bindingConfigModifierMenu?.classList.add("hidden");
+      elements.bindingConfigModifierAdd?.setAttribute("aria-expanded", "false");
+    });
   }
 
   return {

@@ -7,6 +7,7 @@ import {
 } from "../shape_helpers.js";
 import {
   getBindingTargets as getTargets,
+  normalizeSoundboardMapping,
 } from "../../../core/binding_model.js";
 
 /** edit session workflow. */
@@ -14,19 +15,22 @@ export function createEditSession({
   closeConfigModal,
   elements,
   editorState,
-  bindingEdits,
+  finishBindingUiMutation,
   getBindings,
   getBindingById,
   getConfigBinding,
   getDrag,
   getEditingId,
+  invoke,
   listState,
   loadSoundboardOutputDevices,
   loadSoundboardVirtualAudioStatus,
   macroPathForFirstStep,
   macroState,
+  persistBindingBackend,
   renderBindings,
   renderConfigModal,
+  setBindings,
   setEditingId,
   setPendingFocusId,
   soundboardState,
@@ -36,7 +40,7 @@ export function createEditSession({
     const binding = getBindingById(bindingId);
     if (!binding) return;
     editorState.bindingId = bindingId;
-    editorState.draft = cloneBindingDraft(options.targetDraft || binding);
+    editorState.draft = cloneBindingDraft(binding);
     ensureBindingShape(editorState.draft);
     macroState.pageOpen = Boolean(
       options.macroPage &&
@@ -50,6 +54,12 @@ export function createEditSession({
       options.soundboardPage &&
         (editorState.draft?.action === "Soundboard" ||
           getTargets(editorState.draft).some(isSoundboardTarget)),
+    );
+    editorState.initialPersistence = options.initialPersistence || null;
+    editorState.removeEmptySoundboardTargetOnCancel = Boolean(
+      options.removeEmptySoundboardTargetOnCancel &&
+        editorState.soundboardPageOpen &&
+        !normalizeSoundboardMapping(editorState.draft.soundboard),
     );
     soundboardState.analysis = options.soundboardAnalysis || null;
     soundboardState.analysisError = "";
@@ -68,13 +78,15 @@ export function createEditSession({
 
   async function saveConfigModal() {
     if (editorState.transferPrompt) return;
-    await editorState.pendingPreview;
+    if (editorState.initialPersistence) {
+      await editorState.initialPersistence;
+      editorState.initialPersistence = null;
+    }
     const original = getBindingById(editorState.bindingId);
     const draft = getConfigBinding();
     if (!original || !draft) return;
 
-    const previous = getBindings();
-    const nextBindings = [...previous];
+    let nextBindings = [...getBindings()];
     for (const entry of editorState.acceptedTransfers.values()) {
       const { conflict } = entry;
       if (!conflict?.binding) continue;
@@ -83,6 +95,9 @@ export function createEditSession({
       );
       if (conflictIndex < 0) continue;
       if (conflict.field === "control") {
+        await invoke("remove_binding", {
+          binding: nextBindings[conflictIndex],
+        });
         nextBindings.splice(conflictIndex, 1);
         continue;
       }
@@ -91,6 +106,8 @@ export function createEditSession({
       );
       setControlMapping(nextConflictBinding, conflict.field, null);
       nextBindings[conflictIndex] = nextConflictBinding;
+      setBindings(nextBindings);
+      await persistBindingBackend(nextConflictBinding);
     }
 
     const bindingIndex = nextBindings.findIndex(
@@ -103,9 +120,11 @@ export function createEditSession({
         (item) => item.control?.device_id,
       );
     nextBindings[bindingIndex] = nextBinding;
-    await bindingEdits.applyList(previous, nextBindings);
+    setBindings(nextBindings);
+    await persistBindingBackend(nextBinding);
     renderBindings();
     await closeConfigModal({ commit: true });
+    finishBindingUiMutation("config save");
   }
 
   function beginBindingEdit(bindingId, forceInline = false) {

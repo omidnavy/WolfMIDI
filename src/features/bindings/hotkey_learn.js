@@ -7,7 +7,7 @@ export function createHotkeyLearnController({
   windowRef = window,
 }) {
   let activeBindingId = null;
-  let finish = null;
+  let cleanup = null;
 
   function hidePanel() {
     dom.learnPanel?.classList.add("hidden");
@@ -18,7 +18,10 @@ export function createHotkeyLearnController({
   }
 
   function stop(result = null) {
-    finish?.(result);
+    cleanup?.();
+    cleanup = null;
+    activeBindingId = null;
+    hidePanel();
     return result;
   }
 
@@ -35,13 +38,10 @@ export function createHotkeyLearnController({
 
     return new Promise((resolve) => {
       let settled = false;
-      finish = (mapping) => {
+      const finish = (mapping) => {
         if (settled) return;
         settled = true;
-        cleanup();
-        finish = null;
-        activeBindingId = null;
-        hidePanel();
+        stop(mapping);
         resolve(mapping);
       };
       const onCancel = () => finish(null);
@@ -63,12 +63,12 @@ export function createHotkeyLearnController({
       dom.learnPanelCancel?.addEventListener("click", onCancel);
       dom.learnPanelClose?.addEventListener("click", onCancel);
       dom.learnPanel?.addEventListener("click", onOverlay);
-      function cleanup() {
+      cleanup = () => {
         windowRef.removeEventListener("keydown", onKeydown, true);
         dom.learnPanelCancel?.removeEventListener("click", onCancel);
         dom.learnPanelClose?.removeEventListener("click", onCancel);
         dom.learnPanel?.removeEventListener("click", onOverlay);
-      }
+      };
     });
   }
 

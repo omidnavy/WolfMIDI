@@ -1,12 +1,12 @@
-# MIDIMaster User Guide
+# WolfMIDI User Guide
 
-This guide explains how to set up MIDIMaster, create bindings, use Profiles, and manage integrations (plugins).
+This guide explains how to set up WolfMIDI, create bindings, use Profiles, and manage integrations (plugins).
 
 If you are a plugin author, see `docs/PLUGIN_DEVELOPER_GUIDE.md`.
 
-## What MIDIMaster Does
+## What WolfMIDI Does
 
-MIDIMaster binds controls on your MIDI device (faders, knobs, buttons) to targets such as:
+WolfMIDI binds controls on your MIDI device (faders, knobs, buttons) to targets such as:
 
 - `Master` volume
 - `Focus` (the currently focused application/session)
@@ -15,18 +15,18 @@ MIDIMaster binds controls on your MIDI device (faders, knobs, buttons) to target
 - Utility actions such as hotkeys, application launch, and AutoHotkey scripts
 - Integrations provided by plugins (OBS Studio, Wave Link, Voicemeeter, Philips Hue, and third-party integrations)
 
-When a target changes, MIDIMaster can send feedback back to your MIDI controller (for motorized faders, LEDs, etc.).
+When a target changes, WolfMIDI can send feedback back to your MIDI controller (for motorized faders, LEDs, etc.).
 
 ## First-Time Setup
 
 ### 1) Configure MIDI Routes
 
-1. Open MIDIMaster.
+1. Open WolfMIDI.
 2. The topbar shows the currently active MIDI input and output. If multiple routes are active, the first route is shown with a `+N` badge.
 3. Open `MIDI Routes` from the route button beside the Output readout.
 4. Add one or more routes. Each route pairs:
    - MIDI Input (the device you move)
-   - MIDI Output (the device MIDIMaster sends feedback to)
+   - MIDI Output (the device WolfMIDI sends feedback to)
 5. Select `Apply Changes` to validate and activate the complete route set. Closing the popover or selecting `Cancel` discards uncommitted edits.
 
 Notes:
@@ -34,7 +34,7 @@ Notes:
 - Every active MIDI input route requires an output device.
 - Motorized faders and LEDs receive feedback through the output paired with the binding's input route.
 - Duplicate input routes are prevented. Sharing one output is allowed and marked with a `Shared` badge.
-- If a saved route is temporarily unavailable, other routes remain active and MIDIMaster retries the missing route automatically.
+- If a saved route is temporarily unavailable, other routes remain active and WolfMIDI retries the missing route automatically.
 - Disable a route to disconnect that MIDI session while keeping it saved. `Disconnect All` disables all routes and stops MIDI until you re-enable a route.
 
 ### 2) Pick a Profile
@@ -81,7 +81,7 @@ Choose **Automatic** to control a recognized LED mapping independently; Channel 
 
 - **Follow Value**: display the controlled parameter's value.
 - **Audio Reactive**: display the loudest available audio target, with immediate attack and a fixed 160 ms fade to silence. Audio level bypasses the fader curve.
-- **Always On**: keep the LED lit at full brightness regardless of the controlled value or audio activity. The LED is cleared when its output or binding is removed or MIDIMaster exits.
+- **Always On**: keep the LED lit at full brightness regardless of the controlled value or audio activity. The LED is cleared when its output or binding is removed or WolfMIDI exits.
 
 Profiles saved with Always On remain readable by 4.9.10. That version uses Follow Value for these outputs; the Always On settings are preserved and restored when you return to a version that supports them.
 
@@ -95,7 +95,7 @@ For an X-TOUCH in **MC mode**, select **Automatic** for a recognized USB output,
 
 The receiving hardware determines how Note velocities or CC values appear. Some LEDs only switch on/off or use specific color codes. Meter LEDs often do not emit MIDI input, so unknown output addresses are entered manually.
 
-Inspired by @jrlpez’s audio-reactive feedback proposal in [#34](https://github.com/prgmitchell/MIDIMaster/pull/34); independently implemented.
+Inspired by @jrlpez’s audio-reactive feedback proposal in [#34](https://github.com/prgmitchell/WolfMIDI/pull/34); independently implemented.
 
 ### Actions (Buttons)
 
@@ -106,6 +106,8 @@ Buttons typically support:
 - `Hotkey`
 - `Open Application`
 - `AutoHotkey Script` (runs a selected `.ahk` file through Windows' configured AutoHotkey association)
+
+External executable/script translation actions are rate-limited globally to at most 20 launches per second, with an additional per-translation cooldown. These actions launch external processes; they are not an embedded scripting engine.
 - `Soundboard` (plays a linked audio file when the button is pressed)
 - `Switch Profile` (loads a selected saved profile, including its bindings, MIDI routes, plugin settings, and OSD settings)
 
@@ -115,7 +117,7 @@ Integrations may interpret actions differently depending on the plugin.
 
 Choose `Soundboard` from the target picker's Actions category, then select an MP3, WAV, FLAC, OGG/Vorbis, M4A, MP4, or AAC file. A button can contain either one Soundboard or one Macro alongside its normal targets, but never both. Adding a duplicate special target or trying to combine Macro and Soundboard shows an alert without changing the binding. The compact Configure Soundboard editor has play/pause preview controls, a moving waveform playhead and time ruler, draggable start and end handles, playback speed and volume controls, and an output-device selector. The keyboard-accessible trim sliders move by 10 ms with the arrow keys or 100 ms with Shift+arrow.
 
-Soundboard files stay linked at their original absolute paths; profile export does not copy the audio. If a file is moved or unavailable, MIDIMaster preserves the link. Use `Edit Sound` and then `Pick Sound` to choose it again. The selected output is saved with the sound; `System default` keeps following the operating system's default playback device. Audio files must be no larger than 100 MB and no longer than 10 minutes. Pressing the same Soundboard button restarts its sound, while different Soundboard buttons can overlap, including when they use different outputs. Playback continues while MIDIMaster is minimized to the tray.
+Soundboard files stay linked at their original absolute paths; profile export does not copy the audio. If a file is moved or unavailable, WolfMIDI preserves the link. Use `Edit Sound` and then `Pick Sound` to choose it again. The selected output is saved with the sound; `System default` keeps following the operating system's default playback device. Audio files must be no larger than 100 MB and no longer than 10 minutes. Pressing the same Soundboard button restarts its sound, while different Soundboard buttons can overlap, including when they use different outputs. Playback continues while WolfMIDI is minimized to the tray.
 
 ## Targets
 
@@ -127,7 +129,7 @@ Soundboard files stay linked at their original absolute paths; profile export do
 - `Playback Devices` / `Recording Devices`
 - `Utilities`: media controls, macros, Soundboard, hotkeys, window focus, capture controls, application launch, AutoHotkey scripts, and profile switching
 
-If an application or device disappears, MIDIMaster will show an unavailable entry (greyed).
+If an application or device disappears, WolfMIDI will show an unavailable entry (greyed).
 
 ### Integration Targets (Plugins)
 
@@ -141,7 +143,7 @@ Examples:
 - FxSound Low/Mid/High EQ, individual bands, effects, processing, and presets
 - Philips Hue light/group brightness and on/off
 
-Integrations are implemented by plugins and can be installed/uninstalled without rebuilding MIDIMaster.
+Integrations are implemented by plugins and can be installed/uninstalled without rebuilding WolfMIDI.
 
 ## Plugins (Integrations)
 
@@ -178,7 +180,7 @@ Targets can become greyed/unavailable when:
 - The external app is not running
 - The plugin is missing
 
-MIDIMaster preserves the saved name/icon of integration targets even when a plugin is missing. You will still see the same target name you chose previously, but it will be marked unavailable.
+WolfMIDI preserves the saved name/icon of integration targets even when a plugin is missing. You will still see the same target name you chose previously, but it will be marked unavailable.
 
 ## Installing and Removing Plugins
 
@@ -188,21 +190,21 @@ Plugins are distributed as a single `.midimaster` package file.
 
 To install a plugin:
 
-1. Open MIDIMaster.
+1. Open WolfMIDI.
 2. Click the top-right `Plugins` button.
 3. Go to the `Installed` tab.
 4. Click `Install Plugin...`.
 5. Select a `.midimaster` file.
 
-MIDIMaster installs the plugin into its config directory and loads it at runtime.
+WolfMIDI installs the plugin into its config directory and loads it at runtime.
 
 ### Installing Plugins from the Store
 
-MIDIMaster also includes an in-app Store tab that lists plugins from the official catalog.
+WolfMIDI also includes an in-app Store tab that lists plugins from the official catalog.
 
 To install a plugin from the Store:
 
-1. Open MIDIMaster.
+1. Open WolfMIDI.
 2. Click the top-right `Plugins` button.
 3. Go to the `Store` tab.
 4. Find the plugin and click `Install` (or `Update`).
@@ -224,7 +226,7 @@ Bundled plugins (for example, OBS Studio, Wave Link, Voicemeeter, FxSound, and P
 
 ### FxSound (Bundled) Quick Setup
 
-The FxSound integration requires FxSound 1.2.11.0 or newer on Windows. MIDIMaster controls the installed FxSound executable directly; no separate helper or service is needed.
+The FxSound integration requires FxSound 1.2.11.0 or newer on Windows. WolfMIDI controls the installed FxSound executable directly; no separate helper or service is needed.
 
 1. Start FxSound normally, without administrator privileges. If the installer left it running elevated, quit from the tray and reopen from Start.
 2. Open `Plugins -> FxSound` and click `Connect`.
@@ -242,7 +244,7 @@ The Voicemeeter integration supports Voicemeeter Standard, Banana, and Potato on
 
 1. Start Voicemeeter.
 2. Open `Plugins` and select `Voicemeeter`.
-3. Click `Connect`, or enable `Auto connect` so MIDIMaster attaches when Voicemeeter is running.
+3. Click `Connect`, or enable `Auto connect` so WolfMIDI attaches when Voicemeeter is running.
 4. Create a binding and choose `Integrations -> Voicemeeter`.
 5. Pick a strip, bus, routing button, hardware device, MacroButton, preset, or safe engine action.
 
@@ -252,7 +254,7 @@ Notes:
 - Faders and knobs receive live parameter feedback; stateful MIDI buttons can follow mute, solo, routing, and MacroButton state.
 - The dashboard shows live strip and bus meters only while its tab is open. Meter data is not sent as MIDI feedback.
 - Hardware device changes can interrupt audio. `Restart engine` asks for confirmation.
-- MacroButton aliases use lines such as `1: Stream mute`. Preset targets use lines such as `1: Streaming`; these labels are saved per MIDIMaster profile.
+- MacroButton aliases use lines such as `1: Stream mute`. Preset targets use lines such as `1: Streaming`; these labels are saved per WolfMIDI profile.
 - System settings, VBAN, patch matrices, recorder controls, shutdown, reset, and arbitrary Voicemeeter scripts are intentionally not exposed.
 
 ### Philips Hue (Bundled) Quick Setup
@@ -268,13 +270,13 @@ Faders control Hue brightness. Button bindings let you choose a light or group, 
 
 ### Where Plugins Are Stored (Advanced)
 
-MIDIMaster stores plugins in its config directory:
+WolfMIDI stores plugins in its config directory:
 
 `<app_config_dir>/plugins/<plugin_id>/manifest.json`
 
 Typical locations (can vary by packaging):
 
-- Windows: `C:\Users\<you>\AppData\Roaming\MIDIMaster\plugins\`
+- Windows: `C:\Users\<you>\AppData\Roaming\WolfMIDI\plugins\`
 
 Each plugin lives in its own folder named after the plugin id.
 
@@ -317,4 +319,13 @@ Most integrations only return target lists when connected.
   `plugins/<plugin_id>/manifest.json`
 
 - Confirm `manifest.json` has correct `id`, `api_version`, and `entry`.
-- Restart MIDIMaster.
+- Restart WolfMIDI.
+
+
+### MIDI Actions quick start
+
+For a guided setup of MIDI-to-keyboard, mouse, macro, script, MIDI, or OSC actions—including multiple rules for the same fader and exact-value triggers—see [MIDI Actions Quick Start](MIDI_ACTIONS_QUICKSTART.md). The quick-start covers the **CC 48 values 0/1 → Left Arrow** and **126/127 → Right Arrow** example, repeated-value trigger behavior, saving and managing rules, stopping later bindings, and muting input signals.
+
+### Embedded MIDI scripts
+
+On the MIDI Translations page, insert an **embedded Wolf script** mapping and edit its Rhai source in the visual editor or advanced JSON. Select the rule and use **Validate selected script** to check syntax without executing actions. The script receives `value`, `previous_value`, `has_previous`, `raw_value`, `channel`, `controller`, `device_id`, and `translation_id`. It can call `key_tap`, `mouse_move`, `mouse_position`, `mouse_scroll`, `mouse_click`, and `log`. It cannot read or write files, launch processes, access the network, or call Tauri commands. Scripts are rate-limited and operation-limited; see `docs/MIDI_TRANSLATIONS.md` for the full reference.

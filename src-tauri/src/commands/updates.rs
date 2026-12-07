@@ -92,10 +92,10 @@ fn show_update_notification_window(
         "update",
         WebviewUrl::App(format!("update.html?{query}").into()),
     )
-    .title("MIDIMaster Update")
-    .inner_size(612.0, 570.0)
-    .min_inner_size(400.0, 340.0)
-    .resizable(true)
+    .title("WolfMIDI Update")
+    .inner_size(420.0, 230.0)
+    .min_inner_size(420.0, 230.0)
+    .resizable(false)
     .maximizable(false)
     .always_on_top(true)
     .focused(false)
@@ -155,32 +155,6 @@ pub async fn show_update_notification_window_if_main_hidden(
 }
 
 #[tauri::command]
-pub fn open_update_release_link(
-    version: String,
-    previous_version: Option<String>,
-) -> Result<(), String> {
-    let version = semver::Version::parse(&version).map_err(|err| err.to_string())?;
-    let repo = "https://github.com/prgmitchell/MIDIMaster";
-    let url = if let Some(previous) = previous_version {
-        let previous = semver::Version::parse(&previous).map_err(|err| err.to_string())?;
-        format!("{repo}/compare/v{previous}...v{version}")
-    } else {
-        format!("{repo}/releases/tag/v{version}")
-    };
-    #[cfg(target_os = "windows")]
-    let opener = "explorer.exe";
-    #[cfg(target_os = "macos")]
-    let opener = "open";
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let opener = "xdg-open";
-    std::process::Command::new(opener)
-        .arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|err| err.to_string())
-}
-
-#[tauri::command]
 pub fn close_update_notification_window(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("update") {
         window
@@ -202,6 +176,12 @@ pub fn start_update_notification_window_drag(app: AppHandle) -> Result<(), Strin
 
 #[tauri::command]
 pub async fn check_for_updates(app: AppHandle) -> Result<UpdateInfo, String> {
+    if !crate::wolf_updater::is_configured() {
+        return Err(
+            "WolfMIDI updates are not configured yet. A WolfMIDI update endpoint and signing key are required."
+                .to_string(),
+        );
+    }
     let current_version = app.package_info().version.to_string();
     #[cfg(feature = "perf-audit")]
     if crate::perf_audit::network_is_offline() {
@@ -291,6 +271,12 @@ pub async fn check_for_updates(app: AppHandle) -> Result<UpdateInfo, String> {
 
 #[tauri::command]
 pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
+    if !crate::wolf_updater::is_configured() {
+        return Err(
+            "WolfMIDI updates are not configured yet. A WolfMIDI update endpoint and signing key are required."
+                .to_string(),
+        );
+    }
     #[cfg(feature = "perf-audit")]
     if crate::perf_audit::network_is_offline() {
         return Err("Network disabled by the local performance audit".to_string());

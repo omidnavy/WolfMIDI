@@ -60,7 +60,7 @@ export function createDeviceOptions({
     return available || discovery.initialDeviceLoadPending ? label : `${label} (${t("targets.unavailable")})`;
   }
 
-  function buildRouteSelect(kind, route, index, sharedOutput = false) {
+  function buildRouteSelect(kind, route, index) {
     const wrapper = document.createElement("div");
     wrapper.className = "midi-route-select-wrap";
     const devices =
@@ -136,11 +136,9 @@ export function createDeviceOptions({
     };
     wireDropdownToggle({ root, menu, trigger: button });
 
-    const badges = selectedOption.unavailable ? [{ text: t("targets.unavailable"), kind: "state" }] : [];
-    if (sharedOutput) badges.push({ text: t("midi.sharedOutput") });
     renderLabelWithBadges(display, {
       text: stripUnavailableSuffix(selectedOption.name || placeholderText),
-      badges,
+      badges: selectedOption.unavailable ? [{ text: t("targets.unavailable"), kind: "state" }] : [],
       truncate: true,
     });
     root.classList.toggle("target-unavailable", Boolean(selectedOption.unavailable));

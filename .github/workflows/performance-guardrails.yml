@@ -36,7 +36,7 @@ jobs:
       - name: Generate representative fixtures
         shell: pwsh
         run: |
-          $fixtureRoot = Join-Path $env:RUNNER_TEMP "midimaster-perf-fixtures"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "wolfmidi-perf-fixtures"
           node scripts/perf/generate-fixtures.mjs --output $fixtureRoot --bindings "0,50,500" --profiles "1,10" --shapes "light,0.6mb" --plugins "zero,all"
           if ($LASTEXITCODE -ne 0) { throw "Fixture generation failed." }
 

@@ -20,8 +20,9 @@ export function createBindingDragController({
   getDragState,
   setDragState,
   getBindings,
-  bindingEdits,
+  setBindings,
   renderBindings,
+  finishMutation,
   flushPendingRerender,
   documentRef = document,
 }) {
@@ -111,26 +112,20 @@ export function createBindingDragController({
       ? findPlaceholderVisibleIndex(container.children, visibleBindingIds)
       : null;
     setDragState(null);
-    // Leave the row at the drop position while the native write is pending.
-    if (active && newIndex !== null) container.insertBefore(dragState.item, dragState.placeholder);
     cleanup(dragState);
 
     if (active && newIndex !== null) {
       const destinationVisibleIndex = newIndex > visibleIndex ? newIndex - 1 : newIndex;
-      const previous = getBindings();
       const result = reorderVisibleBindings(
-        previous,
+        getBindings(),
         visibleBindingIds,
         bindingId,
         destinationVisibleIndex,
       );
       if (result.changed) {
-        try {
-          await bindingEdits.applyList(previous, result.bindings);
-        } catch (error) {
-          console.error("Failed to reorder bindings:", error);
-        }
+        setBindings(result.bindings);
         renderBindings();
+        finishMutation("reorder bindings");
       }
     }
     flushPendingRerender();

@@ -47,9 +47,9 @@ Import-Module -Name $module.Path -Force -ErrorAction Stop
 
 $endpoint = $env:AZURE_ARTIFACT_SIGNING_ENDPOINT.TrimEnd("/")
 $correlationId = if ([string]::IsNullOrWhiteSpace($env:GITHUB_RUN_ID)) {
-    "MIDIMaster-Tauri-bundle"
+    "WolfMIDI-Tauri-bundle"
 } else {
-    "MIDIMaster-GitHub-$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)"
+    "WolfMIDI-GitHub-$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)"
 }
 
 Write-Host "Signing Tauri bundle component with Azure Artifact Signing: $resolved"
@@ -61,8 +61,7 @@ Invoke-ArtifactSigning `
     -FileDigest SHA256 `
     -TimestampRfc3161 "http://timestamp.acs.microsoft.com" `
     -TimestampDigest SHA256 `
-    -Description "MIDIMaster" `
-    -DescriptionUrl "https://midimaster.app/" `
+    -Description "WolfMIDI" `
     -CorrelationId $correlationId `
     -ExcludeEnvironmentCredential `
     -ExcludeWorkloadIdentityCredential `

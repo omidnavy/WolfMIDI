@@ -1,4 +1,4 @@
-import { macroActionUsesValue, macroIntegrationActionLabel } from "../macro_draft.js";
+import { macroActionUsesValue, macroIntegrationActionLabel, macroActionHasTarget } from "../macro_draft.js";
 
 /** macro tree workflow. */
 export function createMacroTree({ elements, macroState, resolveTargetDisplay, t }) {
@@ -71,6 +71,22 @@ export function createMacroTree({ elements, macroState, resolveTargetDisplay, t 
     return label || "Target";
   }
 
+  function macroStepSummary(step) {
+    if (!step) return "";
+    if (step.kind === "wait") {
+      return t("macro.waitSummary", { duration: macroWaitDurationLabel(step) });
+    }
+    if (step.kind === "parallel" || step.kind === "repeat") {
+      const count = Array.isArray(step.steps) ? step.steps.length : 0;
+      const summary = t("macro.parallelSummary", { actions: macroActionCountLabel(count) });
+      return step.kind === "repeat" ? `Repeat ${step.times || 1}× · ${summary}` : summary;
+    }
+    if (!String(step.action || "").trim() || !macroActionHasTarget(step)) {
+      return t("macro.chooseAction");
+    }
+    return `${macroActionTitle(step.action, step)} - ${macroTargetTitle(step)}`;
+  }
+
   function macroWaitDurationLabel(step) {
     return `${((Number(step?.duration_ms) || 0) / 1000).toFixed(1).replace(/\.0$/, "")}s`;
   }
@@ -103,7 +119,7 @@ export function createMacroTree({ elements, macroState, resolveTargetDisplay, t 
     if (path.type === "parallel") {
       const groupIndex = Math.min(Math.max(Number(path.groupIndex) || 0, 0), steps.length - 1);
       const group = steps[groupIndex];
-      if (group?.kind === "parallel" && Array.isArray(group.steps) && group.steps.length > 0) {
+      if (["parallel", "repeat"].includes(group?.kind) && Array.isArray(group.steps) && group.steps.length > 0) {
         macroState.selectedPath = {
           type: "parallel",
           groupIndex,
@@ -149,7 +165,7 @@ export function createMacroTree({ elements, macroState, resolveTargetDisplay, t 
     if (!stepRef || !Array.isArray(steps)) return null;
     for (let index = 0; index < steps.length; index += 1) {
       if (steps[index] === stepRef) return { type: "top", index };
-      if (steps[index]?.kind === "parallel" && Array.isArray(steps[index].steps)) {
+      if (["parallel", "repeat"].includes(steps[index]?.kind) && Array.isArray(steps[index].steps)) {
         const childIndex = steps[index].steps.findIndex((child) => child === stepRef);
         if (childIndex >= 0) return { type: "parallel", groupIndex: index, index: childIndex };
       }
@@ -182,6 +198,7 @@ export function createMacroTree({ elements, macroState, resolveTargetDisplay, t 
   return {
     macroActionTitle,
     macroTargetTitle,
+    macroStepSummary,
     macroWaitDurationLabel,
     macroActionCountLabel,
     macroPathKey,

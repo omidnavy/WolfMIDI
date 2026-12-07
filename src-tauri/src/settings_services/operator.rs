@@ -1,8 +1,10 @@
 use super::*;
 
-#[tauri::command]
-pub fn reset_app_data(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn reset_app_data(app: AppHandle, state: &AppState) -> Result<(), String> {
     run_logger::warn("settings", "reset_app_data_requested", "");
+    // Reset removes the active profile; stop any automation started by it first.
+    state.cancel_active_macros();
+    state.cancel_running_translation_sequences();
     state
         .profile_store
         .clear_all()
@@ -41,7 +43,6 @@ pub fn reset_app_data(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
     Ok(())
 }
 
-#[tauri::command]
 pub fn open_logs_folder(app: AppHandle) -> Result<String, String> {
     let config_dir = app_data_root_dir(&app)?;
     let logs_dir = crate::run_logger::logs_dir_from_app_data(&config_dir);
@@ -67,7 +68,6 @@ pub fn open_logs_folder(app: AppHandle) -> Result<String, String> {
     Ok(path)
 }
 
-#[tauri::command]
 pub fn pick_executable_path() -> Result<Option<PickExecutableResult>, String> {
     #[cfg(target_os = "windows")]
     {
@@ -107,7 +107,6 @@ pub fn pick_executable_path() -> Result<Option<PickExecutableResult>, String> {
     }
 }
 
-#[tauri::command]
 pub fn pick_autohotkey_script_path() -> Result<Option<PickAutoHotkeyScriptResult>, String> {
     #[cfg(target_os = "windows")]
     {

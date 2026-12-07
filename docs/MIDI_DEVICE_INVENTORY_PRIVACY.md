@@ -1,13 +1,13 @@
 # MIDI Device Inventory Privacy Contract
 
-MIDIMaster can optionally send a small MIDI device inventory to help improve controller-specific support. This collection is disabled by default and requires explicit consent in the app.
+WolfMIDI can optionally send a small MIDI device inventory to help improve controller-specific support. This collection is disabled by default and requires explicit consent in the app.
 
 ## Endpoint
 
 The app posts to:
 
 ```text
-https://telemetry.midimaster.app/v1/midi-device-inventory
+https://telemetry.wolfmidi.app/v1/midi-device-inventory
 ```
 
 The production Cloudflare Worker, D1 database, route bindings, and dashboards are operated privately. Secrets, database identifiers, tokens, and operational access details must not be committed to this repository.

@@ -120,11 +120,11 @@ FunctionEnd
 
 !macro MIDIMASTER_WRITE_INSTALL_MARKER
   ClearErrors
-  FileOpen $0 "$INSTDIR\.midimaster-installed" w
+  FileOpen $0 "$INSTDIR\.wolfmidi-installed" w
   IfErrors +4
   FileWrite $0 "MIDIMaster installed by NSIS$\r$\n"
   FileClose $0
-  SetFileAttributes "$INSTDIR\.midimaster-installed" HIDDEN
+  SetFileAttributes "$INSTDIR\.wolfmidi-installed" HIDDEN
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

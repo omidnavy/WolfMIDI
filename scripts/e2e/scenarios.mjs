@@ -12,9 +12,11 @@ import { stateTransitions } from "./state-transitions.mjs";
 import { updater } from "./updater.mjs";
 import { audioDevices } from "./audio-devices.mjs";
 import { waveLinkSoundboards } from "./wavelink.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 const row = (id) => `[data-binding-id='perf-binding-${id}']`;
 const configure = async (app, id) => {
+  await showDeviceBindings(app);
   await app.click(`${row(id)} .binding-actions .binding-action:not(.delete)`);
   await app.shown("#binding-config-panel");
 };
@@ -39,20 +41,29 @@ export const scenarios = [
         (await app.invoke("list_plugins")).map((p) => p.id).sort(),
         ["fxsound", "hue", "obs", "voicemeeter", "wavelink"],
       );
+      // The focused Device Bindings editor is the stable default view. The
+      // optional combined inventory was removed rather than leave a broken page.
+      await app.shown("#bindings-hardware-view");
+      assert.equal(await app.eval("document.querySelectorAll('#bindings-workspace-tabs [role=tab][data-bindings-view]').length"), 3);
     },
   ],
   [
     "search and type filters return matching bindings",
     async (app) => {
-      await app.fill("#binding-search", "Performance binding 49");
+      await showDeviceBindings(app);
+      await app.setInputValue("#binding-search", "Performance binding 49");
+      assert.equal(
+        await app.query("#binding-search", "e.value"),
+        "Performance binding 49",
+      );
       await eventually(
         () =>
           app.eval(
-            "document.querySelectorAll('#bindings > [data-binding-id]').length === 1",
+            "document.querySelectorAll('#bindings > [data-binding-id]').length === 1 && document.querySelector('#bindings > [data-binding-id=\"perf-binding-49\"]') !== null",
           ),
-        "search result",
+        "search result for perf-binding-49",
       );
-      await app.fill("#binding-search", "");
+      await app.setInputValue("#binding-search", "");
       await app.click("#binding-type-filter [data-filter='buttons']");
       await eventually(
         () =>
@@ -105,6 +116,7 @@ export const scenarios = [
   [
     "binding density persists in application settings",
     async (app) => {
+      await showDeviceBindings(app);
       await app.click("#binding-density-toggle [data-density='compact']");
       await eventually(
         async () =>

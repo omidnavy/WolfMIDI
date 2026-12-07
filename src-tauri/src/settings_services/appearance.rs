@@ -76,7 +76,7 @@ pub fn import_appearance_theme(
     let payload: AppearanceThemeFile =
         serde_json::from_str(&data).map_err(|err| err.to_string())?;
     if payload.kind != APPEARANCE_THEME_FILE_KIND || payload.version != 1 {
-        return Err("Selected file is not a MIDIMaster appearance theme.".to_string());
+        return Err("Selected file is not a WolfMIDI appearance theme.".to_string());
     }
 
     let mut imported = normalize_appearance_theme(payload.theme)?;

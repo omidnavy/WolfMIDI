@@ -124,7 +124,7 @@ export class Desktop {
       TEMP: join(this.root, "temp"),
       TMP: join(this.root, "temp"),
     };
-    this.child = spawn(join(targetDirectory, "debug/midimaster.exe"), [], {
+    this.child = spawn(join(targetDirectory, "debug/wolfmidi.exe"), [], {
       windowsHide: true,
       env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -235,23 +235,39 @@ export class Desktop {
     await this.shown(selector);
     await this.query(
       selector,
-      "e.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})",
+      "e.scrollIntoView({block:'center', inline:'nearest', behavior:'auto'})",
     );
-    let point, previous;
-    await eventually(async () => {
-      point = await this.query(
+    let point, previous, lastBlocker = "none";
+    try {
+      await eventually(async () => {
+      const hitTest = await this.query(
         selector,
         `(() => {
-        if (!e || e.disabled || e.closest('[inert]')) return null;
-        const r=e.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
-        return e.contains(document.elementFromPoint(x,y)) ? {x,y} : null;
+        if (!e || e.disabled || e.closest('[inert]')) return { point: null, blocker: 'missing, disabled, or inert' };
+        const r=e.getBoundingClientRect();
+        const candidates = [[.5,.5],[.5,.35],[.5,.65],[.25,.5],[.75,.5],[.35,.35],[.65,.35],[.35,.65],[.65,.65]];
+        for (const [rx,ry] of candidates) {
+          const x=r.left+r.width*rx, y=r.top+r.height*ry;
+          if (x<0 || y<0 || x>=innerWidth || y>=innerHeight) continue;
+          const hit=document.elementFromPoint(x,y);
+          if (hit && e.contains(hit)) return { point:{x,y}, blocker:null };
+        }
+        const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2));
+        const y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2));
+        const hit=document.elementFromPoint(x,y);
+        return { point:null, blocker:hit ? (hit.id ? '#'+hit.id : hit.tagName.toLowerCase()+(hit.className && typeof hit.className==='string' ? '.'+hit.className.trim().replace(/\s+/g,'.') : '')) : 'outside viewport' };
       })()`,
       );
+      point = hitTest.point;
+      lastBlocker = hitTest.blocker || "none";
       const stable =
         point && previous && point.x === previous.x && point.y === previous.y;
       previous = point;
       return stable;
-    }, `stable, unobstructed ${selector}`);
+      }, `stable, unobstructed ${selector}`);
+    } catch (error) {
+      throw new Error(`${error.message} (last hit-test blocker: ${lastBlocker})`, { cause: error });
+    }
     await this.session.send("Input.dispatchMouseEvent", {
       type: "mouseMoved",
       ...point,
@@ -368,6 +384,28 @@ export class Desktop {
     await this.key("a", 65, 2);
     if (value) await this.session.send("Input.insertText", { text: value });
     else await this.key("Backspace", 8);
+  }
+  async setInputValue(selector, value) {
+    // Use the native input value setter and dispatch the browser's normal input
+    // event so UI filtering tests do not depend on keyboard-layout behavior.
+    await this.click(selector);
+    await this.eval(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
+        throw new Error("Expected a text input for ${selector}");
+      }
+      const prototype = element instanceof HTMLInputElement
+        ? HTMLInputElement.prototype
+        : HTMLTextAreaElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+      if (!setter) throw new Error("Native value setter unavailable for ${selector}");
+      setter.call(element, ${JSON.stringify(String(value ?? ""))});
+      element.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: ${JSON.stringify(String(value ?? ""))},
+      }));
+    })()`);
   }
   async screenshot(name) {
     const { data } = await this.session.send("Page.captureScreenshot");

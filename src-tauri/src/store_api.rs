@@ -9,14 +9,13 @@ use crate::plugin_api::{
     install_plugin_package_blocking, list_plugins, read_package_manifest, InstalledPluginInfo,
 };
 
-// Official store URL.
-//
-// By default this points at the official MIDIMaster catalog. Forks can override
-// this at runtime by setting MIDIMASTER_STORE_URL.
-const DEFAULT_OFFICIAL_STORE_URL: &str = "https://store.midimaster.app/catalog.json";
-
-fn official_store_url() -> String {
-    std::env::var("MIDIMASTER_STORE_URL").unwrap_or_else(|_| DEFAULT_OFFICIAL_STORE_URL.to_string())
+// The upstream MIDIMaster catalog and signing keys are not a WolfMIDI service.
+// Store browsing stays disabled until WolfMIDI provisions its own catalog and trust root.
+fn official_store_url() -> Result<String, String> {
+    Err(
+        "WolfMIDI Plugin Store is not configured yet. A WolfMIDI catalog and signing trust root are required."
+            .to_string(),
+    )
 }
 
 // Trusted public keys (hardcoded).
@@ -118,7 +117,7 @@ fn decorate_compatibility(app: &AppHandle, catalog: &mut StoreCatalog) {
                 (Some(current), Ok(required)) if current < &required => {
                     plugin.latest.compatible = false;
                     plugin.latest.compatibility_reason =
-                        Some(format!("Requires MIDIMaster {} or newer", required));
+                        Some(format!("Requires WolfMIDI {} or newer", required));
                 }
                 (_, Err(_)) => {
                     plugin.latest.compatible = false;
@@ -128,7 +127,7 @@ fn decorate_compatibility(app: &AppHandle, catalog: &mut StoreCatalog) {
                 (None, _) => {
                     plugin.latest.compatible = false;
                     plugin.latest.compatibility_reason =
-                        Some("Unable to determine MIDIMaster version".to_string());
+                        Some("Unable to determine WolfMIDI version".to_string());
                 }
                 _ => {}
             }
@@ -224,7 +223,7 @@ fn download_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
 }
 
 fn download_store_catalog(app: &AppHandle) -> Result<StoreCatalog, String> {
-    let url = official_store_url();
+    let url = official_store_url()?;
     let bytes = download_bytes(&url, 2_000_000)?;
     let text = String::from_utf8(bytes).map_err(|_| "Invalid UTF-8".to_string())?;
     let mut catalog: StoreCatalog = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -256,7 +255,7 @@ fn install_catalog_plugin(
 
     if !plugin.latest.compatible {
         return Err(plugin.latest.compatibility_reason.unwrap_or_else(|| {
-            "Plugin is not compatible with this MIDIMaster version".to_string()
+            "Plugin is not compatible with this WolfMIDI version".to_string()
         }));
     }
 

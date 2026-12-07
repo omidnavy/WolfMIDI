@@ -29,7 +29,7 @@ export function createPluginRuntime({
   getConnectionsPanel,
   getBindingTargets,
   setBindingTargets,
-  bindingEdits,
+  saveBindingsForProfile,
   isBindingInteractionActive,
   requestBindingsRerender,
   mountConnectionsTabs,
@@ -38,10 +38,15 @@ export function createPluginRuntime({
 }) {
   let pluginHost = null;
   let pluginHostStarted = false;
+  let pluginHostStartPromise = null;
   let bindingsInvalidationSuppressed = false;
   let disposed = false;
   let invalidationTimer = null;
   const displayMetadata = createPluginDisplayMetadataCache({ invoke });
+
+  function getPluginHost() {
+    return pluginHost;
+  }
 
   function setPluginHost(next) {
     pluginHost = next;
@@ -73,7 +78,7 @@ export function createPluginRuntime({
     return displayMetadata.getIntegrationDisplayMetadata(integrationId);
   }
 
-  async function startPluginHostIfNeeded(options = {}) {
+  async function startPluginHostIfNeededImpl(options = {}) {
     if (isOsdWindow || disposed) return { started: false, metadataChanged: false };
     const suppressInitialBindingsInvalidation = Boolean(options?.suppressInitialBindingsInvalidation);
     const wasStarted = pluginHostStarted;
@@ -85,7 +90,7 @@ export function createPluginRuntime({
         invoke,
         listen,
         onUpdatePluginSettings: updateProfilePluginSettings,
-        onInvalidateBindingsUI: invalidateBindingsUI,
+        onInvalidateBindingsUI: createBindingsInvalidator(),
         showAlert,
         showConfirm,
       });
@@ -127,7 +132,13 @@ export function createPluginRuntime({
       } catch {}
 
       try {
-        metadataChanged = await hydrateIntegrationDisplayMetadata();
+        metadataChanged = hydrateIntegrationDisplayMetadata();
+        if (metadataChanged) {
+          try {
+            pluginHost.setBindings(getBindings());
+          } catch {}
+          await saveBindingsForProfile();
+        }
       } catch {}
 
       try {
@@ -145,25 +156,47 @@ export function createPluginRuntime({
     return { started: !wasStarted && pluginHostStarted, metadataChanged };
   }
 
-  function invalidateBindingsUI() {
-    if (bindingsInvalidationSuppressed || disposed) return;
-    if (invalidationTimer) return;
-    invalidationTimer = setTimeout(() => {
-      invalidationTimer = null;
-      try {
-        if (getBindingsFeature()?.isInlineNameEditingActive?.() || !isBindingInteractionActive()) {
-          requestBindingsRerender("plugin_invalidate");
-        }
-      } catch {}
-    }, 75);
+  // Startup and opening the Plugins page can request the host at nearly the
+  // same time. Share the complete startup operation so a plugin is never
+  // activated twice and its connection-tab registrations cannot race.
+  function startPluginHostIfNeeded(options = {}) {
+    if (pluginHostStartPromise) return pluginHostStartPromise;
+
+    const pending = startPluginHostIfNeededImpl(options);
+    let tracked;
+    tracked = pending.finally(() => {
+      if (pluginHostStartPromise === tracked) pluginHostStartPromise = null;
+    });
+    pluginHostStartPromise = tracked;
+    return tracked;
   }
 
-  async function hydrateIntegrationDisplayMetadata() {
+  function createBindingsInvalidator() {
+    return () => {
+      if (bindingsInvalidationSuppressed || disposed) return;
+      if (invalidationTimer) return;
+      invalidationTimer = setTimeout(() => {
+        invalidationTimer = null;
+        try {
+          if (getBindingsFeature()?.isInlineNameEditingActive?.()) {
+            requestBindingsRerender("plugin_invalidate");
+            return;
+          }
+          if (isBindingInteractionActive()) {
+            return;
+          }
+          requestBindingsRerender("plugin_invalidate");
+        } catch {}
+      }, 75);
+    };
+  }
+
+  function hydrateIntegrationDisplayMetadata() {
     const bindings = getBindings();
     if (!Array.isArray(bindings) || !bindings.length) return false;
     let changed = false;
 
-    const nextBindings = bindings.map((b) => {
+    for (const b of bindings) {
       const targets = getBindingTargets(b);
       let updatedAny = false;
       const nextTargets = targets.map((t) => {
@@ -198,14 +231,10 @@ export function createPluginRuntime({
       });
 
       if (updatedAny) {
-        const draft = { ...b };
-        setBindingTargets(draft, nextTargets);
+        setBindingTargets(b, nextTargets);
         changed = true;
-        return draft;
       }
-      return b;
-    });
-    if (changed) await bindingEdits.applyList(bindings, nextBindings);
+    }
 
     return changed;
   }
@@ -221,7 +250,7 @@ export function createPluginRuntime({
       invalidationTimer = null;
       await pluginHost?.stop?.();
     },
-    getPluginHost: () => pluginHost,
+    getPluginHost,
     setPluginHost,
     startPluginHostIfNeeded,
     updateProfilePluginSettings,

@@ -120,11 +120,22 @@ export function createSelection({
       syncContainerValue(false);
       return;
     }
-    if (["Hotkey", "Macro", "Soundboard", "OpenApplication"].includes(mapped)) {
-      selection.selectedAction = mapped;
-    } else if (mapped === "AutoHotkeyScript") {
+    if (mapped === "Hotkey") {
+      selection.selectedAction = "Hotkey";
+    }
+    if (mapped === "Macro") {
+      selection.selectedAction = "Macro";
+    }
+    if (mapped === "Soundboard") {
+      selection.selectedAction = "Soundboard";
+    }
+    if (mapped === "OpenApplication") {
+      selection.selectedAction = "OpenApplication";
+    }
+    if (mapped === "AutoHotkeyScript") {
       selection.selectedAction = "RunAutoHotkeyScript";
-    } else if (mapped?.Profile || mapped?.profile) {
+    }
+    if (mapped?.Profile || mapped?.profile) {
       selection.selectedAction = "SwitchProfile";
     }
     const key = targetIdentity(mapped);

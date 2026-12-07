@@ -1,13 +1,13 @@
 use criterion::{
     black_box, criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion, Throughput,
 };
-use midimaster::model::{MidiEvent, MidiMessageType, Profile};
-use midimaster::perf_bench::{
+use wolfmidi::model::{MidiEvent, MidiMessageType, Profile};
+use wolfmidi::perf_bench::{
     clone_profile, count_integration_targets, deserialize_profile, enqueue_and_drain,
     enqueue_log_records, prepare_feedback_state, DurableProfileBench, IndexedProfileBench,
     ProfileStoreBench,
 };
-use midimaster::target_match::{application_name_matches, ApplicationMatchInfo};
+use wolfmidi::target_match::{application_name_matches, ApplicationMatchInfo};
 use serde_json::json;
 
 fn fixture_profile(binding_count: usize, icon_bytes: usize) -> Profile {

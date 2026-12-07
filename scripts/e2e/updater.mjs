@@ -123,7 +123,7 @@ export const updater = [
       );
       assert.match(
         await app.query("#settings-update-status", "e.textContent"),
-        /Unable to reach update server/,
+        /WolfMIDI updates are not configured yet/,
       );
       await app.shown("#settings-update-status");
       assert.equal(
@@ -140,14 +140,29 @@ export const updater = [
       assert.equal(await app.query("#check-for-updates", "e.disabled"), false);
       assert.equal(await app.visible("#topbar-update-button"), false);
       await app.screenshot("update-install-failure");
+      // The WolfMIDI release feed and signing key are intentionally not
+      // provisioned in this source build. A retry must reach the native
+      // command, remain available, and report that configuration blocker;
+      // it must not turn the failed check into a false success.
+      const checksBeforeRetry = await app.eval(`window.__MIDIMASTER_PERF__
+        .snapshot().entries.filter(e => e.kind === 'ipc' && e.name === 'check_for_updates').length`);
       await app.click("#check-for-updates");
       await eventually(
-        () =>
-          app.query(
+        async () => {
+          const checks = await app.eval(`window.__MIDIMASTER_PERF__
+            .snapshot().entries.filter(e => e.kind === 'ipc' && e.name === 'check_for_updates').length`);
+          const isError = await app.query(
             "#settings-update-status",
-            "e.classList.contains('success')",
-          ),
-        "update check can be retried",
+            "e.classList.contains('error')",
+          );
+          const enabled = !(await app.query("#check-for-updates", "e.disabled"));
+          return checks === checksBeforeRetry + 1 && isError && enabled;
+        },
+        "update check can be retried and reports the unconfigured WolfMIDI feed",
+      );
+      assert.match(
+        await app.query("#settings-update-status", "e.textContent"),
+        /WolfMIDI updates are not configured yet/,
       );
       await app.click('.sidebar-nav-item[data-page="bindings"]');
     },
@@ -185,7 +200,7 @@ export const updater = [
       await emitStatus({
         phase: "failed",
         message:
-          "Update check failed: HTTP 504 Gateway Timeout (https://updates.midimaster.app/latest.json)",
+          "WolfMIDI updates are not configured yet. A WolfMIDI update endpoint and signing key are required.",
       });
       await eventually(
         () => app.query(status, "e.classList.contains('error')"),
@@ -194,7 +209,7 @@ export const updater = [
       assert.equal(await app.query("#check-for-updates", "e.disabled"), false);
       assert.match(
         await app.query(status, "e.textContent"),
-        /Unable to reach update server right now\. Try again in a moment\./,
+        /WolfMIDI updates are not configured yet/,
       );
       await app.query(
         status,

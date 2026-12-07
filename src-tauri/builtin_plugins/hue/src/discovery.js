@@ -10,13 +10,18 @@ export function createDiscovery({ ctx, resetReconnectBackoff, state }) {
   }
 
   function effectiveBridgeIp() {
+    const fromInput = String(ui.bridgeIpInput?.value || "").trim();
+    // In Manual IP mode the visible field is authoritative, including when the
+    // user clears it. Do not silently fall back to a previously discovered or
+    // persisted bridge address while the user is explicitly editing this field.
+    if (state.bridgeInputMode === "manual" && ui.bridgeIpInput) {
+      return fromInput;
+    }
     const fromSelected = String(state.selectedBridgeIp || "").trim();
     if (fromSelected) return fromSelected;
     const fromPersisted = String(state.bridgeIp || "").trim();
     if (fromPersisted) return fromPersisted;
-    const fromInput = String(ui.bridgeIpInput?.value || "").trim();
-    if (fromInput) return fromInput;
-    return "";
+    return fromInput;
   }
 
   function renderDiscoveryState() {
@@ -36,11 +41,19 @@ export function createDiscovery({ ctx, resetReconnectBackoff, state }) {
     if (!ui.bridgeList) return;
     ui.bridgeList.innerHTML = "";
 
-    if (state.discovering || state.discoveredBridges.length === 0) {
-      const message = document.createElement("div");
-      message.className = "plugins-store-empty";
-      message.textContent = state.discovering ? "Scanning local network..." : "No bridge discovered yet.";
-      ui.bridgeList.appendChild(message);
+    if (state.discovering) {
+      const loading = document.createElement("div");
+      loading.className = "plugins-store-empty";
+      loading.textContent = "Scanning local network...";
+      ui.bridgeList.appendChild(loading);
+      return;
+    }
+
+    if (state.discoveredBridges.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "plugins-store-empty";
+      empty.textContent = "No bridge discovered yet.";
+      ui.bridgeList.appendChild(empty);
       return;
     }
 
@@ -75,8 +88,19 @@ export function createDiscovery({ ctx, resetReconnectBackoff, state }) {
 
     const isPaired = Boolean(state.username);
     ui.pairActionBtn.disabled = state.pairing;
-    ui.pairActionBtn.classList.toggle("danger", !state.pairing && isPaired);
-    ui.pairActionBtn.textContent = state.pairing ? "Pairing..." : isPaired ? "Unpair" : "Start pairing";
+    ui.pairActionBtn.classList.remove("danger");
+
+    if (state.pairing) {
+      ui.pairActionBtn.textContent = "Pairing...";
+      return;
+    }
+
+    if (isPaired) {
+      ui.pairActionBtn.textContent = "Unpair";
+      ui.pairActionBtn.classList.add("danger");
+    } else {
+      ui.pairActionBtn.textContent = "Start pairing";
+    }
   }
 
   function renderBridgeInputMode() {
@@ -97,7 +121,13 @@ export function createDiscovery({ ctx, resetReconnectBackoff, state }) {
 
   function setBridgeInputMode(mode) {
     const next = String(mode || "").toLowerCase();
-    state.bridgeInputMode = next === "manual" ? "manual" : "discovery";
+    const nextMode = next === "manual" ? "manual" : "discovery";
+    if (nextMode !== "manual") {
+      // Leaving Manual IP commits the current selection semantics back to
+      // discovery mode; subsequent profile refreshes may update the field.
+      state.manualBridgeIpDirty = false;
+    }
+    state.bridgeInputMode = nextMode;
     renderBridgeInputMode();
   }
 
@@ -128,7 +158,18 @@ export function createDiscovery({ ctx, resetReconnectBackoff, state }) {
       state.manualConnectRequested = false;
     }
 
-    if (ui.bridgeIpInput) ui.bridgeIpInput.value = state.bridgeIp;
+    const preserveManualInput = Boolean(
+      ui.bridgeIpInput &&
+      state.bridgeInputMode === "manual" &&
+      state.manualBridgeIpDirty
+    );
+    if (ui.bridgeIpInput && !preserveManualInput) {
+      ui.bridgeIpInput.value = state.bridgeIp;
+    } else if (preserveManualInput) {
+      // Profile onChanged notifications can arrive after discovery or a save.
+      // Keep the user's in-progress manual address and its selected value.
+      state.selectedBridgeIp = String(ui.bridgeIpInput.value || "").trim();
+    }
     if (ui.autoConnectInput) ui.autoConnectInput.checked = state.autoConnect;
 
     renderPairActionButton();

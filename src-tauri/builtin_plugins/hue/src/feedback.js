@@ -9,12 +9,18 @@ import {
 /** feedback workflow. */
 export function createFeedback({
   ctx,
-  targets,
+  freshLocalIntent,
   groupLightIdsByKey,
   hueGet,
   lastLocalWriteAt,
+  mergeIncomingStateWithLocalIntent,
+  normalizeIntegrationTarget,
+  parseGroupState,
+  parseLightState,
+  rememberNonzeroBri,
   state,
   stateByKey,
+  targetKey,
 }) {
   function setBindings(nextBindings) {
     state.bindings = Array.isArray(nextBindings) ? nextBindings : [];
@@ -22,7 +28,7 @@ export function createFeedback({
 
   function firstHueTargetForBinding(binding) {
     for (const rawTarget of hueBindingTargets(binding)) {
-      const target = targets.normalizeIntegrationTarget(rawTarget);
+      const target = normalizeIntegrationTarget(rawTarget);
       if (target) return target;
     }
     return null;
@@ -50,9 +56,9 @@ export function createFeedback({
       const t = firstHueTargetForBinding(b);
       if (!t) continue;
 
-      const key = targets.targetKey(t.kind, t.id);
+      const key = targetKey(t.kind, t.id);
       if (allowQuietSkip) {
-        const intent = targets.freshLocalIntent(key, now);
+        const intent = freshLocalIntent(key, now);
         const lastWrite = lastLocalWriteAt.get(key) || 0;
         if (intent) {
           continue;
@@ -85,21 +91,21 @@ export function createFeedback({
 
     if (lightsJson && typeof lightsJson === "object") {
       for (const [id, light] of Object.entries(lightsJson)) {
-        const parsed = targets.parseLightState(light);
-        const key = targets.targetKey("light", id);
-        targets.rememberNonzeroBri(key, parsed.bri);
-        nextState.set(key, targets.mergeIncomingStateWithLocalIntent(key, { ...parsed, id: String(id) }));
+        const parsed = parseLightState(light);
+        const key = targetKey("light", id);
+        rememberNonzeroBri(key, parsed.bri);
+        nextState.set(key, mergeIncomingStateWithLocalIntent(key, { ...parsed, id: String(id) }));
       }
     }
 
     if (groupsJson && typeof groupsJson === "object") {
       for (const [id, group] of Object.entries(groupsJson)) {
         if (!isSelectableHueGroup(group)) continue;
-        const parsed = targets.parseGroupState(group);
-        const key = targets.targetKey("group", id);
-        targets.rememberNonzeroBri(key, parsed.bri);
+        const parsed = parseGroupState(group);
+        const key = targetKey("group", id);
+        rememberNonzeroBri(key, parsed.bri);
         groupLightIdsByKey.set(key, parsed.light_ids || []);
-        nextState.set(key, targets.mergeIncomingStateWithLocalIntent(key, { ...parsed, id: String(id) }));
+        nextState.set(key, mergeIncomingStateWithLocalIntent(key, { ...parsed, id: String(id) }));
       }
     }
 

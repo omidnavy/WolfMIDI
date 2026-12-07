@@ -5,11 +5,11 @@ impl MidiManager {
         output_device_id: &str,
         expected_output_device_name: Option<&str>,
     ) -> Result<(MidiOutputConnection, String)> {
-        let midi_out = MidiOutput::new("MIDIMaster")?;
+        let midi_out = MidiOutput::new("WolfMIDI")?;
         let (output_port, output_port_name) =
             resolve_output_port(&midi_out, output_device_id, expected_output_device_name)?;
         let output_connection = midi_out
-            .connect(&output_port, "midimaster-output")
+            .connect(&output_port, "wolfmidi-output")
             .map_err(|e| anyhow!("Failed to connect to output: {}", e))?;
         Ok((output_connection, output_port_name))
     }
@@ -165,5 +165,16 @@ impl MidiManager {
                 .to_string(),
             );
         }
+    }
+}
+
+impl MidiManager {
+    pub(crate) fn send_translation_message(&mut self, output_device_id: &str, message: &[u8]) -> Result<()> {
+        self.ensure_output_connected(output_device_id, None)?;
+        let route = self.output_routes.get_mut(output_device_id)
+            .ok_or_else(|| anyhow!("MIDI output route is unavailable"))?;
+        let connection = route.output_connection.as_mut()
+            .ok_or_else(|| anyhow!("MIDI output connection is unavailable"))?;
+        connection.send(message).map_err(|error| anyhow!("MIDI output send failed: {}", error))
     }
 }

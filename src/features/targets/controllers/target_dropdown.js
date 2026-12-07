@@ -9,8 +9,35 @@ import {
 } from "../selection_model.js";
 
 /** target dropdown workflow. */
-export function createTargetDropdown(services) {
-  const { buildTargetOptions, normalizeOpenApplication, normalizeAutoHotkeyScript, targetKey, t } = services;
+export function createTargetDropdown({
+  buildMonitorBrightnessOptions,
+  buildTargetOptions,
+  callInvoke,
+  closeTargetPanel,
+  createTargetIcon,
+  elements,
+  displayNameFromPath,
+  focusIconData,
+  friendlyAppName,
+  getHost,
+  getPlayback,
+  getRecording,
+  getSess,
+  masterIconData,
+  mediaActionOptions,
+  mediaPlayPauseIconData,
+  normalizeAutoHotkeyScript,
+  normalizeKey,
+  normalizeOpenApplication,
+  openTargetPanel,
+  pickAutoHotkeyScript,
+  openApplicationEditor,
+  refreshBrightnessMonitors,
+  resolveDisplay,
+  resolveOpenApplicationIcon,
+  t,
+  targetKey,
+}) {
   function buildTargetSelect(
     currentTarget,
     isBindingButton = false,
@@ -68,12 +95,13 @@ export function createTargetDropdown(services) {
     button.appendChild(display);
     button.appendChild(caret);
 
+    const normalizeTargets = normalizeSelectedTargets;
     function targetIdentity(target) {
       return canonicalTargetIdentity(target, targetKey);
     }
 
     const selection = {
-      selectedTargets: normalizeSelectedTargets(currentTarget),
+      selectedTargets: normalizeTargets(currentTarget),
       hotkeyDisplay: String(currentHotkeyDisplay || ""),
       selectedTargetOption: null,
       selectedAction: isBindingButton ? currentAction || "ToggleMute" : "Volume",
@@ -145,22 +173,107 @@ export function createTargetDropdown(services) {
       return mapTargetOptionToTarget(option, { fallbackTarget: selection.selectedTargets[0] });
     }
 
-    const context = {
-      ...services, selection, container, targetDisplayCache, targetIdentity, isBindingButton, includeValueAction,
-    };
-    const { optionForTarget, setDisplay } = createSelectionDisplay({
-      ...context, display, hasUnavailableSuffix, integrationFromTarget, macroDisplayName, placeholderOption,
-      stripUnavailableSuffix, suppressActionTags, syncContainerValue: (...args) => syncContainerValue(...args),
+    const { actionLabel, cachedDisplayForTarget, optionForTarget, renderChip, setDisplay } =
+      createSelectionDisplay({
+        t,
+        getHost,
+        friendlyAppName,
+        resolveOpenApplicationIcon,
+        displayNameFromPath,
+        resolveDisplay,
+        masterIconData,
+        focusIconData,
+        mediaPlayPauseIconData,
+        targetKey,
+        createTargetIcon,
+        container,
+        display,
+        hasUnavailableSuffix: (...args) => hasUnavailableSuffix(...args),
+        includeValueAction,
+        integrationFromTarget: (...args) => integrationFromTarget(...args),
+        isBindingButton,
+        macroDisplayName,
+        placeholderOption,
+        selection,
+        stripUnavailableSuffix: (...args) => stripUnavailableSuffix(...args),
+        suppressActionTags,
+        syncContainerValue: (...args) => syncContainerValue(...args),
+        targetDisplayCache,
+        targetIdentity: (...args) => targetIdentity(...args),
+      });
+
+    const {
+      normalizeButtonActionOption,
+      valueActionOption,
+      addValueAction,
+      captureActionOptions,
+      collectIntegrationTargetOptions,
+      hydrateIntegrationActionsForTarget,
+      loadMacroNavActionOptionsForDropdown,
+      buildActionOptionsForTargetOption,
+    } = createActionPolicy({
+      callInvoke,
+      t,
+      getSess,
+      getPlayback,
+      getRecording,
+      targetKey,
+      getHost,
+      mediaActionOptions,
+      includeValueAction,
+      includeWindowFocusAction,
+      targetIdentity: (...args) => targetIdentity(...args),
     });
-    const { buildActionOptionsForTargetOption } = createActionPolicy({ ...context, includeWindowFocusAction });
+
     const { syncContainerValue, selectOption } = createSelection({
-      ...context, macroAlreadyConfigured, macroBlockedBySoundboard, mapOptionToTarget, onMacroAlreadyConfigured,
-      onSoundboardAlreadyConfigured, onSpecialActionConflict, optionForTarget, setDisplay,
-      soundboardAlreadyConfigured, soundboardBlockedByMacro,
+      normalizeOpenApplication,
+      normalizeAutoHotkeyScript,
+      closeTargetPanel,
+      t,
+      container,
+      macroAlreadyConfigured,
+      macroBlockedBySoundboard,
+      mapOptionToTarget: (...args) => mapOptionToTarget(...args),
+      onMacroAlreadyConfigured,
+      onSoundboardAlreadyConfigured,
+      onSpecialActionConflict,
+      optionForTarget: (...args) => optionForTarget(...args),
+      selection,
+      setDisplay: (...args) => setDisplay(...args),
+      soundboardAlreadyConfigured,
+      soundboardBlockedByMacro,
+      targetDisplayCache,
+      targetIdentity: (...args) => targetIdentity(...args),
     });
+
     const { openTargetPicker } = createPicker({
-      ...context, buildActionOptionsForTargetOption, currentTarget, filterPickerOptions, overConfigModal,
-      selectOption, stripUnavailableSuffix, targetOnly,
+      elements,
+      refreshBrightnessMonitors,
+      buildTargetOptions,
+      getSess,
+      normalizeKey,
+      t,
+      openTargetPanel,
+      callInvoke,
+      buildMonitorBrightnessOptions,
+      openApplicationEditor,
+      closeTargetPanel,
+      pickAutoHotkeyScript,
+      getHost,
+      getPlayback,
+      getRecording,
+      targetKey,
+      buildActionOptionsForTargetOption: (...args) => buildActionOptionsForTargetOption(...args),
+      currentTarget,
+      filterPickerOptions: (...args) => filterPickerOptions(...args),
+      includeValueAction,
+      isBindingButton,
+      overConfigModal,
+      selectOption: (...args) => selectOption(...args),
+      selection,
+      stripUnavailableSuffix: (...args) => stripUnavailableSuffix(...args),
+      targetIdentity: (...args) => targetIdentity(...args),
+      targetOnly,
     });
 
     let initial =

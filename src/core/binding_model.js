@@ -36,6 +36,8 @@ import { MEDIA_ACTIONS, isTargetAssigned, isTargetComplete } from "./target_mode
 export const MACRO_MAX_TOP_LEVEL_STEPS = 25;
 export const MACRO_MAX_PARALLEL_STEPS = 8;
 export const MACRO_MAX_WAIT_MS = 60000;
+export const MACRO_MAX_REPEAT_COUNT = 20;
+export const MACRO_MAX_REPEAT_INTERVAL_MS = 10000;
 
 const MACRO_ACTION_STATES = new Set(["Default", "Toggle", "On", "Off", "Mute", "Unmute"]);
 const MACRO_ACTION_ROLES = new Set(["value", "command", "state", "momentary"]);
@@ -124,17 +126,6 @@ function normalizeMidiMapping(raw, { indicator = false, allowPitchBendIndicator 
     debounce_ms: Number.isFinite(Number(raw.debounce_ms)) ? Number(raw.debounce_ms) : 0,
     mute_behavior: raw.mute_behavior === "SetFromValue" ? "SetFromValue" : "ToggleOnPress",
   };
-}
-
-export function normalizeBindingIndicator(raw, isFader, { coerceType = false } = {}) {
-  // Editable drafts display an unsupported indicator type as CC; persisted inputs use strict validation.
-  if (coerceType && raw && typeof raw === "object") {
-    const type = raw.msg_type;
-    if (type !== "Note" && !(isFader && type === "PitchBend")) raw = { ...raw, msg_type: "ControlChange" };
-  }
-  const mapping = normalizeMidiMapping(raw, { indicator: true, allowPitchBendIndicator: isFader });
-  if (mapping && isFader) mapping.control_kind = "Continuous";
-  return mapping;
 }
 
 export function bindingLooksLikeButton(binding) {
@@ -391,12 +382,22 @@ function normalizeMacroStepMode(step, { draft = false } = {}) {
       duration_ms: Math.min(MACRO_MAX_WAIT_MS, Math.max(0, Number.isFinite(durationMs) ? durationMs : 0)),
     };
   }
-  if (kind === "parallel") {
+  if (kind === "parallel" || kind === "repeat") {
     const normalizeAction = draft ? normalizeMacroDraftActionStep : normalizeMacroActionStep;
     const steps = (Array.isArray(step.steps) ? step.steps : [])
       .map(normalizeAction)
       .filter(Boolean)
       .slice(0, MACRO_MAX_PARALLEL_STEPS);
+    if (kind === "repeat") {
+      const times = Math.round(Number(step.times ?? 2));
+      const interval = Math.round(Number(step.interval_ms ?? step.intervalMs ?? 0));
+      return {
+        kind: "repeat",
+        times: Math.min(MACRO_MAX_REPEAT_COUNT, Math.max(1, Number.isFinite(times) ? times : 2)),
+        interval_ms: Math.min(MACRO_MAX_REPEAT_INTERVAL_MS, Math.max(0, Number.isFinite(interval) ? interval : 0)),
+        steps: draft || steps.length > 0 ? steps : [],
+      };
+    }
     return draft || steps.length > 0 ? { kind: "parallel", steps } : null;
   }
   const actionStep = draft ? normalizeMacroDraftActionStep(step) : normalizeMacroActionStep(step);
@@ -472,7 +473,14 @@ export function normalizeBinding(binding) {
       }))
       .filter((item) => item.control);
   }
-  out.indicator_control = normalizeBindingIndicator(out.indicator_control, !bindingLooksLikeButton(out));
+  const indicatorIsFeedbackOutput = !bindingLooksLikeButton(out);
+  out.indicator_control = normalizeMidiMapping(out.indicator_control, {
+    indicator: true,
+    allowPitchBendIndicator: indicatorIsFeedbackOutput,
+  });
+  if (out.indicator_control && indicatorIsFeedbackOutput) {
+    out.indicator_control.control_kind = "Continuous";
+  }
   if (out.assign_mode !== "Replace" && out.assign_mode !== "Clear") out.assign_mode = "Add";
   normalizeButtonLightFields(out);
   delete out.toggle_mute_light_mode;
@@ -524,6 +532,10 @@ export function normalizeSoundboardMapping(raw) {
     send_to_monitor: sendToMonitor,
     send_to_virtual_mic: sendToVirtualMic,
   };
+}
+
+export function normalizeButtonLightMode(raw) {
+  return raw === "MappedWhenAssigned" ? "MappedWhenAssigned" : "Activity";
 }
 
 export function normalizeButtonLightBehavior(raw) {

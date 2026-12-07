@@ -1,5 +1,6 @@
 import { bindingLooksLikeButton as effectiveIsButton } from "../../core/binding_model.js";
 export { effectiveIsButton };
+import { normalizeControlKind } from "../../core/binding_model.js";
 import {
   applyCustomFaderCurve,
   applyFaderCurve,
@@ -7,8 +8,6 @@ import {
   normalizeButtonLightFields,
   normalizeCustomCurvePoints,
   normalizeFaderCurve,
-  normalizeBindingIndicator,
-  normalizeMacroName,
   normalizeMacroDraftSteps,
   normalizeMacroSteps,
   normalizeRelativeFormat,
@@ -73,10 +72,16 @@ export function normalizeCustomCurve(points) {
 }
 
 export function customCurvePoints(binding) {
-  return normalizeCustomCurve(binding?.custom_curve);
+  const points = normalizeCustomCurve(binding?.custom_curve);
+  if (Array.isArray(points) && points.length >= 2) {
+    return points;
+  }
+  return defaultCustomCurve();
 }
 
-export { customCurvePoints as curveEditorPoints };
+export function curveEditorPoints(binding) {
+  return customCurvePoints(binding);
+}
 
 export function cloneBindingDraft(binding) {
   if (!binding || typeof binding !== "object") return null;
@@ -117,8 +122,12 @@ export function applyCurveToNormalized(binding, normalized) {
 export function ensureBindingShape(binding) {
   if (!binding || typeof binding !== "object") return;
   binding.feedback_enabled = binding.feedback_enabled !== false;
-  binding.macro_name = normalizeMacroName(binding.macro_name);
-  binding.mode = binding.mode === "Relative" ? "Relative" : "Absolute";
+  binding.macro_name = String(binding.macro_name || "")
+    .trim()
+    .slice(0, 80);
+  if (!binding.mode || (binding.mode !== "Absolute" && binding.mode !== "Relative")) {
+    binding.mode = "Absolute";
+  }
   binding.relative_format = normalizeRelativeFormat(binding.relative_format);
   binding.fader_curve = normalizeFaderCurve(binding.fader_curve);
   binding.custom_curve = customCurvePoints(binding);
@@ -128,7 +137,40 @@ export function ensureBindingShape(binding) {
   if (binding.mute_control && typeof binding.mute_control === "object") {
     binding.mute_control.mute_behavior = normalizeMuteBehavior(binding.mute_control.mute_behavior);
   }
-  binding.indicator_control = normalizeBindingIndicator(binding.indicator_control, !effectiveIsButton(binding), { coerceType: true });
+  if (binding.indicator_control && typeof binding.indicator_control === "object") {
+    const isFeedbackOutput = !effectiveIsButton(binding);
+    const rawMsgType = binding.indicator_control.msg_type;
+    const msgType =
+      rawMsgType === "Note"
+        ? "Note"
+        : isFeedbackOutput && rawMsgType === "PitchBend"
+          ? "PitchBend"
+          : "ControlChange";
+    binding.indicator_control = {
+      ...binding.indicator_control,
+      device_id: String(binding.indicator_control.device_id || "").trim(),
+      channel: Math.min(15, Math.max(0, Math.trunc(Number(binding.indicator_control.channel) || 0))),
+      controller:
+        msgType === "PitchBend"
+          ? 0
+          : Math.min(127, Math.max(0, Math.trunc(Number(binding.indicator_control.controller) || 0))),
+      msg_type: msgType,
+      control_kind: isFeedbackOutput
+        ? "Continuous"
+        : normalizeControlKind(binding.indicator_control.control_kind),
+      mode: binding.indicator_control.mode === "Relative" ? "Relative" : "Absolute",
+      deadzone: Number.isFinite(Number(binding.indicator_control.deadzone))
+        ? Number(binding.indicator_control.deadzone)
+        : 0,
+      debounce_ms: Number.isFinite(Number(binding.indicator_control.debounce_ms))
+        ? Number(binding.indicator_control.debounce_ms)
+        : 0,
+      mute_behavior: normalizeMuteBehavior(binding.indicator_control.mute_behavior),
+    };
+    if (!binding.indicator_control.device_id) binding.indicator_control = null;
+  } else {
+    binding.indicator_control = null;
+  }
   if (binding.action === "Macro" && !getBindingTargets(binding).some(isMacroTarget)) {
     setBindingTargets(binding, [...getBindingTargets(binding), "Macro"]);
   }

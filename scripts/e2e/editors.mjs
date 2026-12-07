@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eventually } from "./desktop.mjs";
 import { targetDetails } from "./details.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 function silenceWav() {
   const data = Buffer.alloc(44100 * 2 * 2),
@@ -23,6 +24,35 @@ function silenceWav() {
 }
 
 export const editors = [
+  [
+    "Bindings workspace opens the original Device Bindings editor and keeps MIDI tools in focused tabs",
+    async (app) => {
+      await app.click('[data-page="bindings"]');
+      assert.equal(await app.visible("#bindings-workspace-tabs"), true);
+      assert.equal(await app.visible('[data-page="translations"]'), false, "MIDI Actions must not be a separate sidebar destination");
+      assert.equal(await app.visible('[data-page="modifiers"]'), false, "Modifiers must not be a separate sidebar destination");
+      assert.equal(await app.visible("#bindings-hardware-view"), true, "Device Bindings is the stable default editor");
+      assert.equal(await app.visible("#binding-search"), true, "original MIDIMaster search is available immediately");
+      assert.equal(await app.eval("document.querySelectorAll('#bindings-workspace-tabs [role=tab][data-bindings-view]').length"), 3, "only the three focused views remain");
+      assert.equal(await app.eval("document.querySelector('#bindings-view-all') === null && document.querySelector('#bindings-unified-overview') === null"), true, "the broken combined overview is removed");
+
+      await app.click("#bindings-view-actions");
+      assert.equal(await app.visible("#bindings-hardware-view"), false);
+      assert.equal(await app.visible("#translations-page"), true);
+
+      await app.click("#bindings-view-processing");
+      assert.equal(await app.visible("#modifiers-page"), true);
+      assert.equal(await app.visible("#translations-page"), false);
+      assert.equal(await app.visible("#modifiers-page .translations-secondary-section > summary"), true, "input filters are managed in Signal Processing");
+      await app.click("#modifiers-page .translations-secondary-section > summary");
+      assert.equal(await app.visible("#translations-mute-add"), true, "input mute controls are available after expanding Input Filters");
+      assert.equal(await app.visible("#modifiers-add-example"), true, "MIDI modifiers are managed in the same workspace");
+
+      await app.click("#bindings-view-hardware");
+      assert.equal(await app.visible("#bindings-hardware-view"), true);
+      assert.equal(await app.visible("#binding-search"), true);
+    },
+  ],
   [
     "profile export writes a reloadable file through the native command",
     async (app) => {
@@ -114,6 +144,7 @@ export const editors = [
   [
     "macro editor adds and saves a timed step",
     async (app) => {
+      await showDeviceBindings(app);
       await app.click(
         "[data-binding-id='editor-macro'] .binding-macro-edit-button",
       );
@@ -135,6 +166,7 @@ export const editors = [
   [
     "soundboard decodes a real audio file and saves keyboard trim edits",
     async (app) => {
+      await showDeviceBindings(app);
       await app.click(
         "[data-binding-id='editor-sound'] .binding-soundboard-edit-button",
       );
@@ -173,6 +205,134 @@ export const editors = [
     },
   ],
   ...targetDetails,
+  [
+    "quick MIDI action builder creates independent repeated-value fader shortcuts",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click('#bindings-view-actions');
+        await app.invoke("save_profile", { profile: { ...original, translations: [], midi_input_mutes: [] }, activate: true, createOnly: false });
+        await app.click("#translations-load");
+
+        // Follow the same entry point as a user: open the quick builder from
+        // the MIDI Actions toolbar before interacting with its inner controls.
+        await app.click("#translations-builder-open");
+        await eventually(async () => app.query(
+          "#translations-quickstart",
+          "e.open && document.querySelector('#translations-builder-open')?.getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('#translations-quick-add')?.getClientRects().length)",
+        ), "quick MIDI action builder opened");
+
+        // The current builder defaults to a visible value-list field, not the
+        // single-value input. Build the actual CC 48-style behavior: 0/1 ->
+        // LEFT and 126/127 -> RIGHT. Each repeated matching message is a hit.
+        await eventually(
+          () => app.visible("#translations-quick-values"),
+          "repeated-value list field visible",
+        );
+        assert.equal(await app.visible("#translations-quick-value"), false,
+          "single-value input should stay hidden for a value-list condition");
+        await app.fill("#translations-quick-values", "0, 1");
+        await app.click("#translations-quick-add");
+        await app.fill("#translations-quick-values", "126, 127");
+        await app.fill("#translations-quick-action-fields input[type='text']", "RIGHT");
+        await app.click("#translations-quick-add");
+        await app.click("#translations-save");
+
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          return profile?.translations?.length === 2;
+        }, "two repeated-value MIDI actions saved");
+        const saved = (await app.invoke("get_active_profile")).translations;
+        assert.deepEqual(saved.map(rule => rule.input.controller), [1, 1]);
+        assert.deepEqual(saved.map(rule => rule.value_match), [
+          { mode: "oneOf", values: [0, 1] },
+          { mode: "oneOf", values: [126, 127] },
+        ]);
+        assert.deepEqual(saved.map(rule => rule.action.keys), [["LEFT"], ["RIGHT"]]);
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", { profile: { ...current, translations: original.translations ?? [], midi_input_mutes: original.midi_input_mutes ?? [] }, activate: true, createOnly: false });
+      }
+    },
+  ],
+  [
+    "translation visual editor edits rule name and structured key sequences",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click('#bindings-view-actions');
+        await app.invoke("save_profile", { profile: { ...original, translations: [], midi_input_mutes: [] }, activate: true, createOnly: false });
+        await app.click("#translations-load");
+        await app.click("#translations-add-empty");
+        // The current editor renders .translation-rule-card (not the legacy
+        // .bindings-card class) and intentionally generates rule IDs itself.
+        const card = "#translations-visual-list .translation-rule-card:last-child";
+        await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "new translation rule card rendered");
+        const generatedRuleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
+        assert.ok(generatedRuleId, "new rule receives an internal stable ID");
+        await app.click(`${card} .translation-rule-settings > summary`);
+        await app.eval(`(() => {
+          const c = document.querySelector(${JSON.stringify(card)});
+          if (!c) throw new Error("New translation rule card was not rendered");
+          const nameLabel = [...c.querySelectorAll("label")].find(label =>
+            label.querySelector(":scope > span")?.textContent.trim() === "Rule name"
+          );
+          const nameInput = nameLabel?.querySelector('input[type="text"]');
+          if (!nameInput) throw new Error("Rule name field is missing from expanded rule settings");
+          nameInput.value = "E2E sequence rule";
+          nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+          const actionSelect = c.querySelector('[data-role="translation-action-type"]');
+          if (!actionSelect) throw new Error("Output action selector is missing");
+          actionSelect.value = "keySequence";
+          actionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+          if (actionSelect.value !== "keySequence") throw new Error("Output action selector did not accept keySequence");
+        })()`);
+        await eventually(() => app.eval(`(() => {
+          const c = document.querySelector(${JSON.stringify(card)});
+          const action = c?.querySelector('[data-role="translation-action-type"]');
+          const editor = c?.querySelector('.translation-structured-editor');
+          return action?.value === "keySequence"
+            && Boolean(editor && [...editor.querySelectorAll("button")].some(button => button.textContent.trim() === "Add sequence step"));
+        })()`), "key sequence editor rendered after selecting its action type");
+        assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 0);
+        await app.shown(`${card} [data-role="translation-add-sequence-step"]`);
+        await app.click(`${card} [data-role="translation-add-sequence-step"]`);
+        assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 1);
+        await app.click("#translations-save");
+        let lastEditorStatus = "(status unavailable)";
+        try {
+          await eventually(async () => {
+            // Persisted profile data is the source of truth. The status label is
+            // transient: a queued autosave or profile refresh can replace
+            // "Saved…" with "Loaded…" before the E2E polling interval observes it.
+            lastEditorStatus = await app.query(
+              "#translations-status",
+              "e?.textContent?.trim() || '(status element missing)'",
+            ).catch(error => `status read failed: ${error.message}`);
+            const profile = await app.invoke("get_active_profile");
+            const savedRule = profile?.translations?.find(t => t.id === generatedRuleId);
+            return Boolean(savedRule
+              && savedRule.name === "E2E sequence rule"
+              && savedRule.action?.type === "keySequence"
+              && savedRule.action?.steps?.length === 1);
+          }, "translation visual editor persistence");
+        } catch (error) {
+          throw new Error(`${error.message} (last editor status: ${lastEditorStatus})`);
+        }
+        const saveMessage = await app.query(
+          "#translations-status",
+          "e?.textContent?.trim() || '(status element missing)'",
+        );
+        assert.doesNotMatch(saveMessage, /(?:save|autosave) failed|invalid JSON\/configuration/i,
+          `translation editor reported an error after the rule was persisted: ${saveMessage}`);
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", { profile: { ...current, translations: original.translations ?? [] }, activate: true, createOnly: false });
+      }
+    },
+  ],
   [
     "invalid profile imports preserve the active profile",
     async (app) => {

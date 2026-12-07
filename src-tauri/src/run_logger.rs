@@ -139,7 +139,7 @@ pub fn init(app_data_dir: &Path) -> Result<(), String> {
         coalescer: RepeatCoalescer::new(),
     };
     std::thread::Builder::new()
-        .name("midimaster-logger".to_string())
+        .name("wolfmidi-logger".to_string())
         .spawn(move || worker.run(receiver))
         .map_err(|err| format!("Failed starting log writer: {err}"))?;
     if LOGGER.set(logger).is_err() {
@@ -185,12 +185,12 @@ pub(crate) fn flush_pending_repeats() {
         )
         .is_err()
         {
-            eprintln!("[midimaster-log-flush-failed] writer unavailable or queue timeout");
+            eprintln!("[wolfmidi-log-flush-failed] writer unavailable or queue timeout");
             return;
         }
         let remaining = FLUSH_TIMEOUT.saturating_sub(started_at.elapsed());
         if remaining.is_zero() || ack_receiver.recv_timeout(remaining).is_err() {
-            eprintln!("[midimaster-log-flush-failed] writer timeout");
+            eprintln!("[wolfmidi-log-flush-failed] writer timeout");
         }
     }
 }
@@ -241,7 +241,7 @@ fn log(level: &str, component: &str, event: &str, details: &str) {
     }
 
     let line = format_log_line(&record, "uninitialized");
-    eprintln!("[midimaster-log-fallback] {}", line.trim_end());
+    eprintln!("[wolfmidi-log-fallback] {}", line.trim_end());
 }
 
 impl LoggerWorker {
@@ -258,7 +258,7 @@ impl LoggerWorker {
                     let records = self.coalescer.flush();
                     self.write_records(records);
                     if let Err(err) = self.file.flush() {
-                        eprintln!("[midimaster-log-flush-failed] {err}");
+                        eprintln!("[wolfmidi-log-flush-failed] {err}");
                     }
                     let _ = ack.send(());
                 }
@@ -292,13 +292,13 @@ impl LoggerWorker {
                 && self.file_size.saturating_add(line.len() as u64) > MAX_LOG_FILE_BYTES
             {
                 if let Err(err) = self.rotate() {
-                    eprintln!("[midimaster-log-rotate-failed] {err}");
+                    eprintln!("[wolfmidi-log-rotate-failed] {err}");
                 }
             }
             match self.file.write_all(line.as_bytes()) {
                 Ok(()) => self.file_size = self.file_size.saturating_add(line.len() as u64),
                 Err(err) => eprintln!(
-                    "[midimaster-log-write-failed] {err}; line={}",
+                    "[wolfmidi-log-write-failed] {err}; line={}",
                     line.trim_end()
                 ),
             }

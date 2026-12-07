@@ -402,6 +402,68 @@ fn xtouch_mini_standard_ring_value(normalized_value: f32) -> u16 {
     (value * 13.0).ceil().clamp(1.0, 13.0) as u16
 }
 
+/// Per-input-route state for standard MIDI 14-bit CC pairs (0–31 MSB,
+/// 32–63 LSB). Legacy 7-bit events are still emitted for both controller
+/// numbers; the MSB event additionally carries `value_14` once both halves
+/// have been observed. An LSB update also refreshes the paired MSB event.
+#[derive(Debug, Clone)]
+pub(super) struct Cc14InputState {
+    msb: [u8; 16 * 32],
+    lsb: [u8; 16 * 32],
+    seen_msb: [bool; 16 * 32],
+    seen_lsb: [bool; 16 * 32],
+}
+
+impl Default for Cc14InputState {
+    fn default() -> Self {
+        Self {
+            msb: [0; 16 * 32],
+            lsb: [0; 16 * 32],
+            seen_msb: [false; 16 * 32],
+            seen_lsb: [false; 16 * 32],
+        }
+    }
+}
+
+impl Cc14InputState {
+    pub(super) fn parse(&mut self, device_id: &str, message: &[u8]) -> Vec<MidiEvent> {
+        let Some(mut event) = parse_midi_message(device_id, message) else { return Vec::new(); };
+        if event.msg_type != MidiMessageType::ControlChange || event.controller > 63 {
+            return vec![event];
+        }
+        let controller = event.controller;
+        let base_controller = controller % 32;
+        let index = event.channel as usize * 32 + base_controller as usize;
+        if controller < 32 {
+            self.msb[index] = event.value;
+            self.seen_msb[index] = true;
+            if self.seen_lsb[index] {
+                event.value_14 = Some(((self.msb[index] as u16) << 7) | self.lsb[index] as u16);
+            }
+            vec![event]
+        } else {
+            self.lsb[index] = event.value;
+            self.seen_lsb[index] = true;
+            let mut events = Vec::with_capacity(2);
+            if self.seen_msb[index] {
+                events.push(MidiEvent {
+                    device_id: device_id.to_owned(),
+                    channel: event.channel,
+                    controller: base_controller,
+                    value: self.msb[index],
+                    value_14: Some(
+                        ((self.msb[index] as u16) << 7) | self.lsb[index] as u16,
+                    ),
+                    msg_type: MidiMessageType::ControlChange,
+                });
+            }
+            // Preserve the original LSB controller event for existing bindings.
+            events.push(event);
+            events
+        }
+    }
+}
+
 pub(super) fn parse_midi_message(device_id: &str, message: &[u8]) -> Option<MidiEvent> {
     if message.is_empty() {
         return None;
@@ -433,6 +495,15 @@ pub(super) fn parse_midi_message(device_id: &str, message: &[u8]) -> Option<Midi
             value_14: None,
             msg_type: MidiMessageType::ProgramChange,
         }),
+        // Channel Pressure (Aftertouch) is a two-byte channel message.
+        0xD0 if message.len() >= 2 => Some(MidiEvent {
+            device_id: device_id.to_string(),
+            channel,
+            controller: 0xD0,
+            value: message[1],
+            value_14: None,
+            msg_type: MidiMessageType::ChannelPressure,
+        }),
         0xE0 if message.len() >= 3 => {
             let value_14 = ((message[2] as u16) << 7) | message[1] as u16;
             Some(MidiEvent {
@@ -445,5 +516,62 @@ pub(super) fn parse_midi_message(device_id: &str, message: &[u8]) -> Option<Midi
             })
         }
         _ => None,
+    }
+}
+
+
+#[cfg(test)]
+mod midi_input_parser_tests {
+    use super::parse_midi_message;
+    use crate::model::MidiMessageType;
+
+    #[test]
+    fn parses_channel_pressure_as_a_two_byte_message() {
+        let event = parse_midi_message("keyboard-in", &[0xD3, 91]).expect("channel pressure");
+        assert_eq!(event.device_id, "keyboard-in");
+        assert_eq!(event.channel, 3);
+        assert_eq!(event.controller, 0xD0);
+        assert_eq!(event.value, 91);
+        assert_eq!(event.value_14, None);
+        assert_eq!(event.msg_type, MidiMessageType::ChannelPressure);
+    }
+
+    #[test]
+    fn rejects_truncated_channel_pressure_message() {
+        assert!(parse_midi_message("keyboard-in", &[0xD3]).is_none());
+    }
+
+    #[test]
+    fn combines_cc_msb_and_lsb_without_losing_legacy_events() {
+        let mut state = super::Cc14InputState::default();
+        // Before both halves are seen, the MSB remains a normal 7-bit event.
+        let first = state.parse("fader", &[0xB2, 7, 64]);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].controller, 7);
+        assert_eq!(first[0].value_14, None);
+
+        // An LSB update emits a high-resolution refresh for CC 7 and also
+        // preserves the original CC 39 event for legacy mappings.
+        let second = state.parse("fader", &[0xB2, 39, 5]);
+        assert_eq!(second.len(), 2);
+        assert_eq!(second[0].controller, 7);
+        assert_eq!(second[0].value, 64);
+        assert_eq!(second[0].value_14, Some((64 << 7) | 5));
+        assert_eq!(second[1].controller, 39);
+        assert_eq!(second[1].value_14, None);
+
+        // Later MSB changes carry the latest LSB value.
+        let third = state.parse("fader", &[0xB2, 7, 65]);
+        assert_eq!(third[0].value_14, Some((65 << 7) | 5));
+    }
+
+    #[test]
+    fn cc14_state_is_isolated_by_channel_and_controller() {
+        let mut state = super::Cc14InputState::default();
+        state.parse("fader", &[0xB0, 1, 10]);
+        let lsb = state.parse("fader", &[0xB1, 33, 20]);
+        assert_eq!(lsb.len(), 1);
+        assert_eq!(lsb[0].controller, 33);
+        assert_eq!(lsb[0].value_14, None);
     }
 }

@@ -3,7 +3,10 @@ use std::path::PathBuf;
 use tauri::Manager;
 
 pub const APP_DATA_DIR_NAME: &str = "MIDIMaster";
-const LEGACY_TAURI_IDENTIFIER_DIRS: &[&str] = &["com.midimaster.app"];
+const LEGACY_TAURI_IDENTIFIER_DIRS: &[&str] = &[
+    "com.midimaster.midimaster",
+    "com.midimaster.app",
+];
 
 #[cfg(feature = "perf-audit")]
 const PERF_APP_DATA_ENV: &str = "MIDIMASTER_PERF_APP_DATA_DIR";
@@ -37,6 +40,8 @@ pub fn app_data_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_config_dir()
         .map_err(|_| "Unable to resolve config directory".to_string())?;
 
+    // Keep the historical human-readable folder stable across the WolfMIDI rebrand.
+    // This avoids breaking existing MIDIMaster profiles, settings, and plugin data.
     // Tauri's app_config_dir is derived from the bundle identifier
     // (e.g. "com.midimaster.app"). For user-friendliness we prefer a
     // stable, human-readable folder name.

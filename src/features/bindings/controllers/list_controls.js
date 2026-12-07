@@ -83,17 +83,23 @@ export function createListControls({
 
   function bindBindingTypeFilterUi() {
     const root = elements.bindingTypeFilter;
-    if (!root) return;
-
-    root.querySelectorAll("[data-filter]").forEach((optionButton) => {
-      lifetime.listen(optionButton, "click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setBindingTypeFilter(optionButton.dataset?.filter);
+    if (root) {
+      root.querySelectorAll("[data-filter]").forEach((optionButton) => {
+        lifetime.listen(optionButton, "click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setBindingTypeFilter(optionButton.dataset?.filter);
+        });
       });
-    });
+      updateBindingTypeFilterUi();
+    }
 
-    updateBindingTypeFilterUi();
+    const searchInput = elements.bindingSearchInput;
+    if (searchInput) {
+      const refreshFilteredBindings = () => renderBindings();
+      lifetime.listen(searchInput, "input", refreshFilteredBindings);
+      lifetime.listen(searchInput, "search", refreshFilteredBindings);
+    }
   }
 
   function updateBindingDensityUi() {
@@ -201,25 +207,6 @@ export function createListControls({
     return renderedBindings.get(targetId)?.item || null;
   }
 
-  function revealRow(item) {
-    const reduceMotion = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-    item.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "center",
-      inline: "nearest",
-    });
-    item.classList.remove("binding-item-revealed");
-    void item.offsetWidth;
-    item.classList.add("binding-item-revealed");
-    clearTimeout(item.__bindingRevealTimer);
-    item.__bindingRevealTimer = setTimeout(
-      () => {
-        item.classList.remove("binding-item-revealed");
-      },
-      reduceMotion ? 700 : 1800,
-    );
-  }
-
   function flushQueuedBindingReveal() {
     const bindingId = listState.pendingRevealBindingId;
     if (!bindingId) return;
@@ -228,7 +215,22 @@ export function createListControls({
     requestAnimationFrame(() => {
       const item = findRenderedBindingItem(bindingId);
       if (!item) return;
-      revealRow(item);
+      const reduceMotion = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+      item.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+      item.classList.remove("binding-item-revealed");
+      void item.offsetWidth;
+      item.classList.add("binding-item-revealed");
+      clearTimeout(item.__bindingRevealTimer);
+      item.__bindingRevealTimer = setTimeout(
+        () => {
+          item.classList.remove("binding-item-revealed");
+        },
+        reduceMotion ? 700 : 1800,
+      );
     });
   }
 
@@ -259,7 +261,22 @@ export function createListControls({
     const openRenderedPicker = async () => {
       const item = findRenderedBindingItem(targetId);
       if (!item) return false;
-      revealRow(item);
+      const reduceMotion = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+      item.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+      item.classList.remove("binding-item-revealed");
+      void item.offsetWidth;
+      item.classList.add("binding-item-revealed");
+      clearTimeout(item.__bindingRevealTimer);
+      item.__bindingRevealTimer = setTimeout(
+        () => {
+          item.classList.remove("binding-item-revealed");
+        },
+        reduceMotion ? 700 : 1800,
+      );
 
       const targetDropdown = item.querySelector(".binding-target-dropdown");
       if (typeof targetDropdown?.openTargetPicker === "function") {

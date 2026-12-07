@@ -3,7 +3,7 @@ import { Desktop, build } from "./desktop.mjs";
 import { scenarios } from "./scenarios.mjs";
 
 if (process.platform !== "win32")
-  throw new Error("MIDIMaster desktop E2E requires Windows and WebView2");
+  throw new Error("WolfMIDI desktop E2E requires Windows and WebView2");
 await build();
 const app = new Desktop(resolve("test-results", `desktop-${Date.now()}`));
 await app.prepare();

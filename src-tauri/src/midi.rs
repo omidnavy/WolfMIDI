@@ -13,7 +13,7 @@ mod protocol;
 use self::ports::*;
 use self::protocol::{
     automatic_led_control, binding_feedback_position_send, binding_led_feedback_send,
-    binding_light_feedback_sends, build_feedback_message, parse_midi_message,
+    binding_light_feedback_sends, build_feedback_message, Cc14InputState,
     BindingLightFeedbackSend, FeedbackMessage,
 };
 use crate::model::{Binding, DeviceInfo, MidiDeviceRoute, MidiEvent, MidiMessageType};
@@ -138,11 +138,10 @@ impl MidiManager {
     }
 
     pub fn list_devices(&self) -> Result<Vec<DeviceInfo>> {
-        let midi_in = MidiInput::new("MIDIMaster")?;
-        let mut devices = enumerate_ports(&midi_in, "Device");
+        let mut devices = enumerate_ports(&MidiInput::new("WolfMIDI")?, "Device");
         if devices.is_empty() {
             log_empty_input_enumeration_if_needed();
-            devices = enumerate_ports(&MidiInput::new("MIDIMaster")?, "Device");
+            devices = enumerate_ports(&MidiInput::new("WolfMIDI")?, "Device");
         }
         if !devices.is_empty() {
             note_non_empty_input_enumeration();
@@ -152,7 +151,7 @@ impl MidiManager {
     }
 
     pub fn list_output_devices(&self) -> Result<Vec<DeviceInfo>> {
-        let devices = enumerate_ports(&MidiOutput::new("MIDIMaster")?, "Output");
+        let devices = enumerate_ports(&MidiOutput::new("WolfMIDI")?, "Output");
         log_inventory_if_changed("output", &devices);
         Ok(devices)
     }

@@ -96,6 +96,9 @@ pub(crate) fn commit_binding_edits(
         .unwrap_or_else(|| model::Profile {
             name: "Default".into(),
             bindings: vec![],
+            translations: vec![],
+            midi_modifiers: vec![],
+            midi_input_mutes: vec![],
             osd_settings: Default::default(),
             plugin_settings: Default::default(),
             midi_device_preference: Default::default(),

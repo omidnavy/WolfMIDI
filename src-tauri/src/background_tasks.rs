@@ -18,6 +18,7 @@ const FOCUS_FEEDBACK_SYNC_INTERVAL: Duration = Duration::from_millis(250);
 const OPTIONAL_FEEDBACK_RESEND_INTERVAL: Duration = Duration::from_secs(10);
 const LEARN_COMMIT_CHECK_INTERVAL: Duration = Duration::from_millis(25);
 const OSD_HIDE_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+const TRANSLATION_SCOPE_WATCH_INTERVAL: Duration = Duration::from_millis(100);
 const IDLE_BACKGROUND_INTERVAL: Duration = Duration::from_secs(1);
 
 static MIDI_EVENT_QUEUE_NOTIFY: OnceLock<Arc<tokio::sync::Notify>> = OnceLock::new();
@@ -175,6 +176,44 @@ pub(crate) fn spawn_midi_event_queue_loop(
     })
 }
 
+pub(crate) fn spawn_osc_input_loop(
+    app_handle: AppHandle,
+    shutdown: watch::Receiver<bool>,
+    bind_address: std::net::SocketAddr,
+) -> JoinHandle<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::osc_input::listen(
+            bind_address,
+            || shutdown_requested(&shutdown),
+            |event| {
+                let state = app_handle.state::<AppState>();
+                let preserve_individual = crate::midi_event_queue::active_profile_requires_individual_delivery(&state, &event);
+                if let Ok(mut queue) = state.midi_event_queue.lock() {
+                    queue.enqueue_with_preserve(event, preserve_individual);
+                    notify_midi_event_queued();
+                };
+            },
+        );
+    })
+}
+
+pub(crate) fn spawn_translation_scope_watch_loop(
+    app_handle: AppHandle,
+    mut shutdown: watch::Receiver<bool>,
+) -> JoinHandle<()> {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if shutdown_requested(&shutdown) { break; }
+            {
+                let state = app_handle.state::<AppState>();
+                crate::runtime_midi::refresh_translation_scope_holds(&state);
+            }
+            if sleep_or_shutdown(&mut shutdown, TRANSLATION_SCOPE_WATCH_INTERVAL).await { break; }
+        }
+        run_logger::info("app", "translation_scope_watch_loop_stopped", "");
+    })
+}
+
 pub(crate) fn spawn_virtual_audio_refresh_loop(
     app_handle: AppHandle,
     mut shutdown: watch::Receiver<bool>,
@@ -329,23 +368,21 @@ pub(crate) fn spawn_feedback_refresh_loop(
                                     }
                                 }
                             }
-                            let modifiers =
-                                binding
-                                    .modifier_controls()
-                                    .filter_map(|(kind, control, _)| {
-                                        let address =
-                                            crate::bindings::BindingKey::from_aux(control);
-                                        let value = feedback_snapshot.get(&address).copied();
-                                        match kind {
-                                            crate::model::FaderModifierKind::Mute => {
-                                                value.map(|v| (address, v))
-                                            }
-                                            crate::model::FaderModifierKind::Solo => {
-                                                Some((address, value.unwrap_or(0.0)))
-                                            }
-                                            crate::model::FaderModifierKind::Assign => None,
+                            let modifiers = binding
+                                .modifier_controls()
+                                .filter_map(|(kind, control, _)| {
+                                    let address = BindingKey::from_aux(control);
+                                    let value = feedback_snapshot.get(&address).copied();
+                                    match kind {
+                                        crate::model::FaderModifierKind::Mute => {
+                                            value.map(|v| (address, v))
                                         }
-                                    });
+                                        crate::model::FaderModifierKind::Solo => {
+                                            Some((address, value.unwrap_or(0.0)))
+                                        }
+                                        crate::model::FaderModifierKind::Assign => None,
+                                    }
+                                });
                             for (control, value) in feedback::assign_buttons_feedback(binding)
                                 .into_iter()
                                 .chain(modifiers)

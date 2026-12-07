@@ -397,7 +397,7 @@ fn selected_input_device(settings: &VirtualAudioSettings) -> Result<cpal::Device
             .ok_or_else(|| "The selected microphone is unavailable".to_string())?
     };
     if is_virtual_audio_device(&device) {
-        return Err("The MIDIMaster virtual endpoint cannot be used as its own microphone".into());
+        return Err("The WolfMIDI virtual endpoint cannot be used as its own microphone".into());
     }
     Ok(device)
 }
@@ -505,7 +505,7 @@ fn open_audio_pipe() -> Result<File, String> {
             }
             Err(error) => {
                 return Err(format!(
-                    "Unable to connect to the MIDIMaster Virtual Audio service: {error}"
+                    "Unable to connect to the WolfMIDI Virtual Audio service: {error}"
                 ));
             }
         }

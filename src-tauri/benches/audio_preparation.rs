@@ -1,8 +1,8 @@
 #[path = "../../scripts/perf/native_support.rs"]
 mod support;
 
-use midimaster::model::SoundboardMapping;
-use midimaster::perf_bench::prepare_soundboard_source;
+use wolfmidi::model::SoundboardMapping;
+use wolfmidi::perf_bench::prepare_soundboard_source;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;

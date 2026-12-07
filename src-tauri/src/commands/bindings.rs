@@ -28,6 +28,11 @@ pub fn filter_focusable_applications(
 }
 
 #[tauri::command]
+pub fn is_application_running(executable: String) -> bool {
+    !executable.trim().is_empty() && crate::app_state::application_is_running(&executable)
+}
+
+#[tauri::command]
 pub fn get_automatic_led_output(
     state: State<'_, AppState>,
     binding: Binding,

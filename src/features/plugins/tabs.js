@@ -109,7 +109,9 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
     ? showConfirm
     : (() => Promise.resolve(false));
 
+  let installedCache = null;
   let installedCachePromise = null;
+  let storeCatalogCache = null;
   let storeCatalogPromise = null;
   let storeCatalogError = "";
   const installedIconCache = new Map();
@@ -142,34 +144,48 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
   }
 
   async function preloadInstalledPlugins(force = false) {
-    if (force || !installedCachePromise) {
-      installedCachePromise = (async () => {
-        let installed = [];
-        try {
-          const plugins = await invoke("list_plugins");
-          if (Array.isArray(plugins)) installed = plugins;
-        } catch {}
-        warmInstalledIcons(installed).catch(() => {});
-        return installed;
-      })();
+    if (force) {
+      installedCachePromise = null;
     }
+    if (installedCachePromise) {
+      return installedCachePromise;
+    }
+
+    installedCachePromise = (async () => {
+      try {
+        const plugins = await invoke("list_plugins");
+        installedCache = Array.isArray(plugins) ? plugins : [];
+      } catch {
+        installedCache = [];
+      }
+      warmInstalledIcons(installedCache).catch(() => { });
+      return installedCache;
+    })();
+
     return installedCachePromise;
   }
 
   async function preloadStoreCatalog(force = false) {
-    if (force || !storeCatalogPromise) {
-      storeCatalogPromise = (async () => {
-        storeCatalogError = "";
-        try {
-          const catalog = await invoke("fetch_store_catalog");
-          if (catalog && typeof catalog === "object") return catalog;
-        } catch (error) {
-          console.error("Failed to fetch store catalog", error);
-          storeCatalogError = t("plugins.storeLoadFailed");
-        }
-        return { plugins: [] };
-      })();
+    if (force) {
+      storeCatalogPromise = null;
     }
+    if (storeCatalogPromise) {
+      return storeCatalogPromise;
+    }
+
+    storeCatalogPromise = (async () => {
+      storeCatalogError = "";
+      try {
+        const catalog = await invoke("fetch_store_catalog");
+        storeCatalogCache = (catalog && typeof catalog === "object") ? catalog : { plugins: [] };
+      } catch (error) {
+        console.error("Failed to fetch store catalog", error);
+        storeCatalogCache = { plugins: [] };
+        storeCatalogError = t("plugins.storeLoadFailed");
+      }
+      return storeCatalogCache;
+    })();
+
     return storeCatalogPromise;
   }
 
@@ -178,7 +194,11 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
       preloadInstalledPlugins(force),
       preloadStoreCatalog(force),
     ]);
-    return { installed, catalog, storeError: storeCatalogError };
+    return {
+      installed: Array.isArray(installed) ? installed : [],
+      catalog: catalog && typeof catalog === "object" ? catalog : { plugins: [] },
+      storeError: storeCatalogError,
+    };
   }
 
   function getResolvedIcon(entry) {
@@ -263,6 +283,9 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
   }
 
   function buildNavigationModel(entries) {
+    const installedEntries = entries.filter((entry) => entry.isInstalled);
+    const updatesEntries = entries.filter((entry) => entry.hasUpdate);
+    const storeEntries = entries.filter((entry) => Boolean(entry.store));
     const categoryMap = new Map();
 
     for (const entry of entries) {
@@ -274,14 +297,17 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
       }
     }
 
-    const categories = [...categoryMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const categories = [...categoryMap.values()]
+      .filter((item) => item.count > 0)
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     return {
-      primary: ["installed", "all", "updates", "store"].map((id) => ({
-        id,
-        name: t(id === "all" ? "plugins.allPlugins" : "plugins." + id),
-        count: getEntriesForView(entries, id).length,
-      })),
+      primary: [
+        { id: "installed", name: t("plugins.installed"), count: installedEntries.length },
+        { id: "all", name: t("plugins.allPlugins"), count: entries.length },
+        { id: "updates", name: t("plugins.updates"), count: updatesEntries.length },
+        { id: "store", name: t("plugins.store"), count: storeEntries.length },
+      ],
       categories,
     };
   }
@@ -366,12 +392,6 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
     };
   }
 
-  async function reloadCatalog() {
-    await preloadInstalledPlugins(true);
-    await preloadStoreCatalog(true);
-    await reload();
-  }
-
   async function installPackageFromFile(setStatus) {
     const file = await pickMidimasterPackageFile();
     if (!file) return;
@@ -384,7 +404,9 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
         bytes_base64: b64,
       });
       setStatus("");
-      await reloadCatalog();
+      await preloadInstalledPlugins(true);
+      await preloadStoreCatalog(true);
+      await reload();
     } catch (error) {
       console.error("Failed to install plugin package", error);
       setStatus(t("plugins.installFailed"), "error");
@@ -402,7 +424,9 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
         await invoke("install_store_plugin", { pluginId: entry.id });
         setStatus("");
       }
-      await reloadCatalog();
+      await preloadInstalledPlugins(true);
+      await preloadStoreCatalog(true);
+      await reload();
     } catch (error) {
       console.error(`Plugin action failed: ${action}`, error);
       if (action === "toggle") {
@@ -593,7 +617,9 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
     } else {
       setStatus(t("plugins.updateAllSuccess", { count: succeeded }), "success");
     }
-    await reloadCatalog();
+    await preloadInstalledPlugins(true);
+    await preloadStoreCatalog(true);
+    await reload();
   }
 
   async function mountPluginsBrowserTab(container, options = {}) {
@@ -705,13 +731,21 @@ export function createPluginsTabs({ invoke, i18n, getPluginHost, reloadPlugins, 
       render();
     };
 
-    const savePreferences = () => {
-      browserPreferences.set(view, { search: searchEl.value, sort: sortEl.value });
-      render();
-    };
-    searchEl?.addEventListener("input", savePreferences);
-    sortEl?.addEventListener("change", savePreferences);
-    installButton?.addEventListener("click", () => installPackageFromFile(setStatus));
+    if (searchEl) {
+      searchEl.addEventListener("input", () => {
+        browserPreferences.set(view, { search: searchEl.value, sort: sortEl.value });
+        render();
+      });
+    }
+    if (sortEl) {
+      sortEl.addEventListener("change", () => {
+        browserPreferences.set(view, { search: searchEl.value, sort: sortEl.value });
+        render();
+      });
+    }
+    if (installButton) {
+      installButton.addEventListener("click", () => installPackageFromFile(setStatus));
+    }
     if (updateAllButton) {
       updateAllButton.addEventListener("click", async () => {
         if (!model) return;

@@ -5,6 +5,7 @@ import {
   defaultMacroActionStep,
   defaultMacroWaitStep,
   defaultMacroParallelStep,
+  defaultMacroRepeatStep,
 } from "../macro_draft.js";
 import { MACRO_MAX_TOP_LEVEL_STEPS } from "../../../core/binding_model.js";
 
@@ -63,6 +64,7 @@ export function createMacroEditor({
       [t("macro.addAction"), defaultMacroActionStep],
       [t("macro.addWait"), defaultMacroWaitStep],
       [t("macro.addParallel"), defaultMacroParallelStep],
+      ["Repeat actions", defaultMacroRepeatStep],
     ].forEach(([label, factory]) => {
       const button = createBindingConfigButton("", label, "secondary");
       button.disabled = binding.macro_steps.length >= MACRO_MAX_TOP_LEVEL_STEPS;
@@ -104,7 +106,7 @@ export function createMacroEditor({
     binding.macro_steps.forEach((step, index) => {
       const path = { type: "top", index };
       renderMacroStepCard(list, binding, step, path);
-      if (step.kind === "parallel" && Array.isArray(step.steps) && step.steps.length > 0) {
+      if (["parallel", "repeat"].includes(step.kind) && Array.isArray(step.steps) && step.steps.length > 0) {
         const children = document.createElement("div");
         children.className = "binding-config-macro-parallel-children";
         step.steps.forEach((child, childIndex) => {

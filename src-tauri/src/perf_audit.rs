@@ -303,7 +303,7 @@ pub(crate) async fn perf_audit_inject_midi(
             .midi_event_queue
             .lock()
             .map_err(|_| "MIDI queue lock poisoned".to_string())?
-            .enqueue(event);
+            .enqueue_with_preserve(event, false);
         crate::background_tasks::notify_midi_event_queued();
     }
 

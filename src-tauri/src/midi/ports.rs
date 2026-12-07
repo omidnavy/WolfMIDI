@@ -21,6 +21,78 @@ pub(super) struct PreparedMidiRoute {
     pub(super) output_device_name: Option<String>,
 }
 
+pub(super) fn enumerate_ports(midi: &impl MidiIO, fallback: &str) -> Vec<DeviceInfo> {
+    midi.ports()
+        .iter()
+        .enumerate()
+        .map(|(index, port)| DeviceInfo {
+            id: format!("{MIDI_PORT_PREFIX}{index}"),
+            name: midi
+                .port_name(port)
+                .unwrap_or_else(|_| format!("{fallback} {index}")),
+        })
+        .collect()
+}
+
+struct PortKind {
+    key: &'static str,
+    label: &'static str,
+}
+const INPUT: PortKind = PortKind {
+    key: "input",
+    label: "Input",
+};
+const OUTPUT: PortKind = PortKind {
+    key: "output",
+    label: "Output",
+};
+
+impl PortKind {
+    fn port_at<M: MidiIO>(&self, midi: &M, index: usize) -> Result<(M::Port, String)> {
+        let port = midi
+            .ports()
+            .into_iter()
+            .nth(index)
+            .ok_or_else(|| anyhow!("MIDI {} port not found", self.key))?;
+        let name = midi
+            .port_name(&port)
+            .unwrap_or_else(|_| format!("{} {index}", self.label));
+        Ok((port, name))
+    }
+
+    fn resolve<M: MidiIO>(
+        &self,
+        midi: &M,
+        id: &str,
+        expected: Option<&str>,
+    ) -> Result<(M::Port, String)> {
+        let index = parse_midi_port_index(id, self.key)?;
+        let (port, name) = self.port_at(midi, index)?;
+        validate_expected_device_name(self.key, id, expected, &name)?;
+        Ok((port, name))
+    }
+}
+
+    midi: &MidiInput,
+    id: &str,
+    expected: Option<&str>,
+    INPUT.resolve(midi, id, expected)
+    midi: &MidiOutput,
+    id: &str,
+    expected: Option<&str>,
+    OUTPUT.resolve(midi, id, expected)
+}
+pub(super) fn current_input_port_name(id: &str) -> Result<String> {
+    let index = parse_midi_port_index(id, INPUT.key)?;
+    INPUT
+        .port_at(&MidiInput::new("MIDIMaster")?, index)
+        .map(|(_, name)| name)
+}
+pub(super) fn current_output_port_name(id: &str) -> Result<String> {
+    let index = parse_midi_port_index(id, OUTPUT.key)?;
+    OUTPUT
+        .port_at(&MidiOutput::new("MIDIMaster")?, index)
+
 pub(super) fn log_inventory_if_changed(kind: &str, devices: &[DeviceInfo]) {
     let signature = devices
         .iter()
@@ -119,8 +191,8 @@ pub(super) fn preflight_midi_routes(routes: &[PreparedMidiRoute]) -> Result<()> 
     if routes.is_empty() {
         return Ok(());
     }
-    let midi_in = MidiInput::new("MIDIMaster preflight")?;
-    let midi_out = MidiOutput::new("MIDIMaster preflight")?;
+    let midi_in = MidiInput::new("WolfMIDI preflight")?;
+    let midi_out = MidiOutput::new("WolfMIDI preflight")?;
     for route in routes {
         resolve_input_port(
             &midi_in,
@@ -155,83 +227,55 @@ pub(super) fn log_route_device_mismatch(
     );
 }
 
-pub(super) fn enumerate_ports(midi: &impl MidiIO, fallback: &str) -> Vec<DeviceInfo> {
-    midi.ports()
-        .iter()
-        .enumerate()
-        .map(|(index, port)| DeviceInfo {
-            id: format!("{MIDI_PORT_PREFIX}{index}"),
-            name: midi
-                .port_name(port)
-                .unwrap_or_else(|_| format!("{fallback} {index}")),
-        })
-        .collect()
-}
-
-struct PortKind {
-    key: &'static str,
-    label: &'static str,
-}
-const INPUT: PortKind = PortKind {
-    key: "input",
-    label: "Input",
-};
-const OUTPUT: PortKind = PortKind {
-    key: "output",
-    label: "Output",
-};
-
-impl PortKind {
-    fn port_at<M: MidiIO>(&self, midi: &M, index: usize) -> Result<(M::Port, String)> {
-        let port = midi
-            .ports()
-            .into_iter()
-            .nth(index)
-            .ok_or_else(|| anyhow!("MIDI {} port not found", self.key))?;
-        let name = midi
-            .port_name(&port)
-            .unwrap_or_else(|_| format!("{} {index}", self.label));
-        Ok((port, name))
-    }
-
-    fn resolve<M: MidiIO>(
-        &self,
-        midi: &M,
-        id: &str,
-        expected: Option<&str>,
-    ) -> Result<(M::Port, String)> {
-        let index = parse_midi_port_index(id, self.key)?;
-        let (port, name) = self.port_at(midi, index)?;
-        validate_expected_device_name(self.key, id, expected, &name)?;
-        Ok((port, name))
-    }
-}
-
 pub(super) fn resolve_input_port(
-    midi: &MidiInput,
-    id: &str,
-    expected: Option<&str>,
+    midi_in: &MidiInput,
+    input_device_id: &str,
+    expected_input_device_name: Option<&str>,
 ) -> Result<(MidiInputPort, String)> {
-    INPUT.resolve(midi, id, expected)
+    let index = parse_midi_port_index(input_device_id, "input")?;
+    let port = find_input_port(midi_in, index)?;
+    let name = midi_in
+        .port_name(&port)
+        .unwrap_or_else(|_| format!("Input {}", index));
+    validate_expected_device_name("input", input_device_id, expected_input_device_name, &name)?;
+    Ok((port, name))
 }
+
 pub(super) fn resolve_output_port(
-    midi: &MidiOutput,
-    id: &str,
-    expected: Option<&str>,
+    midi_out: &MidiOutput,
+    output_device_id: &str,
+    expected_output_device_name: Option<&str>,
 ) -> Result<(MidiOutputPort, String)> {
-    OUTPUT.resolve(midi, id, expected)
+    let index = parse_midi_port_index(output_device_id, "output")?;
+    let port = find_output_port(midi_out, index)?;
+    let name = midi_out
+        .port_name(&port)
+        .unwrap_or_else(|_| format!("Output {}", index));
+    validate_expected_device_name(
+        "output",
+        output_device_id,
+        expected_output_device_name,
+        &name,
+    )?;
+    Ok((port, name))
 }
-pub(super) fn current_input_port_name(id: &str) -> Result<String> {
-    let index = parse_midi_port_index(id, INPUT.key)?;
-    INPUT
-        .port_at(&MidiInput::new("MIDIMaster")?, index)
-        .map(|(_, name)| name)
+
+pub(super) fn current_input_port_name(input_device_id: &str) -> Result<String> {
+    let index = parse_midi_port_index(input_device_id, "input")?;
+    let midi_in = MidiInput::new("WolfMIDI")?;
+    let port = find_input_port(&midi_in, index)?;
+    Ok(midi_in
+        .port_name(&port)
+        .unwrap_or_else(|_| format!("Input {}", index)))
 }
-pub(super) fn current_output_port_name(id: &str) -> Result<String> {
-    let index = parse_midi_port_index(id, OUTPUT.key)?;
-    OUTPUT
-        .port_at(&MidiOutput::new("MIDIMaster")?, index)
-        .map(|(_, name)| name)
+
+pub(super) fn current_output_port_name(output_device_id: &str) -> Result<String> {
+    let index = parse_midi_port_index(output_device_id, "output")?;
+    let midi_out = MidiOutput::new("WolfMIDI")?;
+    let port = find_output_port(&midi_out, index)?;
+    Ok(midi_out
+        .port_name(&port)
+        .unwrap_or_else(|_| format!("Output {}", index)))
 }
 
 pub(super) fn inventory_generation(kind: &str) -> u64 {
@@ -240,4 +284,20 @@ pub(super) fn inventory_generation(kind: &str) -> u64 {
     } else {
         OUTPUT_DEVICE_GENERATION.load(Ordering::Relaxed)
     }
+}
+
+fn find_input_port(midi_in: &MidiInput, index: usize) -> Result<MidiInputPort> {
+    midi_in
+        .ports()
+        .get(index)
+        .cloned()
+        .ok_or_else(|| anyhow!("MIDI input port not found"))
+}
+
+fn find_output_port(midi_out: &MidiOutput, index: usize) -> Result<MidiOutputPort> {
+    midi_out
+        .ports()
+        .get(index)
+        .cloned()
+        .ok_or_else(|| anyhow!("MIDI output port not found"))
 }

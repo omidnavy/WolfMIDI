@@ -1,5 +1,6 @@
 import {
   normalizeMidiPreference as toClientMidiDevicePreference,
+  buildPersistedMidiPreference as buildPersistedMidiDevicePreference,
 } from "../../../core/midi_preferences.js";
 import { fromOsdSettings, DEFAULT_OSD_SETTINGS } from "../../../core/osd_settings.js";
 
@@ -7,12 +8,13 @@ import { fromOsdSettings, DEFAULT_OSD_SETTINGS } from "../../../core/osd_setting
 export function createProfileLoading({
   applyOsdSettings,
   bindingFallbackName,
-  emptyProfile,
-  listProfilesWithDefault,
+  buildPersistedOsdSettings,
   closeProfileDropdown,
   defaults,
   flushProfileSave,
   getActiveProfileName,
+  getCurrentMidiPreference,
+  getOsdSettings,
   getPluginHost,
   invoke,
   normalizeBinding,
@@ -51,6 +53,12 @@ export function createProfileLoading({
     } = options && typeof options === "object" ? options : {};
     const n = String(name || "").trim();
     if (!n) return;
+    // Do not switch profiles while debounced MIDI editor changes are pending.
+    // A failed autosave aborts the switch instead of silently discarding edits.
+    if (typeof window !== "undefined" && typeof window.__wolfmidiFlushMidiEditorAutosave === "function") {
+      const flushed = await window.__wolfmidiFlushMidiEditorAutosave();
+      if (flushed === false) throw new Error("Could not autosave MIDI Actions. The profile was not switched so your edits are preserved.");
+    }
     await flushProfileSave();
     if (options.checkpoint !== false) await targetState?.beforeSwitch();
     let profile;
@@ -100,6 +108,9 @@ export function createProfileLoading({
     const host = typeof getPluginHost === "function" ? getPluginHost() : null;
     if (host) {
       try {
+        host.setBindings(nextBindings);
+      } catch {}
+      try {
         host.setProfileState({ name: profile.name, plugin_settings: pps });
       } catch {}
     }
@@ -133,18 +144,52 @@ export function createProfileLoading({
         midiDevicePreferenceSet: Boolean(profile.midi_device_preference_set || midiPref.configured),
       });
     }
+    // Feature modules load alongside app startup; notify them only after the
+    // backend has activated the profile and all profile state is synchronized.
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("wolfmidi:profile-loaded", {
+        detail: {
+          profileName: profile.name,
+          forceMidiEditorReload: options.forceMidiEditorReload === true,
+        },
+      }));
+    }
     return profile;
   }
 
   async function deleteProfileByName(name) {
     const n = String(name || "").trim();
     if (!n || n === "Default") return;
+    if (typeof window !== "undefined" && typeof window.__wolfmidiFlushMidiEditorAutosave === "function") {
+      const flushed = await window.__wolfmidiFlushMidiEditorAutosave();
+      if (flushed === false) throw new Error("Could not autosave MIDI Actions. The profile was not deleted so your edits are preserved.");
+    }
     await flushProfileSave();
     await invoke("delete_profile", { name: n });
 
     const current = typeof getActiveProfileName === "function" ? getActiveProfileName() || "" : "";
     if (n === current) {
-      const profiles = await listProfilesWithDefault();
+      let profiles = await invoke("list_profiles");
+
+      const hasDefault = profiles.some((p) => p && p.name === "Default");
+      if (!hasDefault) {
+        await invoke("save_profile", {
+          profile: {
+            name: "Default",
+            bindings: [],
+            osd_settings: buildPersistedOsdSettings(
+              typeof getOsdSettings === "function" ? getOsdSettings() || defaults : defaults,
+            ),
+            plugin_settings: {},
+            midi_device_preference: buildPersistedMidiDevicePreference(
+              typeof getCurrentMidiPreference === "function" ? getCurrentMidiPreference() : null,
+            ),
+            midi_device_preference_set: true,
+          },
+        });
+        profiles = await invoke("list_profiles");
+      }
+
       const fallbackName =
         profiles.find((p) => p && p.name === "Default")?.name || profiles[0]?.name || "Default";
 
@@ -169,7 +214,16 @@ export function createProfileLoading({
     await invoke("save_profile", {
       activate: false,
       createOnly: true,
-      profile: emptyProfile(name, { routes: [] }),
+      profile: {
+        name,
+        bindings: [],
+        osd_settings: buildPersistedOsdSettings(
+          typeof getOsdSettings === "function" ? getOsdSettings() || defaults : defaults,
+        ),
+        plugin_settings: {},
+        midi_device_preference: buildPersistedMidiDevicePreference({ routes: [] }),
+        midi_device_preference_set: true,
+      },
     });
     await loadProfileByName(name);
     await refreshProfiles(name);

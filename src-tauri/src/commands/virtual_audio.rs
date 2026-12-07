@@ -272,20 +272,20 @@ fn build_status(state: &AppState, bundled_service: Option<&Path>) -> VirtualAudi
                 .to_string(),
         ),
         VirtualAudioInstallState::BlockedUnknownVersion => Some(
-            "An unsupported USBIP version is installed; MIDIMaster will not replace it automatically"
+            "An unsupported USBIP version is installed; WolfMIDI will not replace it automatically"
                 .to_string(),
         ),
         VirtualAudioInstallState::ServiceError if service_installed && !service_running => {
-            Some("The MIDIMaster Virtual Audio service is not running".to_string())
+            Some("The WolfMIDI Virtual Audio service is not running".to_string())
         }
         VirtualAudioInstallState::ServiceError if attached_port_count > 1 => Some(format!(
-            "MIDIMaster has {attached_port_count} virtual audio attachments; run Repair to keep only one"
+            "WolfMIDI has {attached_port_count} virtual audio attachments; run Repair to keep only one"
         )),
         VirtualAudioInstallState::ServiceError
             if single_port_attached && !components.endpoint_present =>
         {
             Some(
-                "Windows has one MIDIMaster USBIP attachment, but its microphone endpoint is not available to the audio subsystem"
+                "Windows has one WolfMIDI USBIP attachment, but its microphone endpoint is not available to the audio subsystem"
                     .to_string(),
             )
         }
@@ -294,7 +294,7 @@ fn build_status(state: &AppState, bundled_service: Option<&Path>) -> VirtualAudi
                 .as_ref()
                 .and_then(|snapshot| snapshot.last_error.clone())
                 .or_else(|| {
-                    Some("The MIDIMaster Virtual Audio endpoint is not attached".to_string())
+                    Some("The WolfMIDI Virtual Audio endpoint is not attached".to_string())
                 })
         }
         VirtualAudioInstallState::Ready if routing_enabled && !runtime.running => state
@@ -447,7 +447,7 @@ fn virtual_audio_resource_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .resource_dir()
-        .map_err(|error| format!("Unable to locate MIDIMaster resources: {error}"))?
+        .map_err(|error| format!("Unable to locate WolfMIDI resources: {error}"))?
         .join("virtual-audio"))
 }
 

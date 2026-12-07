@@ -499,7 +499,16 @@
   display: contents;
 }
 
-.appearance-inline-control,
+.appearance-inline-control {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 0 26px 0 36px;
+  border-bottom: 1px solid color-mix(in srgb, var(--control-border) 72%, transparent);
+}
+
 .appearance-range-stack .appearance-control-group {
   min-width: 0;
   display: grid;
@@ -783,8 +792,7 @@
 }
 
 @media (max-width: 980px) {
-  .settings-shell,
-  .settings-appearance-grid {
+  .settings-shell {
     grid-template-columns: 1fr;
   }
 
@@ -810,6 +818,10 @@
 
   .settings-section-panel {
     width: 100%;
+  }
+
+  .settings-appearance-grid {
+    grid-template-columns: 1fr;
   }
 
   .settings-monitor-control {
@@ -906,8 +918,7 @@
     gap: 8px;
   }
 
-  .settings-monitor-control,
-  .settings-position-layout {
+  .settings-monitor-control {
     grid-template-columns: 1fr;
   }
 
@@ -921,6 +932,10 @@
 
   .osd-position-picker {
     max-width: none;
+  }
+
+  .settings-position-layout {
+    grid-template-columns: 1fr;
   }
 
   .settings-osd-preview {

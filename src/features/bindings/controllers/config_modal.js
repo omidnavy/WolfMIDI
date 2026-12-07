@@ -1,7 +1,10 @@
 import {
+  normalizeSoundboardMapping,
+  setBindingTargets as setTargets,
   getBindingTargets as getTargets,
 } from "../../../core/binding_model.js";
 import {
+  cloneBindingDraft,
   isSoundboardTarget,
   ensureBindingShape,
   isMacroTarget,
@@ -20,11 +23,14 @@ export function createConfigModal({
   elements,
   editorState,
   ensureMacroConfigDom,
+  finishBindingUiMutation,
   getBindings,
   getConfigBinding,
   hotkeyLearn,
   loadSoundboardAnalysis,
   macroState,
+  persistBindingBackend,
+  renderBindings,
   renderConfigPreview,
   renderCurveCards,
   renderCustomCurveEditor,
@@ -33,6 +39,7 @@ export function createConfigModal({
   renderOutputs = () => {},
   renderSoundboardEditor,
   restoreConfigPreviewBindings,
+  setBindings,
   soundboardState,
   stopAuxLearn,
   stopConfigPreviewTimer,
@@ -44,6 +51,16 @@ export function createConfigModal({
   updateAuxLearnUi,
 }) {
   async function closeConfigModal({ commit = false } = {}) {
+    if (editorState.initialPersistence) {
+      await editorState.initialPersistence;
+      editorState.initialPersistence = null;
+    }
+    const emptySoundboardBindingToClean =
+      !commit &&
+      editorState.removeEmptySoundboardTargetOnCancel &&
+      !normalizeSoundboardMapping(editorState.draft?.soundboard)
+        ? cloneBindingDraft(getBindingById(editorState.bindingId))
+        : null;
     await stopSoundboardPreview();
     soundboardState.analysisToken += 1;
     soundboardState.virtualAudioStatusToken += 1;
@@ -64,14 +81,41 @@ export function createConfigModal({
     if (!commit) {
       await restoreConfigPreviewBindings();
     }
-    editorState.previewAppliedBindings = null;
-    editorState.pendingPreview = null;
+    if (emptySoundboardBindingToClean) {
+      try {
+        setTargets(
+          emptySoundboardBindingToClean,
+          getTargets(emptySoundboardBindingToClean).filter(
+            (target) => !isSoundboardTarget(target),
+          ),
+        );
+        emptySoundboardBindingToClean.soundboard = null;
+        if (emptySoundboardBindingToClean.action === "Soundboard") {
+          emptySoundboardBindingToClean.action = "ToggleMute";
+        }
+        ensureBindingShape(emptySoundboardBindingToClean);
+        await persistBindingBackend(emptySoundboardBindingToClean);
+        setBindings(
+          getBindings().map((binding) =>
+            binding.id === emptySoundboardBindingToClean.id
+              ? emptySoundboardBindingToClean
+              : binding,
+          ),
+        );
+        renderBindings();
+        finishBindingUiMutation("cancel empty soundboard target");
+      } catch (error) {
+        console.error("Failed to remove canceled Soundboard target:", error);
+      }
+    }
     editorState.previewOriginalBindings = null;
     editorState.acceptedTransfers.clear();
     editorState.draft = null;
     editorState.bindingId = null;
     macroState.pageOpen = false;
     editorState.soundboardPageOpen = false;
+    editorState.initialPersistence = null;
+    editorState.removeEmptySoundboardTargetOnCancel = false;
     macroState.selectedPath = null;
     if (elements.bindingConfigPanel)
       elements.bindingConfigPanel.classList.add("hidden");
@@ -124,28 +168,66 @@ export function createConfigModal({
       elements.bindingConfigBack.classList.add("hidden");
       elements.bindingConfigBack.disabled = true;
     }
-    const classes = elements.bindingConfigPanel?.classList;
-    classes?.toggle("binding-config-panel--button", isButton);
-    classes?.toggle("binding-config-panel--fader", !isButton);
-    classes?.toggle("binding-config-panel--macro-page", showMacroPage);
-    classes?.toggle("binding-config-panel--soundboard-page", showSoundboardPage);
-
-    const hideButtonSettings = !isButton || showSpecialPage;
-    const hideFaderSettings = isButton || showSpecialPage;
-    for (const [section, hidden] of [
-      [elements.bindingConfigName?.closest?.(".binding-config-section"), showSpecialPage],
-      [elements.bindingConfigButtonLightSection, hideButtonSettings],
-      [elements.bindingConfigButtonLearnSection, hideButtonSettings],
-      [elements.bindingConfigMacroSummarySection, true],
-      [elements.bindingConfigMacroSection, !showMacroPage],
-      [elements.bindingConfigSoundboardSection, !showSoundboardPage],
-      [elements.bindingConfigPreviewLearnShell, hideFaderSettings],
-      [elements.bindingConfigCurveSection, hideFaderSettings],
-      [elements.bindingConfigOutputsSection, hideFaderSettings],
-      [elements.bindingConfigModifiersSection, hideFaderSettings],
-    ]) {
-      section?.classList.toggle("hidden", hidden);
+    if (elements.bindingConfigPanel) {
+      elements.bindingConfigPanel.classList.toggle(
+        "binding-config-panel--button",
+        isButton,
+      );
+      elements.bindingConfigPanel.classList.toggle(
+        "binding-config-panel--fader",
+        !isButton,
+      );
+      elements.bindingConfigPanel.classList.toggle(
+        "binding-config-panel--macro-page",
+        showMacroPage,
+      );
+      elements.bindingConfigPanel.classList.toggle(
+        "binding-config-panel--soundboard-page",
+        showSoundboardPage,
+      );
     }
+    const nameSection = elements.bindingConfigName?.closest?.(
+      ".binding-config-section",
+    );
+    if (nameSection) nameSection.classList.toggle("hidden", showSpecialPage);
+    if (elements.bindingConfigButtonLightSection)
+      elements.bindingConfigButtonLightSection.classList.toggle(
+        "hidden",
+        !isButton || showSpecialPage,
+      );
+    if (elements.bindingConfigButtonLearnSection)
+      elements.bindingConfigButtonLearnSection.classList.toggle(
+        "hidden",
+        !isButton || showSpecialPage,
+      );
+    if (elements.bindingConfigMacroSummarySection)
+      elements.bindingConfigMacroSummarySection.classList.add("hidden");
+    if (elements.bindingConfigMacroSection)
+      elements.bindingConfigMacroSection.classList.toggle(
+        "hidden",
+        !showMacroPage,
+      );
+    if (elements.bindingConfigSoundboardSection)
+      elements.bindingConfigSoundboardSection.classList.toggle(
+        "hidden",
+        !showSoundboardPage,
+      );
+    if (elements.bindingConfigPreviewLearnShell)
+      elements.bindingConfigPreviewLearnShell.classList.toggle(
+        "hidden",
+        isButton || showSpecialPage,
+      );
+    if (elements.bindingConfigCurveSection)
+      elements.bindingConfigCurveSection.classList.toggle(
+        "hidden",
+        isButton || showSpecialPage,
+      );
+    elements.bindingConfigOutputsSection?.classList.toggle("hidden", isButton || showSpecialPage);
+    if (elements.bindingConfigModifiersSection)
+      elements.bindingConfigModifiersSection.classList.toggle(
+        "hidden",
+        isButton || showSpecialPage,
+      );
     if (elements.bindingConfigName)
       elements.bindingConfigName.value = binding.name?.trim() || "";
     if (isButton) {

@@ -24,7 +24,7 @@ function formatNumber(value) {
 
 export function comparisonMarkdown(summary) {
   const lines = [
-    "# MIDIMaster performance comparison",
+    "# WolfMIDI performance comparison",
     "",
     `Generated: ${summary.generated_at}`,
     "",

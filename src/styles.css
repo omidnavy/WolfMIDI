@@ -4,4 +4,5 @@
 @import url("./styles/connections-and-plugins.css");
 @import url("./styles/profiles.css");
 @import url("./styles/settings.css");
-@import url("./styles/release-card.css");
+@import url("./styles/translations.css");
+@import url("./styles/bindings/workspace.css");

@@ -1,6 +1,5 @@
-import { readPluginIcon, watchProfileSettings } from "../../../plugin_sources/shared/runtime.js";
-import { registerConnectionTab } from "./connection_tab.js";
-import { registerPluginIntegration } from "./integration.js";
+import { createConnectionTab } from "./connection_tab.js";
+import { createIntegration } from "./integration.js";
 import { createActions } from "./actions.js";
 import { createPairing } from "./pairing.js";
 import { createFeedback } from "./feedback.js";
@@ -24,7 +23,12 @@ import {
 export { createHueWriteSchedulerForTests, hueTestUtils } from "./protocol.js";
 
 export async function activate(ctx) {
-  const iconDataUrl = await readPluginIcon(ctx, "HueLogo.svg", "image/svg+xml");
+  let iconDataUrl = null;
+  try {
+    iconDataUrl = await ctx.assets?.readDataUrl?.("HueLogo.svg", "image/svg+xml");
+  } catch {
+    iconDataUrl = null;
+  }
 
   ui.invalidateBindingsUI = ctx.app?.invalidateBindingsUI;
 
@@ -42,6 +46,9 @@ export async function activate(ctx) {
     discovering: false,
     discoveredBridges: [],
     selectedBridgeIp: "",
+    // Prevent asynchronous profile refreshes from overwriting an IP that the
+    // user is currently typing in Manual IP mode.
+    manualBridgeIpDirty: false,
     hasAutoDiscovered: false,
     pairingCancelToken: null,
     bridgeInputMode: "discovery",
@@ -119,23 +126,44 @@ export async function activate(ctx) {
     ]);
   }
 
-  async function bridgeRequest(command, args) {
+  async function hueGet(path) {
     const ip = String(state.bridgeIp || "").trim();
-    const username = String(state.username || "").trim();
-    if (!ip || !username) throw new Error("Missing bridge IP or app key");
-    const json = await invokeWithTimeout(command, { bridgeIp: ip, bridge_ip: ip, username, ...args });
-    const error = hueErrorFromResult(json);
-    if (error) throw new Error(error.description);
+    const user = String(state.username || "").trim();
+    if (!ip || !user) {
+      throw new Error("Missing bridge IP or app key");
+    }
+    const json = await invokeWithTimeout("hue_api_get", {
+      bridgeIp: ip,
+      username: user,
+      path,
+      bridge_ip: ip,
+    });
+    const hueErr = hueErrorFromResult(json);
+    if (hueErr) {
+      throw new Error(hueErr.description);
+    }
     return json;
   }
 
-  function hueGet(path) {
-    return bridgeRequest("hue_api_get", { path });
-  }
-
-  function huePut(kind, id, body) {
-    const path = kind === "group" ? "/groups/" + id + "/action" : "/lights/" + id + "/state";
-    return bridgeRequest("hue_api_put", { path, body: body || {} });
+  async function huePut(kind, id, body) {
+    const ip = String(state.bridgeIp || "").trim();
+    const user = String(state.username || "").trim();
+    if (!ip || !user) {
+      throw new Error("Missing bridge IP or app key");
+    }
+    const route = kind === "group" ? `/groups/${id}/action` : `/lights/${id}/state`;
+    const json = await invokeWithTimeout("hue_api_put", {
+      bridgeIp: ip,
+      username: user,
+      path: route,
+      body: body || {},
+      bridge_ip: ip,
+    });
+    const hueErr = hueErrorFromResult(json);
+    if (hueErr) {
+      throw new Error(hueErr.description);
+    }
+    return json;
   }
 
   function schedulePostWriteRefresh() {
@@ -150,9 +178,9 @@ export async function activate(ctx) {
         // A long-running fader move should not block refresh forever.
       }
       if (state.disposed || !state.connected || state.connecting) return;
-      feedback.refreshHueState({ silent: true }).catch(() => {
+      refreshHueState({ silent: true }).catch(() => {
         if (state.disposed) return;
-        pairing.markDisconnected("Disconnected");
+        markDisconnected("Disconnected");
       });
     }, LOCAL_WRITE_QUIET_MS + POST_WRITE_REFRESH_DEBOUNCE_MS);
   }
@@ -168,7 +196,7 @@ export async function activate(ctx) {
       if (state.disposed) return;
       state.transientWriteFailures += 1;
       if (state.transientWriteFailures >= MAX_TRANSIENT_WRITE_FAILURES) {
-        pairing.markDisconnected("Disconnected");
+        markDisconnected("Disconnected");
         return;
       }
       if (!failedWrite?.hasNewerPending && failedWrite?.kind && failedWrite?.id) {
@@ -202,7 +230,17 @@ export async function activate(ctx) {
     closePairPanel();
   }
 
-  const targets = createTargetState({
+  const {
+    targetKey,
+    rememberNonzeroBri,
+    savedBriForKey,
+    rememberLocalIntent,
+    freshLocalIntent,
+    mergeIncomingStateWithLocalIntent,
+    normalizeIntegrationTarget,
+    parseLightState,
+    parseGroupState,
+  } = createTargetState({
     iconDataUrl,
     lastLocalWriteAt,
     lastNonzeroBriByKey,
@@ -210,43 +248,70 @@ export async function activate(ctx) {
     stateByKey,
   });
 
-  const discovery = createDiscovery({
+  const {
+    persistProfilePatch,
+    effectiveBridgeIp,
+    renderDiscoveryState,
+    renderBridgeList,
+    renderPairActionButton,
+    renderBridgeInputMode,
+    setBridgeInputMode,
+    renderPairedUiState,
+    applyProfileSettings,
+  } = createDiscovery({
     ctx,
     resetReconnectBackoff,
     state,
   });
 
-  const feedback = createFeedback({
+  const { setBindings, syncFeedbackForKey, refreshHueState } = createFeedback({
     ctx,
-    targets,
+    freshLocalIntent,
     groupLightIdsByKey,
     hueGet,
     lastLocalWriteAt,
+    mergeIncomingStateWithLocalIntent,
+    normalizeIntegrationTarget,
+    parseGroupState,
+    parseLightState,
+    rememberNonzeroBri,
     state,
     stateByKey,
+    targetKey,
   });
 
-  const pairing = createPairing({
-    closePairPanel,
-    discovery,
-    invokeWithTimeout,
-    openPairPanel,
-    refreshHueState: feedback.refreshHueState,
-    setPairPanelMessage,
-    state,
-    writeScheduler,
-  });
+  const { markDisconnected, connectOnce, discoverBridges, startPairing, unpairBridge, cancelPairing } =
+    createPairing({
+      closePairPanel,
+      effectiveBridgeIp,
+      invokeWithTimeout,
+      openPairPanel,
+      persistProfilePatch,
+      refreshHueState,
+      renderBridgeList,
+      renderDiscoveryState,
+      renderPairActionButton,
+      renderPairedUiState,
+      setPairPanelMessage,
+      state,
+      writeScheduler,
+    });
 
-  const actions = createActions({
-    ctx,
-    groupLightIdsByKey,
-    lastQueuedVolumeByKey,
-    targets,
-    queueHueWrite,
-    state,
-    stateByKey,
-    syncFeedbackForKey: feedback.syncFeedbackForKey,
-  });
+  const { normalizeBatchTargets, handleHueToggle, handleHuePowerAction, handleHueVolumeTargets, captureTargetState, restoreTargetState } =
+    createActions({
+      ctx,
+      groupLightIdsByKey,
+      lastQueuedVolumeByKey,
+      normalizeIntegrationTarget,
+      queueHueWrite,
+      rememberLocalIntent,
+      rememberNonzeroBri,
+      savedBriForKey,
+      state,
+      stateByKey,
+      syncFeedbackForKey,
+      targetKey,
+    });
 
   ctx.lifecycle?.onDispose?.(disposeHueRuntime);
 
@@ -265,7 +330,7 @@ export async function activate(ctx) {
     const targetId = String(id || "");
     if (!targetKind || !targetId) return;
 
-    const key = targets.targetKey(targetKind, targetId);
+    const key = targetKey(targetKind, targetId);
     const fanoutGroup = Boolean(options?.fanoutGroup);
     if (targetKind === "group" && fanoutGroup && body?.on === true && typeof body?.bri === "number") {
       const lightIds = groupLightIdsByKey.get(key) || [];
@@ -290,12 +355,20 @@ export async function activate(ctx) {
     writeScheduler.enqueue(targetKind, targetId, body);
   }
 
-  watchProfileSettings(ctx, state, discovery.applyProfileSettings);
+  try {
+    applyProfileSettings(ctx.profile?.get?.());
+    ctx.profile?.onChanged?.((ev) => {
+      if (state.disposed) return;
+      applyProfileSettings(ev?.settings || ev);
+    });
+  } catch {
+    // ignore
+  }
 
-  feedback.setBindings(ctx.bindings?.getAll?.() || []);
+  setBindings(ctx.bindings?.getAll?.() || []);
   ctx.bindings?.onChanged?.((next) => {
     if (state.disposed) return;
-    feedback.setBindings(next);
+    setBindings(next);
   });
 
   (async () => {
@@ -308,8 +381,8 @@ export async function activate(ctx) {
         !state.disconnectedByUser &&
         (state.autoConnect || state.manualConnectRequested)
       ) {
-        if (discovery.effectiveBridgeIp() && state.username) {
-          const connectedNow = await pairing.connectOnce();
+        if (effectiveBridgeIp() && state.username) {
+          const connectedNow = await connectOnce();
           if (connectedNow) {
             resetReconnectBackoff();
           } else {
@@ -319,12 +392,12 @@ export async function activate(ctx) {
         }
       } else if (state.connected && !state.connecting) {
         try {
-          await feedback.refreshHueState({ silent: true });
+          await refreshHueState({ silent: true });
           resetReconnectBackoff();
           delay = POLL_INTERVAL_MS;
         } catch {
           if (state.disposed) return;
-          pairing.markDisconnected("Disconnected");
+          markDisconnected("Disconnected");
           growReconnectBackoff();
           delay = state.reconnectDelayMs;
         }
@@ -335,23 +408,43 @@ export async function activate(ctx) {
     }
   })();
 
-  registerPluginIntegration({
-    actions,
+  const { registerPluginIntegration } = createIntegration({
+    captureTargetState,
+    restoreTargetState,
     ctx,
+    handleHuePowerAction,
+    handleHueToggle,
+    handleHueVolumeTargets,
     iconDataUrl,
-    markDisconnected: pairing.markDisconnected,
-    targets,
+    markDisconnected,
+    normalizeBatchTargets,
+    normalizeIntegrationTarget,
     state,
     stateByKey,
+    targetKey,
   });
 
-  registerConnectionTab({
-    discovery,
-    pairing,
+  registerPluginIntegration();
+
+  const { registerConnectionTab } = createConnectionTab({
+    applyProfileSettings,
+    cancelPairing,
     closePairPanel,
     ctx,
+    discoverBridges,
     ensurePairPanel,
     iconDataUrl,
+    persistProfilePatch,
+    renderBridgeInputMode,
+    renderBridgeList,
+    renderDiscoveryState,
+    renderPairActionButton,
+    renderPairedUiState,
+    setBridgeInputMode,
+    startPairing,
     state,
+    unpairBridge,
   });
+
+  registerConnectionTab();
 }

@@ -22,7 +22,6 @@ impl MidiManager {
                 return Err(anyhow!("Duplicate MIDI input route: {}", input_device_id));
             }
             next_routes.push(PreparedMidiRoute {
-                periodic_feedback: route.periodic_feedback,
                 input_device_id,
                 output_device_id,
                 input_device_name: clean_expected_device_name(route.input_device_name.as_deref()),
@@ -45,7 +44,7 @@ impl MidiManager {
                     )
                 })
             {
-                self.stop_route(&route.input_device_id);
+                self.input_routes.remove(&route.input_device_id);
             }
             if self
                 .output_routes
@@ -87,7 +86,6 @@ impl MidiManager {
             let needs_reconnect = if let Some(existing) =
                 self.input_routes.get_mut(&route.input_device_id)
             {
-                existing.periodic_feedback = route.periodic_feedback;
                 if let Some(expected_name) = expected_input_device_name.as_deref() {
                     existing.input_device_name = expected_name.to_string();
                 }
@@ -196,7 +194,7 @@ impl MidiManager {
         let existing_inputs = self.input_routes.keys().cloned().collect::<Vec<_>>();
         for input_device_id in existing_inputs {
             if !desired_inputs.contains(&input_device_id) {
-                self.stop_route(&input_device_id);
+                self.input_routes.remove(&input_device_id);
                 run_logger::info(
                     "midi",
                     "input_route_disconnected",
@@ -263,7 +261,7 @@ impl MidiManager {
         expected_input_device_name: Option<&str>,
         on_event: Arc<dyn Fn(MidiEvent) + Send + Sync + 'static>,
     ) -> Result<MidiInputRoute> {
-        let mut midi_in = MidiInput::new("MIDIMaster")?;
+        let mut midi_in = MidiInput::new("WolfMIDI")?;
         midi_in.ignore(Ignore::None);
         let (input_port, input_port_name) =
             resolve_input_port(&midi_in, input_device_id, expected_input_device_name)?;
@@ -279,12 +277,13 @@ impl MidiManager {
         let event_device_id = input_device_id.to_string();
         let last_input_seen_at_ms = Arc::new(AtomicU64::new(0));
         let callback_last_input_seen_at_ms = Arc::clone(&last_input_seen_at_ms);
-
         let resync_requested = Arc::new(AtomicBool::new(false));
         let scene_changed = Arc::clone(&resync_requested);
+        let mut cc14_input_state = Cc14InputState::default();
+
         let connection = midi_in.connect(
             &input_port,
-            "midimaster-input",
+            "wolfmidi-input",
             move |_timestamp, message, _| {
                 callback_last_input_seen_at_ms.store(now_epoch_millis(), Ordering::Relaxed);
                 if LOG_MIDI_MESSAGES {
@@ -294,7 +293,7 @@ impl MidiManager {
                     scene_changed.store(true, Ordering::Release);
                     return;
                 }
-                if let Some(event) = parse_midi_message(&event_device_id, message) {
+                for event in cc14_input_state.parse(&event_device_id, message) {
                     log_midi_input_if_needed(&event, message);
                     on_event(event);
                 }

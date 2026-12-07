@@ -2,10 +2,11 @@
 export function createRowNameController({
   beginBindingEdit,
   fallbackNameFor,
-  bindingEdits,
+  finishBindingUiMutation,
   flushPendingRerender,
   getEditingId,
   getPendingFocusId,
+  invoke,
   nameDrafts,
   setEditingId,
   setPendingFocusId,
@@ -81,16 +82,12 @@ export function createRowNameController({
         const draftValue = nameDrafts.get(binding.id);
         const trimmedName = (draftValue ?? nameInput.value).trim();
         nameDrafts.delete(binding.id);
-        const draft = { ...binding, name: trimmedName || fallbackName };
+        binding.name = trimmedName || fallbackName;
         setEditingId(null);
         setPendingFocusId(null);
-        try {
-          await bindingEdits.save(binding, draft);
-        } catch (error) {
-          console.error("Failed to rename binding:", error);
-        } finally {
-          flushPendingRerender({ fallbackRender: true });
-        }
+        await invoke("add_binding", { binding });
+        flushPendingRerender({ fallbackRender: true });
+        finishBindingUiMutation("rename binding");
       });
       nameField = nameInput;
     } else {

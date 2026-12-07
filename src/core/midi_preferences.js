@@ -62,7 +62,6 @@ export function normalizeMidiRoute(source) {
       current.outputDeviceName || current.output_device_name || "",
     ).trim(),
     enabled: current.enabled !== false,
-    ...((current.periodicFeedback ?? current.periodic_feedback) === true && { periodicFeedback: true }),
   };
 }
 
@@ -106,7 +105,6 @@ export function buildPersistedMidiRoutes(routes) {
     input_device_name: route.inputDeviceName || null,
     output_device_name: route.outputDeviceName || null,
     enabled: route.enabled !== false,
-    ...(route.periodicFeedback && { periodic_feedback: true }),
   }));
 }
 
@@ -128,6 +126,48 @@ export function stripUnavailableMidiSuffix(label) {
   return raw.endsWith(" (Unavailable)")
     ? raw.slice(0, -" (Unavailable)".length)
     : raw;
+}
+
+export function applyBindingDeviceMigrations(binding, migrations) {
+  const current = binding && typeof binding === "object" ? binding : {};
+  const applicable = (Array.isArray(migrations) ? migrations : []).filter(
+    (migration) =>
+      String(migration?.bindingId || "") === String(current.id || ""),
+  );
+  if (applicable.length === 0) return binding;
+
+  const migratedDeviceId = (deviceId) => {
+    const value = String(deviceId || "");
+    const migration = applicable.find(
+      (candidate) =>
+        candidate.previousDeviceId && candidate.previousDeviceId === value,
+    );
+    return migration ? migration.deviceId : value;
+  };
+  const migratedControl = (control) =>
+    control && typeof control === "object"
+      ? { ...control, device_id: migratedDeviceId(control.device_id) }
+      : control;
+
+  return {
+    ...current,
+    device_id: migratedDeviceId(current.device_id),
+    mute_control: migratedControl(current.mute_control),
+    assign_control: migratedControl(current.assign_control),
+    indicator_control: migratedControl(current.indicator_control),
+    ...(Array.isArray(current.additional_outputs) ? { additional_outputs: current.additional_outputs.map((output) => ({ ...output, control: migratedControl(output.control) })) } : {}),
+    ...(Array.isArray(current.modifiers)
+      ? {
+          modifiers: current.modifiers.map((item) => ({
+            ...item,
+            control: migratedControl(item.control),
+          })),
+        }
+      : {}),
+    ...("led_control" in current
+      ? { led_control: migratedControl(current.led_control) }
+      : {}),
+  };
 }
 
 function sameInputRouteIdentity(left, right) {

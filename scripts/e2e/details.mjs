@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eventually } from "./desktop.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 const activeBinding = async (app, id) =>
   (await app.invoke("get_active_profile")).bindings.find((b) => b.id === id);
 const configure = async (app, id) => {
+  await showDeviceBindings(app);
   await app.click(
     `[data-binding-id='${id}'] .binding-actions .binding-action:not(.delete)`,
   );
@@ -16,6 +18,7 @@ const save = async (app) => {
   await app.hidden("#binding-config-panel");
 };
 const target = async (app, name) => {
+  await showDeviceBindings(app);
   await app.click(
     "[data-binding-id='editor-hotkey'] .binding-target-dropdown > button > .caret",
   );

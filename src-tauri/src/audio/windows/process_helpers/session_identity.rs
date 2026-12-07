@@ -98,7 +98,7 @@ pub(in crate::audio::windows) fn should_skip_session(
         return true;
     }
 
-    let blocked = ["audiosrv", "audiodg", "midimaster"];
+    let blocked = ["audiosrv", "audiodg", "midimaster", "wolfmidi"];
 
     let mut labels = Vec::new();
     labels.push(canonical_label(friendly_name));

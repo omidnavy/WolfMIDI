@@ -76,24 +76,31 @@ fn set_active_profile_state(
     profile: &Profile,
     restore: bool,
 ) -> Result<(), String> {
+    // Stop automation tied to the outgoing profile before replacing its snapshot.
+    // Unlike application shutdown, this must not close macro admission permanently.
+    state.cancel_active_macros();
     crate::solo::reset_for_profile(app, state)?;
     state
         .profile_target_state
         .lock()
         .map_err(|_| "Lock poisoned")?
         .activate(profile, restore);
-    let previous_bindings = {
+    let (previous_bindings, previous_profile) = {
         let mut active_profile = state
             .active_profile
             .lock()
             .map_err(|_| "Lock poisoned".to_string())?;
+        let previous_profile = active_profile.clone();
         let previous_bindings = active_profile
             .as_ref()
             .map(|profile| profile.bindings.clone())
             .unwrap_or_default();
         *active_profile = Some(AppState::profile_snapshot(profile.clone()));
-        previous_bindings
+        (previous_bindings, previous_profile)
     };
+    if let Some(previous) = previous_profile {
+        crate::runtime_midi::release_profile_translation_holds(previous.profile(), state);
+    }
 
     if let Ok(mut midi) = state.midi.lock() {
         midi.clear_feedback_history();
@@ -104,6 +111,9 @@ fn set_active_profile_state(
     }
 
     if let Ok(mut values) = state.binding_action_values.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.translation_cooldown_last_run.lock() {
         values.clear();
     }
 
@@ -184,6 +194,33 @@ pub fn save_profile(
     create_only: Option<bool>,
 ) -> Result<(), String> {
     profile.normalize_bindings();
+    let mut translation_ids = std::collections::HashSet::with_capacity(profile.translations.len());
+    for translation in &profile.translations {
+        translation.validate()?;
+        if !translation_ids.insert(translation.id.trim().to_string()) {
+            return Err(format!("Duplicate translation ID '{}'. Translation IDs must be unique within a profile.", translation.id));
+        }
+    }
+    if profile.midi_modifiers.len() > 128 {
+        return Err("A profile can contain at most 128 MIDI modifiers.".into());
+    }
+    if profile.midi_input_mutes.len() > 256 {
+        return Err("A profile can contain at most 256 MIDI input mutes.".into());
+    }
+    let mut mute_ids = std::collections::HashSet::with_capacity(profile.midi_input_mutes.len());
+    for mute in &profile.midi_input_mutes {
+        mute.validate()?;
+        if !mute_ids.insert(mute.id.trim().to_string()) {
+            return Err(format!("Duplicate MIDI input mute ID '{}'.", mute.id));
+        }
+    }
+    let mut modifier_ids = std::collections::HashSet::with_capacity(profile.midi_modifiers.len());
+    for modifier in &profile.midi_modifiers {
+        modifier.validate()?;
+        if !modifier_ids.insert(modifier.id.trim().to_string()) {
+            return Err(format!("Duplicate MIDI modifier ID '{}'. Modifier IDs must be unique within a profile.", modifier.id));
+        }
+    }
     normalize_profile_midi_preference(&mut profile);
     let active = state
         .active_profile
@@ -218,8 +255,6 @@ pub fn save_profile(
     Ok(())
 }
 
-/// Update only the supplied preferences. Binding edits, OSD, and captured target state
-/// have independent writers and can change while a renderer save is queued.
 #[tauri::command]
 pub fn update_profile_preferences(
     state: State<AppState>,
@@ -361,5 +396,32 @@ pub fn import_profile_from_file() -> Result<Option<Profile>, String> {
     }
 
     profile.normalize_bindings();
+    let mut translation_ids = std::collections::HashSet::with_capacity(profile.translations.len());
+    for translation in &profile.translations {
+        translation.validate()?;
+        if !translation_ids.insert(translation.id.trim().to_string()) {
+            return Err(format!("Imported profile contains duplicate translation ID '{}'.", translation.id));
+        }
+    }
+    if profile.midi_modifiers.len() > 128 {
+        return Err("Imported profile contains more than 128 MIDI modifiers.".into());
+    }
+    if profile.midi_input_mutes.len() > 256 {
+        return Err("Imported profile contains more than 256 MIDI input mutes.".into());
+    }
+    let mut mute_ids = std::collections::HashSet::with_capacity(profile.midi_input_mutes.len());
+    for mute in &profile.midi_input_mutes {
+        mute.validate()?;
+        if !mute_ids.insert(mute.id.trim().to_string()) {
+            return Err(format!("Imported profile contains duplicate MIDI input mute ID '{}'.", mute.id));
+        }
+    }
+    let mut modifier_ids = std::collections::HashSet::with_capacity(profile.midi_modifiers.len());
+    for modifier in &profile.midi_modifiers {
+        modifier.validate()?;
+        if !modifier_ids.insert(modifier.id.trim().to_string()) {
+            return Err(format!("Imported profile contains duplicate MIDI modifier ID '{}'.", modifier.id));
+        }
+    }
     Ok(Some(profile))
 }

@@ -20,6 +20,7 @@ export function createConnectionsPanelController({
   let connectionsTabsSignature = "";
   let connectionsSidebarListenerBound = false;
   let activeTabId = "installed";
+  let userTabSelectionRevision = 0;
   let mountRunId = 0;
   let navIndicatorRaf = 0;
 
@@ -74,6 +75,12 @@ export function createConnectionsPanelController({
     return active?.dataset?.tab || activeTabId;
   }
 
+  function setActiveTabFromUser(tabId) {
+    if (!tabId) return;
+    userTabSelectionRevision += 1;
+    setActiveTab(tabId);
+  }
+
   function renderPluginTabShell(container, tab) {
     if (!container) return;
     container.innerHTML = `
@@ -84,10 +91,14 @@ export function createConnectionsPanelController({
     const target = container.querySelector('[data-role="custom-content"]');
     try {
       tab.mount(target);
-    } catch {
+    } catch (error) {
+      console.error(`[plugins] connection tab mount failed: ${tab.id}`, error);
       if (target) {
         const empty = document.createElement("div");
         empty.className = "plugins-browser-empty";
+        empty.dataset.role = "connection-tab-mount-error";
+        empty.dataset.pluginId = String(tab.id || "");
+        empty.dataset.error = String(error?.message || error || "Unknown mount error").slice(0, 400);
         empty.textContent = t("plugins.customUiLoadFailed", { name: tab.name });
         target.replaceChildren(empty);
       }
@@ -130,6 +141,7 @@ export function createConnectionsPanelController({
     const options = (opts && typeof opts === "object") ? opts : {};
     const force = Boolean(options.force);
     const requestedTabId = String(options.activeTabId || getCurrentActiveTab() || activeTabId || "installed");
+    const selectionRevisionAtStart = userTabSelectionRevision;
 
     if (!d.connectionsSidebar || !d.connectionsContent) {
       return;
@@ -142,7 +154,7 @@ export function createConnectionsPanelController({
         if (!btn) return;
         const tabId = String(btn.dataset.tab || "");
         if (!tabId) return;
-        setActiveTab(tabId);
+        setActiveTabFromUser(tabId);
       });
     }
 
@@ -181,7 +193,10 @@ export function createConnectionsPanelController({
     });
 
     if (!force && signature === connectionsTabsSignature && d.connectionsSidebar.childElementCount > 0) {
-      setActiveTab(requestedTabId);
+      const latestTabId = userTabSelectionRevision !== selectionRevisionAtStart
+        ? getCurrentActiveTab()
+        : requestedTabId;
+      setActiveTab(latestTabId);
       return;
     }
 
@@ -255,7 +270,7 @@ export function createConnectionsPanelController({
           await pluginsTabs.mountPluginsBrowserTab(pane, {
             view: item.kind === "category" ? item.view : item.id,
             label: item.name,
-            onOpenPluginPanel: (tabId) => setActiveTab(tabId),
+            onOpenPluginPanel: (tabId) => setActiveTabFromUser(tabId),
           });
           if (runId !== mountRunId) return;
         }
@@ -267,7 +282,13 @@ export function createConnectionsPanelController({
     if (runId !== mountRunId) return;
     const validTabIds = new Set(navItems.map((item) => item.tabId));
     const fallbackTabId = navItems[0]?.tabId || "installed";
-    setActiveTab(validTabIds.has(requestedTabId) ? requestedTabId : fallbackTabId);
+    // Tab discovery and plugin mounting are asynchronous. A user may select a
+    // tab while this run is in progress; never overwrite that newer selection
+    // with the stale tab captured before the awaits above.
+    const latestTabId = userTabSelectionRevision !== selectionRevisionAtStart
+      ? getCurrentActiveTab()
+      : requestedTabId;
+    setActiveTab(validTabIds.has(latestTabId) ? latestTabId : fallbackTabId);
     syncNavIndicator();
     requestAnimationFrame(() => {
       indicator.classList.add("is-ready");

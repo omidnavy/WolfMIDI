@@ -15,42 +15,57 @@ import {
 } from "../../../core/binding_model.js";
 
 /** list renderer workflow. */
-export function createListRenderer(dependencies) {
-  const {
-    beginBindingEdit,
-    bindingInteractionTimes,
-    bindingLastValues,
-    bindingMatchesTypeFilter,
-    bindingMuteValues,
-    bindingRenderKey,
-    bindingSearchText,
-    confirmAction,
-    elements,
-    bindingEdits,
-    flushQueuedBindingReveal,
-    focusBindingNameInput,
-    getBindings,
-    getBindingTypeFilter,
-    getEditingId,
-    getMuted,
-    getPendingFocusId,
-    getSearchQuery,
-    invoke,
-    isBindingDragActive,
-    listState,
-    queueBindingsScrollLayoutSync,
-    queueSliderAction,
-    renderedBindings,
-    resolveRenderedBindingVolume,
-    setActionIcon,
-    setEditingId,
-    setMuteButtonState,
-    setSliderVolume,
-    sliderIntentSequenceByBinding,
-    startBindingDrag,
-    t,
-    updateSliderFill,
-  } = dependencies;
+export function createListRenderer({
+  beginBindingEdit,
+  bindingInteractionTimes,
+  bindingLastValues,
+  bindingMatchesTypeFilter,
+  bindingMuteValues,
+  bindingRenderKey,
+  bindingSearchText,
+  buildTarget,
+  buttonUsesPressReleaseCommand,
+  buttonVisualActive,
+  confirmAction,
+  elements,
+  fallbackNameFor,
+  finishBindingUiMutation,
+  flushPendingRerender,
+  flushQueuedBindingReveal,
+  focusBindingNameInput,
+  getBindings,
+  getBindingTypeFilter,
+  getEditingId,
+  getMuted,
+  getPendingFocusId,
+  getSearchQuery,
+  getVol,
+  invoke,
+  isBindingDragActive,
+  listState,
+  nameDrafts,
+  onBindingsRendered,
+  openConfigModal,
+  pulseMomentaryValue,
+  queueBindingsScrollLayoutSync,
+  queueSliderAction,
+  renderedBindings,
+  resolveRenderedBindingVolume,
+  setActionIcon,
+  setBindings,
+  setEditingId,
+  setMuteButtonState,
+  setPendingFocusId,
+  setSliderVolume,
+  showMacroAlreadyConfiguredError,
+  showSoundboardAlreadyConfiguredError,
+  showSpecialActionConflictError,
+  sliderIntentSequenceByBinding,
+  startBindingDrag,
+  startHotkeyLearn,
+  t,
+  updateSliderFill,
+}) {
   // Row listeners survive filtering; read the current ordering when a drag starts.
   let visibleBindingIds = [];
 
@@ -111,7 +126,7 @@ export function createListRenderer(dependencies) {
       elements.bindingsContainer.replaceChildren(empty);
       restoreElementScroll(elements.bindingsContainer, scrollPosition);
       queueBindingsScrollLayoutSync();
-
+      onBindingsRendered?.();
       return;
     }
 
@@ -144,8 +159,13 @@ export function createListRenderer(dependencies) {
           nextRows.push(previous.item);
           return;
         }
-        const item = document.getElementById("binding-list-row-template").content.firstElementChild.cloneNode(true);
+        const item = document.createElement("div");
+        item.className = "list-item binding-item";
         item.__bindingRenderKey = renderKey;
+
+        const row = document.createElement("div");
+        row.className = "binding-row";
+
         item.dataset.index = index;
         item.dataset.visibleIndex = String(visibleIndex);
         item.dataset.bindingId = bindingId;
@@ -153,9 +173,15 @@ export function createListRenderer(dependencies) {
 
         const { nameInput, nameField } = createRowName(binding, index);
 
-        const rowNumber = item.querySelector(".binding-drag");
+        const rowNumber = document.createElement("button");
+        rowNumber.type = "button";
+        rowNumber.className = "binding-index binding-drag";
         rowNumber.title = t("bindings.dragToReorder");
-        rowNumber.setAttribute("aria-label", rowNumber.title);
+        rowNumber.setAttribute("aria-label", t("bindings.dragToReorder"));
+        const dragGrip = document.createElement("span");
+        dragGrip.className = "drag-grip";
+        dragGrip.setAttribute("aria-hidden", "true");
+        rowNumber.appendChild(dragGrip);
         rowNumber.addEventListener("pointerdown", (event) => {
           event.preventDefault();
           rowNumber.setPointerCapture(event.pointerId);
@@ -261,7 +287,12 @@ export function createListRenderer(dependencies) {
           }
         });
 
-        const editButton = item.querySelector(".binding-action");
+        const actions = document.createElement("div");
+        actions.className = "binding-actions";
+
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.className = "binding-action";
         setActionIcon(
           editButton,
           "edit",
@@ -271,7 +302,9 @@ export function createListRenderer(dependencies) {
           beginBindingEdit(binding.id);
         });
 
-        const deleteButton = item.querySelector(".binding-action.delete");
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.className = "binding-action delete";
         setActionIcon(deleteButton, "delete", t("bindings.deleteBinding"));
         deleteButton.addEventListener("click", async () => {
           const confirmed = await confirmAction({
@@ -285,13 +318,20 @@ export function createListRenderer(dependencies) {
             return;
           }
           try {
-            await bindingEdits.remove(binding);
+            await invoke("remove_binding", { binding });
+            const next = getBindings();
+            const currentIndex = next.findIndex((candidate) => candidate.id === binding.id);
+            if (currentIndex >= 0) next.splice(currentIndex, 1);
+            setBindings(next);
             renderBindings();
+            finishBindingUiMutation("delete binding");
           } catch (err) {
             console.error("Failed to remove binding:", err);
           }
         });
 
+        actions.appendChild(editButton);
+        actions.appendChild(deleteButton);
 
         const valueGroup = createRowValue(
           binding,
@@ -302,7 +342,13 @@ export function createListRenderer(dependencies) {
           isMuted,
         );
 
-        rowNumber.after(nameField, modeDropdown, targetSelect, valueGroup);
+        row.appendChild(rowNumber);
+        row.appendChild(nameField);
+        row.appendChild(modeDropdown);
+        row.appendChild(targetSelect);
+        row.appendChild(valueGroup);
+        row.appendChild(actions);
+        item.appendChild(row);
         nextRows.push(item);
 
         if (nameInput && shouldRestoreEditingFocus && String(binding.id) === String(editingIdAtRenderStart)) {
@@ -340,11 +386,10 @@ export function createListRenderer(dependencies) {
             return;
           }
           try {
-            await bindingEdits.remove(binding);
-            renderBindings();
-          } catch (error) {
-            console.error("Failed to remove broken binding:", error);
-          }
+            await invoke("remove_binding", { binding });
+          } catch {}
+          renderBindings();
+          finishBindingUiMutation("delete broken binding");
         };
         errorItem.appendChild(delBtn);
 
@@ -374,16 +419,59 @@ export function createListRenderer(dependencies) {
 
     queueBindingsScrollLayoutSync();
     flushQueuedBindingReveal();
-
+    onBindingsRendered?.();
   }
 
-  const { createRowName } = createRowNameController(dependencies);
+  const { createRowName } = createRowNameController({
+    beginBindingEdit,
+    fallbackNameFor,
+    finishBindingUiMutation,
+    flushPendingRerender,
+    getEditingId,
+    getPendingFocusId,
+    invoke,
+    nameDrafts,
+    setEditingId,
+    setPendingFocusId,
+    t,
+  });
 
-  const { createRowMode } = createRowModeController({ ...dependencies, renderBindings });
+  const { createRowMode } = createRowModeController({
+    finishBindingUiMutation,
+    invoke,
+    renderBindings,
+    t,
+  });
 
-  const { createRowTarget } = createRowTargetController({ ...dependencies, renderBindings });
+  const { createRowTarget } = createRowTargetController({
+    bindingLastValues,
+    bindingMuteValues,
+    buildTarget,
+    finishBindingUiMutation,
+    getMuted,
+    getVol,
+    invoke,
+    openConfigModal,
+    renderBindings,
+    renderedBindings,
+    setMuteButtonState,
+    setSliderVolume,
+    showMacroAlreadyConfiguredError,
+    showSoundboardAlreadyConfiguredError,
+    showSpecialActionConflictError,
+    startHotkeyLearn,
+  });
 
-  const { createRowValue } = createRowValueController(dependencies);
+  const { createRowValue } = createRowValueController({
+    bindingInteractionTimes,
+    bindingLastValues,
+    buttonUsesPressReleaseCommand,
+    buttonVisualActive,
+    invoke,
+    openConfigModal,
+    pulseMomentaryValue,
+    t,
+  });
 
   return { renderBindings };
 }

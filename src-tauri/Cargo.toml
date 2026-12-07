@@ -1,10 +1,10 @@
 [package]
-name = "midimaster"
+name = "wolfmidi"
 version = "4.9.14"
 edition = "2021"
-default-run = "midimaster"
+default-run = "wolfmidi"
 license = "MIT"
-repository = "https://github.com/prgmitchell/MIDIMaster"
+repository = "https://github.com/omidnavy/WolfMIDI"
 description = "Bind MIDI controls to system audio, devices, and plugin integrations"
 
 [features]
@@ -64,13 +64,15 @@ url = "2.5"
 zip = { version = "9.3", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 hex = "0.4"
-ed25519-dalek = "3"
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 rand = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 semver = "1"
 rfd = "0.15"
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "symphonia-flac", "symphonia-mp3", "symphonia-aac", "symphonia-isomp4", "symphonia-ogg", "symphonia-vorbis", "symphonia-pcm", "symphonia-wav"] }
 ringbuf = "0.5"
+# Sandboxed embedded scripting for user-authored MIDI translation actions.
+rhai = { version = "1.23", default-features = false, features = ["std", "sync", "no_module"] }
 
 [target.'cfg(windows)'.dependencies]
 libloading = "0.8"

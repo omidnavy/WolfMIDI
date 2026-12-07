@@ -133,6 +133,14 @@ fn clean_option(value: Option<String>) -> Option<String> {
 pub struct Profile {
     pub name: String,
     pub bindings: Vec<Binding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub translations: Vec<super::MidiTranslation>,
+    /// Ordered MIDI preprocessing rules for the translation engine only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub midi_modifiers: Vec<super::MidiModifier>,
+    /// Profile-level signal mutes; matching hardware events never reach any binding path.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub midi_input_mutes: Vec<super::MidiInputMute>,
     #[serde(default)]
     pub osd_settings: OsdSettings,
     #[serde(default)]

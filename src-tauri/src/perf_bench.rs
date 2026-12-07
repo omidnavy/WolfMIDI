@@ -95,7 +95,7 @@ pub fn count_integration_targets(profile: &Profile) -> usize {
 pub fn enqueue_and_drain(events: &[MidiEvent]) -> usize {
     let mut queue = MidiEventQueue::new(256, 512);
     for event in events {
-        queue.enqueue(event.clone());
+        queue.enqueue_with_preserve(event.clone(), false);
     }
     queue.drain().len()
 }
@@ -114,7 +114,7 @@ pub fn enqueue_log_records(record_count: usize) {
     static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
     let log_dir = LOG_DIR.get_or_init(|| {
         let path = std::env::temp_dir().join(format!(
-            "midimaster-criterion-log-{}",
+            "wolfmidi-criterion-log-{}",
             uuid::Uuid::new_v4().simple()
         ));
         crate::run_logger::init(&path).expect("initialize benchmark logger");

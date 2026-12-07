@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MIDIMaster",
-  "identifier": "com.midimaster.midimaster",
+  "productName": "WolfMIDI",
+  "identifier": "com.wolfmidi.desktop",
   "build": {
     "beforeDevCommand": "",
     "beforeBuildCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/virtual-audio/Build-VirtualAudio.ps1 -Configuration Release",
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "MIDIMaster",
+        "title": "WolfMIDI",
         "width": 1480,
         "height": 820,
         "minWidth": 1280,
@@ -27,8 +27,13 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": false,
-    "targets": ["nsis"],
-    "icon": ["icons/MIDIMaster.png", "icons/icon.ico"],
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/WolfMIDI.png",
+      "icons/WolfMIDI.ico"
+    ],
     "resources": {
       "../virtual-audio/dist": "virtual-audio"
     },
@@ -41,9 +46,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENDMjhDRTRENDZFOTRDMEIKUldRTFRPbEdUYzRvek5vSHVhaTR1d3ZRTytoM3pwNjhnbUs5bHVDZVhua2JNTFZRdHV1dDUvOUgK",
-      "endpoints": [
-        "https://updates.midimaster.app/latest.json"
-      ],
+      "endpoints": [],
       "windows": {
         "installMode": "passive"
       }

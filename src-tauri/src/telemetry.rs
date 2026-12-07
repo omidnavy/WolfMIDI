@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 
-pub const MIDI_DEVICE_INVENTORY_ENDPOINT: &str =
-    "https://telemetry.midimaster.app/v1/midi-device-inventory";
+// No upstream MIDIMaster telemetry endpoint is inherited by WolfMIDI.
+// Set a Wolf-owned endpoint only after its privacy notice and service are ready.
+pub const MIDI_DEVICE_INVENTORY_ENDPOINT: &str = "";
 pub const MIDI_DEVICE_INVENTORY_SCHEMA_VERSION: u32 = 1;
 pub const MIDI_DEVICE_INVENTORY_NOTICE_VERSION: u32 = 1;
 
@@ -65,6 +66,11 @@ pub enum MidiDeviceInventorySubmissionDecision {
 pub fn midi_device_inventory_preflight(
     settings: &AppSettings,
 ) -> Option<MidiDeviceInventorySubmissionDecision> {
+    if MIDI_DEVICE_INVENTORY_ENDPOINT.is_empty() {
+        return Some(MidiDeviceInventorySubmissionDecision::Skip {
+            reason: "endpoint_not_configured",
+        });
+    }
     if settings.midi_device_inventory_consent != MidiDeviceInventoryConsent::Enabled {
         return Some(MidiDeviceInventorySubmissionDecision::Skip {
             reason: "consent_not_enabled",
@@ -130,6 +136,9 @@ pub fn midi_device_inventory_submission_decision(
 pub fn post_midi_device_inventory_payload(
     payload: &MidiDeviceInventoryPayload,
 ) -> Result<(), String> {
+    if MIDI_DEVICE_INVENTORY_ENDPOINT.is_empty() {
+        return Err("WolfMIDI device-inventory telemetry is not configured.".to_string());
+    }
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(TELEMETRY_TIMEOUT_SECS))
         .build();

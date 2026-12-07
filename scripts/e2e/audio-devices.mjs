@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { eventually } from "./desktop.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 export const audioDevices = [
   [
     "one MIDI button switches audio devices in both directions and preserves its saved selection",
     async (app) => {
+      await showDeviceBindings(app);
       const original = await app.invoke("get_active_profile");
       const fixturePath = join(app.data, "e2e-audio.json");
       const device = (id, display_name, is_default = false) => ({

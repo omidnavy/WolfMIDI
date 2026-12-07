@@ -317,7 +317,7 @@ pub fn apply_special_button_action(
                         "reason": "open_application_path_missing",
                         "binding_id": binding.id,
                         "title": "Application Not Found",
-                        "message": format!("MIDIMaster couldn't find \"{}\". Re-select the .exe path in this binding.", display),
+                        "message": format!("WolfMIDI couldn't find \"{}\". Re-select the .exe path in this binding.", display),
                     }),
                 );
                 return true;
@@ -343,7 +343,7 @@ pub fn apply_special_button_action(
                             "reason": "open_application_launch_failed",
                             "binding_id": binding.id,
                             "title": "Launch Failed",
-                            "message": format!("MIDIMaster couldn't open this application: {}", err),
+                            "message": format!("WolfMIDI couldn't open this application: {}", err),
                         }),
                     );
                 }

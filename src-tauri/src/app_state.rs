@@ -13,9 +13,10 @@ use crate::profile_store::ProfileStore;
 use crate::run_logger;
 use crate::soundboard::SoundboardService;
 use crate::virtual_audio::VirtualAudioRuntime;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
@@ -77,6 +78,33 @@ pub(crate) fn focused_application_name() -> Option<String> {
     None
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) fn application_is_running(executable: &str) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let wanted = std::path::Path::new(executable.trim())
+        .file_name().and_then(|name| name.to_str()).unwrap_or(executable.trim());
+    if wanted.is_empty() { return false; }
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false; };
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = false;
+        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
+        while more {
+            let end = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
+            if String::from_utf16_lossy(&entry.szExeFile[..end]).eq_ignore_ascii_case(wanted) { found = true; break; }
+            more = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+        found
+    }
+}
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn application_is_running(_executable: &str) -> bool { false }
+
 pub(crate) struct AppState {
     pub(crate) audio: Box<dyn AudioBackend>,
     pub(crate) audio_feedback: Mutex<crate::audio_feedback::AudioFeedbackState>,
@@ -90,9 +118,25 @@ pub(crate) struct AppState {
     pub(crate) binding_state: Arc<Mutex<HashMap<BindingKey, BindingState>>>,
     pub(crate) feedback_values: Arc<Mutex<HashMap<BindingKey, f32>>>,
     pub(crate) binding_action_values: Arc<Mutex<HashMap<BindingKey, f32>>>,
+    pub(crate) translation_last_bands: Mutex<HashMap<String, usize>>,
+    pub(crate) translation_last_input_values: Mutex<HashMap<String, u16>>,
+    pub(crate) translation_app_cache: Mutex<HashMap<String, (bool, Instant)>>,
+    pub(crate) translation_focus_cache: Mutex<Option<(Option<String>, Instant)>>,
+    pub(crate) translation_action_last_run: Mutex<HashMap<String, Instant>>,
+    /// Last accepted execution time for each translation's configurable cooldown.
+    pub(crate) translation_cooldown_last_run: Mutex<HashMap<String, Instant>>,
+    /// Global rolling-window budget for external script process launches.
+    pub(crate) translation_script_launches: Mutex<VecDeque<Instant>>,
+    /// Higher-throughput global budget for in-process embedded script executions.
+    pub(crate) embedded_script_runs: Mutex<VecDeque<Instant>>,
+    pub(crate) running_translation_sequences: Arc<Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>>,
+    /// Translation owners currently holding each synthetic mouse button.
+    pub(crate) mouse_button_holds: Mutex<HashMap<model::MouseButton, std::collections::HashSet<String>>>,
     pub(crate) integration_connection_states: Mutex<HashMap<String, bool>>,
     pub(crate) activity_button_light_generations: Arc<Mutex<HashMap<BindingKey, u64>>>,
-    pub(crate) running_macros: Arc<Mutex<std::collections::HashSet<String>>>,
+    pub(crate) running_macros: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    /// Once shutdown begins, reject any new macro workers before they can race cleanup.
+    pub(crate) macros_shutdown: AtomicBool,
     pub(crate) soundboard: Arc<SoundboardService>,
     pub(crate) virtual_audio: Arc<VirtualAudioRuntime>,
     pub(crate) last_mute_input_active: Mutex<HashMap<BindingKey, bool>>,
@@ -109,6 +153,25 @@ pub(crate) struct AppState {
 
 pub(crate) struct FeedbackSyncSnapshot {
     pub(crate) focused_session: Option<model::SessionInfo>,
+}
+
+fn cancel_macro_workers(running: &Mutex<HashMap<String, Arc<AtomicBool>>>) {
+    if let Ok(workers) = running.lock() {
+        for cancellation in workers.values() {
+            cancellation.store(true, Ordering::Release);
+        }
+    }
+}
+
+fn cancel_translation_sequence_workers(
+    running: &Mutex<HashMap<String, Arc<AtomicBool>>>,
+) {
+    let active = running.lock().ok()
+        .map(|mut workers| std::mem::take(&mut *workers))
+        .unwrap_or_default();
+    for cancellation in active.into_values() {
+        cancellation.store(true, Ordering::Release);
+    }
 }
 
 impl AppState {
@@ -148,9 +211,20 @@ impl AppState {
             feedback_values: Arc::new(Mutex::new(HashMap::new())),
             audio_feedback: Mutex::new(Default::default()),
             binding_action_values: Arc::new(Mutex::new(HashMap::new())),
+            translation_last_bands: Mutex::new(HashMap::new()),
+            translation_last_input_values: Mutex::new(HashMap::new()),
+            translation_app_cache: Mutex::new(HashMap::new()),
+            translation_focus_cache: Mutex::new(None),
+            translation_action_last_run: Mutex::new(HashMap::new()),
+            translation_cooldown_last_run: Mutex::new(HashMap::new()),
+            translation_script_launches: Mutex::new(VecDeque::new()),
+            embedded_script_runs: Mutex::new(VecDeque::new()),
+            running_translation_sequences: Arc::new(Mutex::new(HashMap::new())),
+            mouse_button_holds: Mutex::new(HashMap::new()),
             integration_connection_states: Mutex::new(HashMap::new()),
             activity_button_light_generations: Arc::new(Mutex::new(HashMap::new())),
-            running_macros: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            running_macros: Arc::new(Mutex::new(HashMap::new())),
+            macros_shutdown: AtomicBool::new(false),
             soundboard,
             virtual_audio,
             last_mute_input_active: Mutex::new(HashMap::new()),
@@ -681,6 +755,28 @@ impl AppState {
         FeedbackSyncSnapshot { focused_session }
     }
 
+    /// Signal every active MIDI key sequence to stop. Sequence workers check this
+    /// between keypresses and during interruptible delays.
+    pub(crate) fn cancel_running_translation_sequences(&self) {
+        cancel_translation_sequence_workers(&self.running_translation_sequences);
+    }
+
+    /// Cancel macros owned by the currently active profile without permanently
+    /// closing macro admission. Profile replacement uses this so old-profile
+    /// automation cannot continue operating on the newly selected profile.
+    pub(crate) fn cancel_active_macros(&self) {
+        cancel_macro_workers(&self.running_macros);
+    }
+
+    /// Signal every active macro to stop and permanently reject new macro workers.
+    /// Macro workers observe cancellation between steps and during interruptible waits.
+    pub(crate) fn cancel_running_macros(&self) {
+        // Publish shutdown before taking the registry lock. A concurrent starter either
+        // inserts first (and is then cancelled below) or observes this flag under lock.
+        self.macros_shutdown.store(true, Ordering::Release);
+        self.cancel_active_macros();
+    }
+
     pub(crate) fn send_idle_button_light_feedback_values(&self, profile: &Profile) {
         self.cancel_activity_button_light_holds();
 
@@ -729,5 +825,54 @@ impl AppState {
                 &format!("assign_idle:{}", binding.id),
             );
         }
+    }
+}
+
+
+#[cfg(test)]
+mod translation_sequence_shutdown_tests {
+    use super::cancel_translation_sequence_workers;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn shutdown_cancels_and_removes_all_registered_sequences() {
+        let first = Arc::new(AtomicBool::new(false));
+        let second = Arc::new(AtomicBool::new(false));
+        let running = Mutex::new(HashMap::from([
+            ("first".to_string(), first.clone()),
+            ("second".to_string(), second.clone()),
+        ]));
+
+        cancel_translation_sequence_workers(&running);
+
+        assert!(first.load(Ordering::Acquire));
+        assert!(second.load(Ordering::Acquire));
+        assert!(running.lock().unwrap().is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod macro_profile_replacement_tests {
+    use super::cancel_macro_workers;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn profile_replacement_cancels_existing_macros_without_closing_admission() {
+        let cancellation = Arc::new(AtomicBool::new(false));
+        let running = Mutex::new(HashMap::from([
+            ("old-profile-macro".to_string(), cancellation.clone()),
+        ]));
+
+        cancel_macro_workers(&running);
+
+        assert!(cancellation.load(Ordering::Acquire));
+        let registry = running.lock().unwrap();
+        assert!(registry.contains_key("old-profile-macro"));
+        assert_eq!(registry.len(), 1);
     }
 }

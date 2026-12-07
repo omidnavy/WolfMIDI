@@ -178,6 +178,11 @@ async fn stop_background_tasks(app: &AppHandle) {
 
 fn stop_managed_resources(app: &AppHandle) {
     let state = app.state::<AppState>();
+    state.cancel_running_macros();
+    state.cancel_running_translation_sequences();
+    if let Some(profile) = state.active_profile.lock().ok().and_then(|profile| profile.clone()) {
+        crate::runtime_midi::release_profile_translation_holds(profile.profile(), &state);
+    }
     if let Some(profile) = state
         .active_profile
         .lock()
@@ -234,6 +239,11 @@ fn stop_managed_resources(app: &AppHandle) {
 
 fn stop_managed_resources_best_effort(app: &AppHandle) {
     let state = app.state::<AppState>();
+    state.cancel_running_macros();
+    state.cancel_running_translation_sequences();
+    if let Some(profile) = state.active_profile.try_lock().ok().and_then(|profile| profile.clone()) {
+        crate::runtime_midi::release_profile_translation_holds(profile.profile(), &state);
+    }
     state.soundboard.stop_all();
     state.virtual_audio.stop();
     state.cancel_activity_button_light_holds();
@@ -387,7 +397,7 @@ pub(crate) fn prepare_for_updater_exit(app: &AppHandle) {
     let (completion_tx, completion_rx) = std::sync::mpsc::sync_channel(1);
     let cleanup_app = app.clone();
     let worker = std::thread::Builder::new()
-        .name("midimaster-updater-cleanup".to_string())
+        .name("wolfmidi-updater-cleanup".to_string())
         .spawn(move || {
             tauri::async_runtime::block_on(perform_cleanup_with_deadline(cleanup_app.clone()));
             cleanup_app.state::<ShutdownCoordinator>().mark_complete();

@@ -1,4 +1,7 @@
 use crate::model::{self, LearnedControl};
+use std::collections::HashMap;
+#[cfg(target_os = "windows")]
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Debug, Clone)]
 pub(crate) struct LearnCandidate {
@@ -90,11 +93,11 @@ fn key_name_to_vk(name: &str) -> Option<u16> {
     }
 }
 
-fn hotkey_vk_is_modifier(vk: u16) -> bool {
+pub(crate) fn hotkey_vk_is_modifier(vk: u16) -> bool {
     matches!(vk, 0x10 | 0x11 | 0x12 | 0x5B)
 }
 
-fn normalize_hotkey_vks(keys: &[String]) -> (Vec<u16>, Vec<String>) {
+pub(crate) fn normalize_hotkey_vks(keys: &[String]) -> (Vec<u16>, Vec<String>) {
     let mut modifiers: Vec<u16> = Vec::new();
     let mut primaries: Vec<u16> = Vec::new();
     let mut unmapped: Vec<String> = Vec::new();
@@ -124,7 +127,7 @@ fn normalize_hotkey_vks(keys: &[String]) -> (Vec<u16>, Vec<String>) {
     (modifiers, unmapped)
 }
 
-fn hotkey_input_vk(vk: u16) -> u16 {
+pub(crate) fn hotkey_input_vk(vk: u16) -> u16 {
     match vk {
         // Prefer left-side modifiers when a browser-captured hotkey stores
         // generic modifier names. Some global listeners distinguish them.
@@ -221,7 +224,7 @@ pub(crate) fn send_media_key(vk: u16) {
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn send_hotkey(keys: &[String]) {
+pub(crate) fn send_hotkey_with_timing(keys: &[String], stage_ms: u64, hold_ms: u64) {
     use crate::run_logger;
     use std::thread;
     use std::time::Duration;
@@ -288,9 +291,6 @@ pub(crate) fn send_hotkey(keys: &[String]) {
             }
         }
     }
-
-    const HOTKEY_STAGE_MS: u64 = 12;
-    const HOTKEY_HOLD_MS: u64 = 80;
 
     let (vks, unmapped) = normalize_hotkey_vks(keys);
     if !unmapped.is_empty() {
@@ -362,14 +362,118 @@ pub(crate) fn send_hotkey(keys: &[String]) {
         .map(|key| key_input(key, true))
         .collect::<Vec<_>>();
 
+    // MIDI translation bursts can contain dozens of identical key triggers.
+    // In the zero-delay mode, put the entire chord lifecycle into one ordered
+    // SendInput call. This avoids sleeping and prevents unrelated input from
+    // interleaving between modifier/key down and up events.
+    if stage_ms == 0 && hold_ms == 0 {
+        let mut events = Vec::with_capacity(
+            modifier_down_events.len()
+                + primary_down_events.len()
+                + primary_up_events.len()
+                + modifier_up_events.len(),
+        );
+        events.extend(modifier_down_events);
+        events.extend(primary_down_events);
+        events.extend(primary_up_events);
+        events.extend(modifier_up_events);
+        send_input_batch(&events, "translation_hotkey_send_partial");
+        return;
+    }
+
     send_input_batch(&modifier_down_events, "hotkey_modifier_down_partial");
-    thread::sleep(Duration::from_millis(HOTKEY_STAGE_MS));
+    if !modifier_down_events.is_empty() && stage_ms > 0 {
+        thread::sleep(Duration::from_millis(stage_ms));
+    }
     send_input_batch(&primary_down_events, "hotkey_primary_down_partial");
-    thread::sleep(Duration::from_millis(HOTKEY_HOLD_MS));
+    if hold_ms > 0 {
+        thread::sleep(Duration::from_millis(hold_ms));
+    }
     send_input_batch(&primary_up_events, "hotkey_primary_up_partial");
-    thread::sleep(Duration::from_millis(HOTKEY_STAGE_MS));
+    if !modifier_up_events.is_empty() && stage_ms > 0 {
+        thread::sleep(Duration::from_millis(stage_ms));
+    }
     send_input_batch(&modifier_up_events, "hotkey_modifier_up_partial");
 }
+
+#[cfg(target_os = "windows")]
+pub(crate) fn send_hotkey(keys: &[String]) {
+    // Preserve the more conservative timing used by ordinary hardware bindings.
+    send_hotkey_with_timing(keys, 12, 80);
+}
+
+// Multiple translations can legitimately hold the same modifier/key at once.
+// Track ownership by virtual-key code so one translation releasing its chord
+// cannot release a key that another active translation still owns.
+fn held_key_reference_transition(counts: &mut HashMap<u16, usize>, vk: u16, pressed: bool) -> bool {
+    if pressed {
+        let count = counts.entry(vk).or_insert(0);
+        let should_send_down = *count == 0;
+        *count = count.saturating_add(1);
+        should_send_down
+    } else {
+        match counts.get(&vk).copied() {
+            Some(count) if count > 1 => {
+                counts.insert(vk, count - 1);
+                false
+            }
+            Some(_) => {
+                counts.remove(&vk);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn send_key_chord_state(keys: &[String], pressed: bool) {
+    use crate::run_logger;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_KEYUP, VIRTUAL_KEY,
+    };
+    static HELD_KEYS: OnceLock<Mutex<HashMap<u16, usize>>> = OnceLock::new();
+    let (vks, unmapped) = normalize_hotkey_vks(keys);
+    if !unmapped.is_empty() {
+        run_logger::warn("translations", "held_key_unmapped", &format!("keys={}", unmapped.join("+")));
+    }
+    if vks.is_empty() { return; }
+
+    let Some(mut counts) = HELD_KEYS.get_or_init(|| Mutex::new(HashMap::new())).lock().ok() else {
+        run_logger::warn("translations", "held_key_state_unavailable", "key state lock poisoned");
+        return;
+    };
+    let ordered: Vec<u16> = if pressed { vks } else { let mut reversed = vks; reversed.reverse(); reversed };
+    let mut transitioned_vks = Vec::new();
+    let inputs: Vec<INPUT> = ordered.into_iter().filter_map(|vk| {
+        if !held_key_reference_transition(&mut counts, vk, pressed) { return None; }
+        transitioned_vks.push(vk);
+        Some(INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk), wScan: 0,
+                dwFlags: if pressed { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP },
+                time: 0, dwExtraInfo: 0,
+            } },
+        })
+    }).collect();
+    if inputs.is_empty() { return; }
+    unsafe {
+        let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize;
+        if sent != inputs.len() {
+            run_logger::warn("translations", "held_key_send_partial", &format!("sent={} expected={}", sent, inputs.len()));
+            // SendInput reports a prefix count. Roll back state transitions for
+            // the unsent suffix so a later release can still repair held state.
+            for vk in transitioned_vks.iter().skip(sent.min(transitioned_vks.len())) {
+                let _ = held_key_reference_transition(&mut counts, *vk, !pressed);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn send_key_chord_state(_keys: &[String], _pressed: bool) {}
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn send_media_key(_vk: u16) {
@@ -407,4 +511,161 @@ pub(crate) fn classify_learned_control(candidate: &LearnCandidate) -> LearnedCon
         }
     };
     learned
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn send_mouse_wheel(axis: crate::model::MouseAxis, delta: i32) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL,
+        MOUSEINPUT,
+    };
+    if delta == 0 { return; }
+    let flags = match axis {
+        crate::model::MouseAxis::Vertical => MOUSEEVENTF_WHEEL,
+        crate::model::MouseAxis::Horizontal => MOUSEEVENTF_HWHEEL,
+    };
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT {
+            dx: 0, dy: 0, mouseData: delta as u32, dwFlags: flags,
+            time: 0, dwExtraInfo: 0,
+        } },
+    };
+    unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32); }
+}
+
+/// Convert a normalized control value to the 0..65535 absolute mouse range.
+pub(crate) fn normalized_mouse_absolute(value: f32) -> i32 {
+    (value.clamp(0.0, 1.0) * 65_535.0).round() as i32
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn send_mouse_position(axis: crate::model::MouseAxis, value: f32) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE,
+        MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN};
+    let normalized = normalized_mouse_absolute(value);
+    let (dx, dy) = match axis {
+        crate::model::MouseAxis::Horizontal => (normalized, 0),
+        crate::model::MouseAxis::Vertical => (0, normalized),
+    };
+    // MOUSEEVENTF_VIRTUALDESK makes 0..65535 span all monitors, including
+    // monitors positioned left/above the primary display.
+    let width = unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) };
+    let height = unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+    if width <= 0 || height <= 0 { return; }
+    // The untouched axis must retain the current cursor coordinate. Query it
+    // through GetCursorPos and normalize against the virtual desktop bounds.
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+    let mut point = POINT::default();
+    if unsafe { GetCursorPos(&mut point) }.is_err() { return; }
+    let left = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+    let top = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
+    let current_x = (((point.x - left).clamp(0, width - 1) as f64 / (width - 1).max(1) as f64) * 65_535.0).round() as i32;
+    let current_y = (((point.y - top).clamp(0, height - 1) as f64 / (height - 1).max(1) as f64) * 65_535.0).round() as i32;
+    let (dx, dy) = match axis {
+        crate::model::MouseAxis::Horizontal => (dx, current_y),
+        crate::model::MouseAxis::Vertical => (current_x, dy),
+    };
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT {
+            dx, dy, mouseData: 0,
+            dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            time: 0, dwExtraInfo: 0,
+        } },
+    };
+    unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32); }
+}
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn send_mouse_position(_axis: crate::model::MouseAxis, _value: f32) {}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn send_mouse_move(axis: crate::model::MouseAxis, delta: i32) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT};
+    if delta == 0 { return; }
+    let (dx, dy) = match axis { crate::model::MouseAxis::Horizontal => (delta, 0), crate::model::MouseAxis::Vertical => (0, delta) };
+    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 } } };
+    unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32); }
+}
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn send_mouse_move(_axis: crate::model::MouseAxis, _delta: i32) {}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn send_mouse_button(button: crate::model::MouseButton, pressed: bool) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP};
+    let flags = match (button, pressed) {
+        (crate::model::MouseButton::Left, true) => MOUSEEVENTF_LEFTDOWN,
+        (crate::model::MouseButton::Left, false) => MOUSEEVENTF_LEFTUP,
+        (crate::model::MouseButton::Right, true) => MOUSEEVENTF_RIGHTDOWN,
+        (crate::model::MouseButton::Right, false) => MOUSEEVENTF_RIGHTUP,
+        (crate::model::MouseButton::Middle, true) => MOUSEEVENTF_MIDDLEDOWN,
+        (crate::model::MouseButton::Middle, false) => MOUSEEVENTF_MIDDLEUP,
+        (crate::model::MouseButton::X1, true) => MOUSEEVENTF_XDOWN,
+        (crate::model::MouseButton::X1, false) => MOUSEEVENTF_XUP,
+        (crate::model::MouseButton::X2, true) => MOUSEEVENTF_XDOWN,
+        (crate::model::MouseButton::X2, false) => MOUSEEVENTF_XUP,
+    };
+    // XBUTTON1/XBUTTON2 are mouseData values, not MOUSEEVENTF flags.
+    let mouse_data = match button {
+        crate::model::MouseButton::X1 => 0x0001,
+        crate::model::MouseButton::X2 => 0x0002,
+        _ => 0,
+    };
+    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: mouse_data, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32); }
+}
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn send_mouse_button(_button: crate::model::MouseButton, _pressed: bool) {}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn send_mouse_wheel(_axis: crate::model::MouseAxis, _delta: i32) {}
+
+#[cfg(test)]
+mod tests {
+    use super::{held_key_reference_transition, normalized_mouse_absolute};
+    use std::collections::HashMap;
+
+    #[test]
+    fn absolute_mouse_range_clamps_and_scales() {
+        assert_eq!(normalized_mouse_absolute(-1.0), 0);
+        assert_eq!(normalized_mouse_absolute(0.5), 32768);
+        assert_eq!(normalized_mouse_absolute(2.0), 65535);
+    }
+
+    #[test]
+    fn shared_key_is_released_only_after_last_owner_releases() {
+        let mut counts = HashMap::new();
+        assert!(held_key_reference_transition(&mut counts, 0x11, true));
+        assert!(!held_key_reference_transition(&mut counts, 0x11, true));
+        assert!(!held_key_reference_transition(&mut counts, 0x11, false));
+        assert_eq!(counts.get(&0x11), Some(&1));
+        assert!(held_key_reference_transition(&mut counts, 0x11, false));
+        assert!(!counts.contains_key(&0x11));
+    }
+
+    #[test]
+    fn unmatched_release_does_not_emit_key_up() {
+        let mut counts = HashMap::new();
+        assert!(!held_key_reference_transition(&mut counts, 0x20, false));
+        assert!(counts.is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod hotkey_name_tests {
+    use super::{key_name_to_vk, normalize_hotkey_vks};
+
+    #[test]
+    fn alt_tab_is_a_valid_two_key_chord() {
+        assert_eq!(key_name_to_vk("ALT"), Some(0x12));
+        assert_eq!(key_name_to_vk("TAB"), Some(0x09));
+        let (keys, unmapped) = normalize_hotkey_vks(&["ALT".into(), "TAB".into()]);
+        assert!(unmapped.is_empty());
+        assert_eq!(keys, vec![0x12, 0x09]);
+    }
 }

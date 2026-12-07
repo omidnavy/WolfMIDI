@@ -145,6 +145,10 @@ export function createBackendEvents({
       if (!payload || typeof payload !== "object") {
         return;
       }
+      // Feed the MIDI Actions editor's lightweight live-input badges directly
+      // from the received event, before UI batching/coalescing. This is signal
+      // activity feedback only; it does not affect event routing or execution.
+      window.dispatchEvent(new CustomEvent("wolfmidi:midi-event-received", { detail: payload }));
       if (performanceAudit.enabled) takePerfMidiDispatch(payload);
       queueMidiUiEvent(payload);
     });

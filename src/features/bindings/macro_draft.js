@@ -2,6 +2,8 @@ import { normalizeMacroName } from "../../core/binding_model.js";
 export { normalizeMacroName };
 import {
   MACRO_MAX_PARALLEL_STEPS,
+  MACRO_MAX_REPEAT_COUNT,
+  MACRO_MAX_REPEAT_INTERVAL_MS,
   MACRO_MAX_TOP_LEVEL_STEPS,
   MACRO_MAX_WAIT_MS,
   normalizeAutoHotkeyScriptMapping,
@@ -52,6 +54,10 @@ export function defaultMacroParallelStep() {
     kind: "parallel",
     steps: [defaultMacroParallelActionStep(), defaultMacroParallelActionStep()],
   };
+}
+
+export function defaultMacroRepeatStep() {
+  return { kind: "repeat", times: 3, interval_ms: 250, steps: [defaultMacroParallelActionStep()] };
 }
 
 function macroDraftHasCommandMetadata(step) {
@@ -110,14 +116,21 @@ export function normalizeMacroDraftStep(step) {
       duration_ms: Math.min(MACRO_MAX_WAIT_MS, Math.max(0, Number.isFinite(durationMs) ? durationMs : 0)),
     };
   }
-  if (kind === "parallel") {
+  if (kind === "parallel" || kind === "repeat") {
     const steps = (Array.isArray(step.steps) ? step.steps : [])
       .map((child) => normalizeMacroDraftActionStep(child))
       .slice(0, MACRO_MAX_PARALLEL_STEPS);
-    return {
-      kind: "parallel",
-      steps: steps.length > 0 ? steps : [defaultMacroParallelActionStep()],
-    };
+    if (kind === "repeat") {
+      const times = Math.round(Number(step.times ?? 3));
+      const interval = Math.round(Number(step.interval_ms ?? step.intervalMs ?? 250));
+      return {
+        kind: "repeat",
+        times: Math.min(MACRO_MAX_REPEAT_COUNT, Math.max(1, Number.isFinite(times) ? times : 3)),
+        interval_ms: Math.min(MACRO_MAX_REPEAT_INTERVAL_MS, Math.max(0, Number.isFinite(interval) ? interval : 250)),
+        steps: steps.length > 0 ? steps : [defaultMacroParallelActionStep()],
+      };
+    }
+    return { kind: "parallel", steps: steps.length > 0 ? steps : [defaultMacroParallelActionStep()] };
   }
   return normalizeMacroDraftActionStep(step, { includeKind: true });
 }

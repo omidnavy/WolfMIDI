@@ -1,12 +1,12 @@
 # Store Submission Guide
 
-MIDIMaster includes an in-app "Store" tab that installs plugins from an official catalog.
+WolfMIDI includes an in-app "Store" tab that installs plugins from an official catalog.
 
 Plugins are distributed as a single `.midimaster` package file.
 
 ## Initial release policy
 
-The first Store phase publishes only first-party plugins owned and reviewed by MIDIMaster. Community submissions are not accepted yet. Package signing establishes publisher identity; it does not sandbox plugin JavaScript. A future third-party phase requires a separate permissions and review design.
+The first Store phase publishes only first-party plugins owned and reviewed by WolfMIDI. Community submissions are not accepted yet. Package signing establishes publisher identity; it does not sandbox plugin JavaScript. A future third-party phase requires a separate permissions and review design.
 
 ## What the official Store is
 

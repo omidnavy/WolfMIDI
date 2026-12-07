@@ -123,7 +123,7 @@ impl Binding {
                         changed |= strip_target(target);
                     }
                 }
-                MacroStep::Parallel { steps } => {
+                MacroStep::Parallel { steps } | MacroStep::Repeat { steps, .. } => {
                     for target in steps.iter_mut().flat_map(|step| step.targets.iter_mut()) {
                         changed |= strip_target(target);
                     }

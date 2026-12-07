@@ -1,3 +1,5 @@
+import { enqueueProfileSave } from "../../../app/profile_save_queue.js";
+
 /** import export workflow. */
 export function createImportExport({
   buildImportedProfileName,
@@ -13,11 +15,18 @@ export function createImportExport({
   flushProfileSave,
   targetState,
 }) {
+  async function flushMidiEditorAutosave() {
+    if (typeof window === "undefined" || typeof window.__wolfmidiFlushMidiEditorAutosave !== "function") return;
+    const flushed = await window.__wolfmidiFlushMidiEditorAutosave();
+    if (flushed === false) throw new Error("Could not autosave MIDI Actions. The profile operation was cancelled so your edits are preserved.");
+  }
+
   async function exportProfileByName(name) {
     const profileName = normalizeProfileName(name);
     if (!profileName) return;
 
     try {
+      await flushMidiEditorAutosave();
       await flushProfileSave?.();
       if (profileName === getActiveProfileName?.()) await targetState?.checkpoint();
       const savedPath = await invoke("export_current_profile", { profileName });
@@ -72,10 +81,11 @@ export function createImportExport({
         name: nextName,
       };
 
+      await flushMidiEditorAutosave();
       await flushProfileSave?.();
       await targetState?.beforeSwitch();
-      await invoke("save_profile", { profile: profileToSave, activate: false });
-      await loadProfileByName(nextName, { checkpoint: false });
+      await enqueueProfileSave(() => invoke("save_profile", { profile: profileToSave, activate: false }));
+      await loadProfileByName(nextName, { checkpoint: false, forceMidiEditorReload: true });
       await refreshProfiles(nextName);
       closeProfileDropdown();
 
@@ -94,5 +104,14 @@ export function createImportExport({
     }
   }
 
-  return { exportProfileByName, importProfileFromFile };
+  async function exportCurrentProfile() {
+    const name =
+      typeof getActiveProfileName === "function"
+        ? getActiveProfileName() || localStorage.getItem("activeProfileName") || "Default"
+        : localStorage.getItem("activeProfileName") || "Default";
+    const profileName = String(name || "").trim() || "Default";
+    await exportProfileByName(profileName);
+  }
+
+  return { exportProfileByName, importProfileFromFile, exportCurrentProfile };
 }

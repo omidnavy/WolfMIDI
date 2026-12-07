@@ -1,4 +1,4 @@
-// Runtime plugin host for MIDIMaster.
+// Runtime plugin host for WolfMIDI.
 //
 // Goals (v1):
 // - Load plugin JS modules from the app config directory via backend commands.
@@ -6,18 +6,6 @@
 // - Dispatch integration binding triggers to the right integration handler.
 //
 // This file intentionally avoids any framework/bundler assumptions.
-
-function eventPayload(event) {
-  const payload = event?.payload;
-  if (typeof payload !== "string") return payload;
-  try { return JSON.parse(payload); } catch { return null; }
-}
-
-function notify(handlers, readValue) {
-  handlers?.forEach((handler) => {
-    try { handler(readValue()); } catch {}
-  });
-}
 
 export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInvalidateBindingsUI, showAlert, showConfirm }) {
   const integrations = new Map();
@@ -30,12 +18,15 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
   const profileChangedHandlers = new Set();
 
   function setProfileState(next) {
-    const settings = next?.plugin_settings;
+    const name = (next && typeof next === "object") ? (next.name || null) : null;
+    const plugin_settings = (next && typeof next === "object") ? (next.plugin_settings || {}) : {};
     profileState = {
-      name: next && typeof next === "object" ? next.name || null : null,
-      plugin_settings: next && typeof next === "object" && settings && typeof settings === "object" ? settings : {},
+      name,
+      plugin_settings: (plugin_settings && typeof plugin_settings === "object") ? plugin_settings : {},
     };
-    notify(profileChangedHandlers, () => profileState);
+    profileChangedHandlers.forEach((h) => {
+      try { h(profileState); } catch { }
+    });
   }
 
   let bindingsSnapshot = [];
@@ -44,7 +35,10 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
   // WebSocket bridge helpers
   const wsMessageHandlers = new Map(); // id -> Set(fn)
   let wsListenersBound = false;
-  const hostListeners = {};
+  let wsMessageUnlisten = null;
+  let wsClosedUnlisten = null;
+  let triggerListenerUnlisten = null;
+  let triggerBatchListenerUnlisten = null;
 
   function registerIntegration(integration) {
     if (!integration || typeof integration !== "object") {
@@ -92,8 +86,13 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
   }
 
   function setBindings(nextBindings) {
-    bindingsSnapshot = Array.isArray(nextBindings) ? nextBindings : [];
-    notify(bindingsChangedHandlers, () => bindingsSnapshot);
+    if (!Array.isArray(nextBindings)) {
+      nextBindings = [];
+    }
+    bindingsSnapshot = nextBindings;
+    bindingsChangedHandlers.forEach((fn) => {
+      try { fn(bindingsSnapshot); } catch (e) { }
+    });
   }
 
   function createPluginCleanup(pluginId) {
@@ -232,27 +231,24 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
           continue;
         }
 
-        function registerOwned(registry, register, entry) {
-          if (cleanup.isDisposed()) return;
-          register(entry);
-          const registered = registry.get(entry.id);
-          cleanup.onDispose(() => {
-            if (registry.get(entry.id) === registered) registry.delete(entry.id);
-          });
-        }
-
-        function pluginSettings(state) {
-          const settings = state?.plugin_settings?.[pluginId];
-          return settings && typeof settings === "object" ? settings : {};
-        }
-
-        const readBase64 = (relPath) => invoke("read_plugin_base64", { pluginId, relPath });
-
         const ctx = {
           pluginId,
-          registerIntegration: (entry) => registerOwned(integrations, registerIntegration, entry),
+          registerIntegration: (integration) => {
+            if (cleanup.isDisposed()) return;
+            registerIntegration(integration);
+            cleanup.onDispose(() => {
+              if (integrations.get(integration.id) === integration) integrations.delete(integration.id);
+            });
+          },
           connections: {
-            registerTab: (entry) => registerOwned(connectionTabs, registerConnectionTab, entry),
+            registerTab: (tab) => {
+              if (cleanup.isDisposed()) return;
+              registerConnectionTab(tab);
+              const registered = connectionTabs.get(tab.id);
+              cleanup.onDispose(() => {
+                if (connectionTabs.get(tab.id) === registered) connectionTabs.delete(tab.id);
+              });
+            },
           },
           app: {
             invalidateBindingsUI: () => {
@@ -276,7 +272,10 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
             },
           },
           profile: {
-            get: () => pluginSettings(profileState),
+            get: () => {
+              const s = profileState?.plugin_settings?.[pluginId];
+              return (s && typeof s === "object") ? s : {};
+            },
             set: async (nextSettings) => {
               if (typeof onUpdatePluginSettings === "function") {
                 await onUpdatePluginSettings(pluginId, nextSettings);
@@ -290,19 +289,25 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
             },
             onChanged: (handler) => {
               if (typeof handler !== "function") return () => { };
-              const wrapped = (state) => handler({
-                profile_name: state?.name || null,
-                settings: pluginSettings(state),
-              });
+              const wrapped = (state) => {
+                const s = state?.plugin_settings?.[pluginId];
+                handler({ profile_name: state?.name || null, settings: (s && typeof s === "object") ? s : {} });
+              };
               profileChangedHandlers.add(wrapped);
               try { wrapped(profileState); } catch { }
               return cleanup.onDispose(() => profileChangedHandlers.delete(wrapped));
             },
           },
           assets: {
-            readBase64,
+            readBase64: (relPath) => invoke("read_plugin_base64", {
+              pluginId,
+              relPath,
+            }),
             readDataUrl: async (relPath, mime = null) => {
-              const b64 = await readBase64(relPath);
+              const b64 = await invoke("read_plugin_base64", {
+                pluginId,
+                relPath,
+              });
               const safeMime = mime || "application/octet-stream";
               return `data:${safeMime};base64,${b64}`;
             },
@@ -427,14 +432,25 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
     if (wsListenersBound) return;
     wsListenersBound = true;
 
-    hostListeners.wsMessage = await listen("ws_message", (event) => {
-      const payload = eventPayload(event);
+    wsMessageUnlisten = await listen("ws_message", (event) => {
+      let payload = event?.payload;
+      if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch { payload = null; }
+      }
       if (!payload || typeof payload !== "object") return;
-      notify(wsMessageHandlers.get(payload.id), () => payload);
+      const id = payload.id;
+      const handlers = wsMessageHandlers.get(id);
+      if (!handlers || handlers.size === 0) return;
+      handlers.forEach((fn) => {
+        try { fn(payload); } catch (e) { }
+      });
     });
 
-    hostListeners.wsClosed = await listen("ws_closed", (event) => {
-      const payload = eventPayload(event);
+    wsClosedUnlisten = await listen("ws_closed", (event) => {
+      let payload = event?.payload;
+      if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch { payload = null; }
+      }
       const id = payload?.id;
       if (id != null) {
         wsMessageHandlers.delete(id);
@@ -444,9 +460,12 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
 
   async function start() {
     await bindWsListeners();
-    if (hostListeners.trigger || hostListeners.batch) return;
-    hostListeners.trigger = await listen("integration_binding_triggered", async (event) => {
-      const payload = eventPayload(event);
+    if (triggerListenerUnlisten || triggerBatchListenerUnlisten) return;
+    triggerListenerUnlisten = await listen("integration_binding_triggered", async (event) => {
+      let payload = event?.payload;
+      if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch { payload = null; }
+      }
       if (!payload || typeof payload !== "object") return;
       const target = payload.target;
       if (!target || typeof target !== "object") return;
@@ -461,8 +480,11 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
       }
     });
 
-    hostListeners.batch = await listen("integration_binding_triggered_batch", async (event) => {
-      const payload = eventPayload(event);
+    triggerBatchListenerUnlisten = await listen("integration_binding_triggered_batch", async (event) => {
+      let payload = event?.payload;
+      if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch { payload = null; }
+      }
       if (!payload || typeof payload !== "object") return;
 
       const targets = Array.isArray(payload.targets) ? payload.targets : [];
@@ -529,12 +551,22 @@ export function createPluginHost({ invoke, listen, onUpdatePluginSettings, onInv
     bindingsChangedHandlers.clear();
     wsMessageHandlers.clear();
 
-    for (const key of ["trigger", "batch", "wsMessage", "wsClosed"]) {
-      const unlisten = hostListeners[key];
-      if (unlisten) {
-        try { await unlisten(); } catch {}
-        delete hostListeners[key];
-      }
+    if (triggerListenerUnlisten) {
+      try { await triggerListenerUnlisten(); } catch { }
+      triggerListenerUnlisten = null;
+    }
+    if (triggerBatchListenerUnlisten) {
+      try { await triggerBatchListenerUnlisten(); } catch { }
+      triggerBatchListenerUnlisten = null;
+    }
+
+    if (wsMessageUnlisten) {
+      try { await wsMessageUnlisten(); } catch { }
+      wsMessageUnlisten = null;
+    }
+    if (wsClosedUnlisten) {
+      try { await wsClosedUnlisten(); } catch { }
+      wsClosedUnlisten = null;
     }
     wsListenersBound = false;
   }

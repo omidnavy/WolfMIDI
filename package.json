@@ -1,5 +1,5 @@
 {
-  "name": "midimaster-development-tools",
+  "name": "wolfmidi-development-tools",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -18,7 +18,13 @@
     "check:plugins": "node scripts/build-plugins.mjs --check",
     "check:architecture": "node scripts/architecture/check.mjs",
     "report:architecture": "node scripts/architecture/report.mjs --write",
-    "check:visual": "node scripts/architecture/visual-equivalence.mjs"
+    "check:visual": "node scripts/architecture/visual-equivalence.mjs",
+    "check:midi-value-pair": "node scripts/checks/midi-value-pair.mjs",
+    "check:midi-key-batch": "node scripts/checks/midi-key-batch.mjs",
+    "check:hue-manual-ip-guard": "node scripts/checks/hue-manual-ip-guard.mjs",
+    "check:midi-key-output-modes": "node scripts/checks/midi-key-output-modes.mjs",
+    "check:bindings-workspace": "node scripts/checks/bindings-workspace.mjs",
+    "check:midi-editor-robustness": "node scripts/checks/midi-editor-robustness.mjs"
   },
   "devDependencies": {
     "acorn": "8.15.0",

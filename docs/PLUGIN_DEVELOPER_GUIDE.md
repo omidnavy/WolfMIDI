@@ -1,6 +1,6 @@
-# MIDIMaster Plugin Developer Guide (API v1)
+# WolfMIDI Plugin Developer Guide (API v1)
 
-This document is the complete reference for writing MIDIMaster plugins.
+This document is the complete reference for writing WolfMIDI plugins.
 
 It covers:
 
@@ -29,14 +29,14 @@ If you are a user, see `docs/USER_GUIDE.md`.
 
 ### Environment
 
-Plugins run in MIDIMaster's WebView (Tauri frontend). You have access to:
+Plugins run in WolfMIDI's WebView (Tauri frontend). You have access to:
 
 - Standard browser APIs (DOM, timers, etc.)
-- The MIDIMaster plugin API (`ctx`), which wraps important app features
+- The WolfMIDI plugin API (`ctx`), which wraps important app features
 
 ### Important: Module Imports
 
-MIDIMaster loads your plugin by reading the entry file as text and importing it via a Blob URL.
+WolfMIDI loads your plugin by reading the entry file as text and importing it via a Blob URL.
 
 Because of this, relative imports like:
 
@@ -99,12 +99,12 @@ Fields:
 - `version` (string): informational.
 - `api_version` (string): must be `"1"`.
 - `entry` (string): entry file path relative to the plugin folder.
-- `min_app_version` (SemVer string, optional for legacy/manual packages): oldest MIDIMaster release that can run the plugin. It is required for Store publication.
+- `min_app_version` (SemVer string, optional for legacy/manual packages): oldest WolfMIDI release that can run the plugin. It is required for Store publication.
 - `icon` (string, optional): relative path to a plugin icon.
 
 Security constraints:
 
-- MIDIMaster forbids absolute paths and `..` traversal when reading plugin files.
+- WolfMIDI forbids absolute paths and `..` traversal when reading plugin files.
 
 ## 4. Required Plugin Export
 
@@ -140,7 +140,7 @@ Bindings store targets in this shape:
       // stable identifiers
       channel_id: "abc123",
 
-      // display metadata (stored by MIDIMaster)
+      // display metadata (stored by WolfMIDI)
       label: "My Channel",
       icon_data: "data:image/svg+xml;base64,..." // or "assets/..."
     }
@@ -156,7 +156,7 @@ Plugins can register a tab inside the Plugins modal. The plugin fully owns the U
 
 To keep UI, OSD, and motor faders in sync, plugins call `ctx.feedback.set(...)`.
 
-MIDIMaster can run multiple MIDI routes at once. A route pairs one MIDI input
+WolfMIDI can run multiple MIDI routes at once. A route pairs one MIDI input
 with one required MIDI output. Plugins do not choose an output device directly:
 feedback for `ctx.feedback.set(bindingId, ...)` is resolved through the stored
 binding id, then through that binding's `device_id`, and is sent to the output
@@ -208,7 +208,7 @@ Integrations can implement `captureTargetState(target)` and
 states in profiles. Here `target` is the inner `{ integration_id, kind, data }`
 object. Capture returns a JSON object, or `null` when the target is unavailable
 or represents a momentary action. Restore must set the supplied state directly
-and return `true` after success; return `false` while unavailable so MIDIMaster
+and return `true` after success; return `false` while unavailable so WolfMIDI
 can retry after reconnecting. Do not toggle, launch, or replay a trigger.
 
 An optional `prepareStateCapture({ refresh })` runs once per integration before
@@ -236,7 +236,7 @@ Output:
 Guidelines:
 
 - Prefer `Integration.data.label` and `Integration.data.icon_data` when present.
-- If disconnected, return `ghost: true`. MIDIMaster will grey the target.
+- If disconnected, return `ghost: true`. WolfMIDI will grey the target.
 - Do NOT permanently write availability text into stored labels.
 - If your connection state changes, call `ctx.app.invalidateBindingsUI()` so the main list updates.
 
@@ -291,7 +291,7 @@ Option shapes:
 
 Notes:
 
-- MIDIMaster stores `label` and `icon_data` from the chosen option into `Integration.data.label/icon_data` automatically.
+- WolfMIDI stores `label` and `icon_data` from the chosen option into `Integration.data.label/icon_data` automatically.
 - For best UX, include `icon_data` consistently.
 
 #### `onBindingTriggered({ binding_id, action, value, target })`
@@ -400,10 +400,10 @@ ctx.lifecycle.onDispose(() => {
 ```
 
 `ctx.lifecycle.onDispose(handler)` returns a function that runs that cleanup early
-and unregisters it. MIDIMaster also calls a returned plugin API `dispose()` or
+and unregisters it. WolfMIDI also calls a returned plugin API `dispose()` or
 `stop()` method if your `activate(ctx)` returns one.
 
-MIDIMaster automatically tracks cleanup for subscriptions and sockets created
+WolfMIDI automatically tracks cleanup for subscriptions and sockets created
 through `ctx.profile.onChanged`, `ctx.bindings.onChanged`, `ctx.tauri.listen`,
 `ctx.ws.open`, and `ctx.ws.onMessage`. Plugins should still use
 `ctx.lifecycle.onDispose` to stop their own background work.
@@ -412,7 +412,7 @@ through `ctx.profile.onChanged`, `ctx.bindings.onChanged`, `ctx.tauri.listen`,
 
 This is how plugins update:
 
-- MIDIMaster UI (sliders, mute icons)
+- WolfMIDI UI (sliders, mute icons)
 - OSD
 - MIDI feedback (motor faders and LEDs)
 
@@ -434,7 +434,7 @@ Use `silent: true` for:
 - Motor fader alignment
 
 With multiple MIDI routes, no plugin API change is required. Always pass the
-binding id you were given. MIDIMaster will infer the correct MIDI output from
+binding id you were given. WolfMIDI will infer the correct MIDI output from
 the binding's stored input device route.
 
 #### Audio meters for optional LED output
@@ -543,11 +543,11 @@ This forces the main binding list to re-render so unavailable/available styling 
 
 ## 7. Icon Formats (`icon_data`)
 
-MIDIMaster accepts these forms:
+WolfMIDI accepts these forms:
 
 - Data URL: `data:image/svg+xml;base64,...`
 - Asset path inside the plugin: `assets/MyLogo.png` (your plugin must ensure the asset is readable/usable)
-- Raw base64 PNG data (MIDIMaster will treat it as PNG and prefix `data:image/png;base64,`)
+- Raw base64 PNG data (WolfMIDI will treat it as PNG and prefix `data:image/png;base64,`)
 
 Recommended:
 
@@ -555,7 +555,7 @@ Recommended:
 
 ## 8. Availability and "Unavailable" UI
 
-MIDIMaster will grey a target when `ghost: true`.
+WolfMIDI will grey a target when `ghost: true`.
 
 Best practice:
 
@@ -595,7 +595,7 @@ It demonstrates:
 
 ## 11. Packaging as a .midimaster File
 
-MIDIMaster supports installing plugins from a single `.midimaster` file.
+WolfMIDI supports installing plugins from a single `.midimaster` file.
 
 ### Format
 
@@ -612,7 +612,7 @@ icon.svg
 assets/logo.png
 ```
 
-MIDIMaster also tolerates packages where everything is inside one top-level folder, as long as that folder contains `manifest.json`.
+WolfMIDI also tolerates packages where everything is inside one top-level folder, as long as that folder contains `manifest.json`.
 
 ### Creating a Package
 
@@ -624,7 +624,7 @@ MIDIMaster also tolerates packages where everything is inside one top-level fold
 
 ### Installing for Testing
 
-In MIDIMaster:
+In WolfMIDI:
 
 `Plugins -> Installed -> Install Plugin...` and select your `.midimaster` file.
 
@@ -640,7 +640,7 @@ Tips:
 
 - Use `console.error` / `console.log` in your plugin.
 - Keep connection state in module scope.
-- Debounce UI refreshes; MIDIMaster already debounces `invalidateBindingsUI`.
+- Debounce UI refreshes; WolfMIDI already debounces `invalidateBindingsUI`.
 
 Common mistakes:
 
@@ -670,13 +670,13 @@ Use this checklist when you are preparing a plugin to share with other users.
 - Increment `version` on every release.
 - Keep your `integration_id` stable (usually equal to manifest `id`).
 - Do not change target identity fields in `Integration.data` lightly.
-  - MIDIMaster uses stable identifiers to match stored targets.
+  - WolfMIDI uses stable identifiers to match stored targets.
   - If you must change identifiers, implement back-compat in your `describeTarget` and `onBindingTriggered`.
 
 ### Targets and Metadata
 
 - Always return `label` and `icon_data` for targets when possible.
-  - MIDIMaster stores `Integration.data.label` and `Integration.data.icon_data` so targets keep their name/icon even when the plugin is missing.
+  - WolfMIDI stores `Integration.data.label` and `Integration.data.icon_data` so targets keep their name/icon even when the plugin is missing.
 - Avoid persisting ephemeral status text:
   - Use `ghost: true` for disconnected state.
   - Do not write "(Unavailable)" into stored labels.

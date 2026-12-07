@@ -1,16 +1,40 @@
-import { buildPersistedMidiPreference } from "../../core/midi_preferences.js";
 import { createUiLifetime } from "../../app/ui_lifetime.js";
 import { createImportExport } from "./controllers/import_export.js";
 import { createProfileMenu } from "./controllers/profile_menu.js";
+import { createProfilePage } from "./controllers/profile_page.js";
 import { createProfileLoading } from "./controllers/profile_loading.js";
 import { createPersistence } from "./controllers/persistence.js";
 import { createProfileTargetState } from "./controllers/target_state.js";
 import { DEFAULT_OSD_SETTINGS, toPersistedOsdSettings } from "../../core/osd_settings.js";
 import { closeAllDropdowns } from "../ui/dropdown_badges.js";
 
-export function createProfilesFeature(services) {
-  const { invoke, i18n, dom, defaultOsdSettings, getOsdSettings,
-    getActiveProfileName, getCurrentMidiPreference, setInteractionBusy = () => {} } = services;
+export function createProfilesFeature({
+  invoke,
+  i18n,
+  dom,
+  defaultOsdSettings,
+  getActiveProfileName,
+  setActiveProfileName,
+  getProfilePluginSettings,
+  setProfilePluginSettings,
+  getBindings,
+  setBindings,
+  normalizeBinding,
+  bindingFallbackName,
+  renderBindings,
+  getPluginHost,
+  startPluginHostIfNeeded,
+  getOsdSettings,
+  setOsdSettings,
+  applyOsdSettings,
+  getCurrentMidiPreference,
+  getActiveProfileMidiPreference,
+  setActiveProfileMidiPreference,
+  onProfileLoaded,
+  showAlert,
+  showChoices,
+  setInteractionBusy = () => {},
+}) {
   if (typeof invoke !== "function") {
     throw new Error("createProfilesFeature: invoke is required");
   }
@@ -25,7 +49,14 @@ export function createProfilesFeature(services) {
   };
   const lifetime = createUiLifetime();
   let uiBound = false;
-  const targetState = createProfileTargetState(services);
+  const saveState = {
+    timer: null,
+    promise: null,
+    running: null,
+    resolve: null,
+    reject: null,
+  };
+  const targetState = createProfileTargetState({ invoke, getActiveProfileName, getBindings, getPluginHost });
 
   function normalizeProfileName(name) {
     return String(name || "").trim();
@@ -52,35 +83,6 @@ export function createProfilesFeature(services) {
     return toPersistedOsdSettings(source || {}, defaults);
   }
 
-  function emptyProfile(name, midiPreference) {
-    return {
-      name,
-      bindings: [],
-      osd_settings: buildPersistedOsdSettings(getOsdSettings?.() || defaults),
-      plugin_settings: {},
-      midi_device_preference: buildPersistedMidiPreference(midiPreference),
-      midi_device_preference_set: true,
-    };
-  }
-
-  async function listProfilesWithDefault() {
-    const profiles = await invoke("list_profiles");
-    if (profiles.some((profile) => profile.name === "Default")) return profiles;
-    try {
-      await invoke("save_profile", {
-        profile: emptyProfile("Default", getCurrentMidiPreference?.()),
-        activate: false,
-        createOnly: true,
-      });
-    } catch (error) {
-      // A second caller may have created Default while this request was in flight.
-      const current = await invoke("list_profiles");
-      if (current.some((profile) => profile.name === "Default")) return current;
-      throw error;
-    }
-    return invoke("list_profiles");
-  }
-
   function setProfileSelection(name) {
     if (!d.profileCurrent) return;
     d.profileCurrent.textContent = name ? String(name) : t("profiles.selectProfile");
@@ -105,33 +107,41 @@ export function createProfilesFeature(services) {
   }
 
   function closeProfileDropdown() {
-    d.profileList?.classList.add("hidden");
-    d.profileDropdown?.classList.remove("open");
-    d.profileToggle?.setAttribute("aria-expanded", "false");
+    if (d.profileList) {
+      d.profileList.classList.add("hidden");
+    }
+    if (d.profileDropdown) {
+      d.profileDropdown.classList.remove("open");
+    }
+    if (d.profileToggle) {
+      d.profileToggle.setAttribute("aria-expanded", "false");
+    }
     viewState.pendingDeleteName = null;
   }
 
   function bindUi() {
     if (uiBound) return;
     uiBound = true;
-    lifetime.listen(d.profileToggle, "click", async (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (d.profileList) {
-        const opening = d.profileList.classList.contains("hidden");
-        if (opening) {
-          await refreshProfiles(currentProfileSelection());
-        } else {
-          updateProfileMenuSelection(currentProfileSelection());
+    if (d.profileToggle) {
+      lifetime.listen(d.profileToggle, "click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (d.profileList) {
+          const opening = d.profileList.classList.contains("hidden");
+          if (opening) {
+            await refreshProfiles(currentProfileSelection());
+          } else {
+            updateProfileMenuSelection(currentProfileSelection());
+          }
+          closeAllDropdowns({ except: opening ? d.profileDropdown : null });
+          d.profileList.classList.toggle("hidden", !opening);
+          if (d.profileDropdown) {
+            d.profileDropdown.classList.toggle("open", opening);
+          }
+          d.profileToggle.setAttribute("aria-expanded", String(opening));
         }
-        closeAllDropdowns({ except: opening ? d.profileDropdown : null });
-        d.profileList.classList.toggle("hidden", !opening);
-        if (d.profileDropdown) {
-          d.profileDropdown.classList.toggle("open", opening);
-        }
-        d.profileToggle.setAttribute("aria-expanded", String(opening));
-      }
-    });
+      });
+    }
 
     lifetime.listen(document, "click", (event) => {
       if (!d.profileDropdown) return;
@@ -140,45 +150,163 @@ export function createProfilesFeature(services) {
       }
     });
 
+    if (d.profilePageCreateInput) {
+      lifetime.listen(d.profilePageCreateInput, "keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          createProfileByName(d.profilePageCreateInput.value).then((created) => {
+            if (created) d.profilePageCreateInput.value = "";
+          });
+        }
+      });
+    }
+    if (d.profilePageCreateButton) {
+      lifetime.listen(d.profilePageCreateButton, "click", () => {
+        createProfileByName(d.profilePageCreateInput?.value || "").then((created) => {
+          if (created && d.profilePageCreateInput) d.profilePageCreateInput.value = "";
+        });
+      });
+    }
+    if (d.profilePageImportButton) {
+      lifetime.listen(d.profilePageImportButton, "click", () => {
+        importProfileFromFile();
+      });
+    }
+    if (d.profilePageExportCurrentButton) {
+      lifetime.listen(d.profilePageExportCurrentButton, "click", () => {
+        exportCurrentProfile();
+      });
+    }
     lifetime.listen(window, "midimaster:locale-changed", () => {
       refreshProfiles(currentProfileSelection()).catch(() => {});
     });
   }
 
-  const profile = {
-    ...services, t, d, viewState, defaults, targetState, emptyProfile, normalizeProfileName,
-    listProfilesWithDefault, closeProfileDropdown, setProfileSelection,
-  };
-  const persistence = createPersistence({
-    ...services, setMidiReconciliationBusy: (busy) => setInteractionBusy("midi", busy),
+  const {
+    reconcileMidiRoutes,
+    getProfileNameForSave,
+    ensureSaveProfilePromise,
+    persistCurrentProfile,
+    settleScheduledProfileSave,
+    saveBindingsForProfile,
+    flushProfileSave,
+    updateProfilePluginSettings,
+    updateProfileMidiPreference,
+  } = createPersistence({
+    buildPersistedOsdSettings: (...args) => buildPersistedOsdSettings(...args),
+    currentProfileSelection: (...args) => currentProfileSelection(...args),
+    getActiveProfileMidiPreference,
+    getActiveProfileName,
+    getBindings,
+    getOsdSettings,
+    getPluginHost,
+    getProfilePluginSettings,
+    invoke,
+    saveState,
+    setBindings,
+    renderBindings,
+    setMidiReconciliationBusy: (busy) => setInteractionBusy("midi", busy),
+    setActiveProfileMidiPreference,
+    setActiveProfileName,
+    setProfilePluginSettings,
+    setProfileSelection: (...args) => setProfileSelection(...args),
   });
-  const loading = createProfileLoading({
-    ...profile, ...persistence,
+
+  const { loadProfileByName, deleteProfileByName, createProfileByName } = createProfileLoading({
+    showAlert,
+    t,
     setProfileLoadingBusy: (busy) => setInteractionBusy("profile", busy),
+    applyOsdSettings,
+    bindingFallbackName,
+    buildPersistedOsdSettings: (...args) => buildPersistedOsdSettings(...args),
+    closeProfileDropdown: (...args) => closeProfileDropdown(...args),
+    defaults,
+    flushProfileSave: (...args) => flushProfileSave(...args),
+    getActiveProfileName,
+    getCurrentMidiPreference,
+    getOsdSettings,
+    getPluginHost,
+    invoke,
+    normalizeBinding,
+    normalizeProfileName: (...args) => normalizeProfileName(...args),
+    onProfileLoaded,
     refreshProfiles: (...args) => refreshProfiles(...args),
+    renderBindings,
+    setActiveProfileMidiPreference,
+    setActiveProfileName,
+    setBindings,
+    setOsdSettings,
+    setProfilePluginSettings,
+    setProfileSelection: (...args) => setProfileSelection(...args),
+    startPluginHostIfNeeded,
+    targetState,
   });
+
+  const { renderProfilePage } = createProfilePage({
+    d,
+    deleteProfileByName: (...args) => deleteProfileByName(...args),
+    exportProfileByName: (...args) => exportProfileByName(...args),
+    loadProfileByName: (...args) => loadProfileByName(...args),
+    refreshProfiles: (...args) => refreshProfiles(...args),
+    t: (...args) => t(...args),
+    viewState,
+  });
+
   const { refreshProfiles } = createProfileMenu({
-    ...profile, ...loading, updateProfileMenuSelection,
-    exportProfileByName: (...args) => transfers.exportProfileByName(...args),
-    importProfileFromFile: (...args) => transfers.importProfileFromFile(...args),
+    buildPersistedOsdSettings: (...args) => buildPersistedOsdSettings(...args),
+    closeProfileDropdown: (...args) => closeProfileDropdown(...args),
+    createProfileByName: (...args) => createProfileByName(...args),
+    d,
+    defaults,
+    deleteProfileByName: (...args) => deleteProfileByName(...args),
+    exportProfileByName: (...args) => exportProfileByName(...args),
+    getActiveProfileName,
+    getCurrentMidiPreference,
+    getOsdSettings,
+    importProfileFromFile: (...args) => importProfileFromFile(...args),
+    invoke,
+    loadProfileByName: (...args) => loadProfileByName(...args),
+    renderProfilePage: (...args) => renderProfilePage(...args),
+    setProfileSelection: (...args) => setProfileSelection(...args),
+    t: (...args) => t(...args),
+    updateProfileMenuSelection: (...args) => updateProfileMenuSelection(...args),
+    viewState,
   });
-  const transfers = createImportExport({
-    ...profile, ...persistence, buildImportedProfileName, refreshProfiles, loadProfileByName: loading.loadProfileByName,
+
+  const { exportProfileByName, importProfileFromFile, exportCurrentProfile } = createImportExport({
+    buildImportedProfileName: (...args) => buildImportedProfileName(...args),
+    closeProfileDropdown: (...args) => closeProfileDropdown(...args),
+    getActiveProfileName,
+    invoke,
+    loadProfileByName: (...args) => loadProfileByName(...args),
+    normalizeProfileName: (...args) => normalizeProfileName(...args),
+    refreshProfiles: (...args) => refreshProfiles(...args),
+    showAlert,
+    showChoices,
+    t: (...args) => t(...args),
+    flushProfileSave,
+    targetState,
   });
 
   return {
     dispose: async () => {
       lifetime.dispose();
-      await persistence.flushProfileSave();
+      await flushProfileSave();
       await targetState.dispose();
     },
     bindUi,
     refreshProfiles,
-    loadProfileByName: loading.loadProfileByName,
-    deleteProfileByName: loading.deleteProfileByName,
+    loadProfileByName,
+    deleteProfileByName,
     setProfileSelection,
     closeProfileDropdown,
-    ...persistence,
-    ...transfers,
+    saveBindingsForProfile,
+    flushProfileSave,
+    reconcileMidiRoutes,
+    updateProfilePluginSettings,
+    updateProfileMidiPreference,
+    exportProfileByName,
+    importProfileFromFile,
+    exportCurrentProfile,
   };
 }

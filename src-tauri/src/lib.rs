@@ -27,6 +27,7 @@ pub mod model;
 mod monitor_brightness;
 mod monitors;
 mod osd_window;
+mod osc_input;
 #[cfg(feature = "perf-audit")]
 mod perf_audit;
 mod plugin_api;
@@ -35,7 +36,10 @@ mod profile_store;
 mod profile_target_state;
 mod run_logger;
 mod runtime_helpers;
+mod translation_key_input;
+mod translation_key_queue;
 mod runtime_midi;
+mod script_engine;
 mod settings_services;
 mod shutdown;
 mod solo;
@@ -47,6 +51,7 @@ mod voicemeeter;
 mod wavelink;
 mod window_focus;
 mod windows_autostart;
+mod wolf_updater;
 mod windows_display;
 mod ws_bridge;
 
@@ -297,7 +302,7 @@ pub fn run() {
             let osd_url = "osd.html";
             let osd_builder =
                 WebviewWindowBuilder::new(app, "osd", WebviewUrl::App(osd_url.into()))
-                    .title("MIDIMaster OSD")
+                    .title("WolfMIDI OSD")
                     .decorations(false)
                     .transparent(true)
                     .always_on_top(true)
@@ -458,6 +463,40 @@ pub fn run() {
                 shutdown.subscribe(),
             );
             shutdown.track_background_task(midi_queue_task);
+            if let Ok(raw_port) = std::env::var("WOLF_OSC_LISTEN_PORT") {
+                match raw_port.parse::<u16>() {
+                    Ok(port) if port != 0 => {
+                        let raw_bind = std::env::var("WOLF_OSC_BIND_ADDR")
+                            .unwrap_or_else(|_| "127.0.0.1".to_string());
+                        match raw_bind.parse::<std::net::IpAddr>() {
+                            Ok(ip) => {
+                                let bind_address = std::net::SocketAddr::new(ip, port);
+                                if !ip.is_loopback() {
+                                    run_logger::warn(
+                                        "osc_input",
+                                        "non_loopback_bind",
+                                        &format!("OSC input exposed on {}; restrict access with your firewall", bind_address),
+                                    );
+                                }
+                                let osc_task = background_tasks::spawn_osc_input_loop(
+                                    app.handle().clone(), shutdown.subscribe(), bind_address,
+                                );
+                                shutdown.track_background_task(osc_task);
+                            }
+                            Err(error) => run_logger::warn(
+                                "osc_input", "invalid_bind_address", &error.to_string(),
+                            ),
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => run_logger::warn("osc_input", "invalid_port", &error.to_string()),
+                }
+            }
+            let translation_scope_task = background_tasks::spawn_translation_scope_watch_loop(
+                app.handle().clone(),
+                shutdown.subscribe(),
+            );
+            shutdown.track_background_task(translation_scope_task);
             let feedback_task = background_tasks::spawn_feedback_refresh_loop(
                 app.handle().clone(),
                 shutdown.subscribe(),

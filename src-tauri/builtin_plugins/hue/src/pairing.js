@@ -3,10 +3,15 @@ import { setStatus, ui, PAIR_WINDOW_MS, hueErrorFromResult, sleep } from "./prot
 /** pairing workflow. */
 export function createPairing({
   closePairPanel,
-  discovery,
+  effectiveBridgeIp,
   invokeWithTimeout,
   openPairPanel,
+  persistProfilePatch,
   refreshHueState,
+  renderBridgeList,
+  renderDiscoveryState,
+  renderPairActionButton,
+  renderPairedUiState,
   setPairPanelMessage,
   state,
   writeScheduler,
@@ -28,7 +33,7 @@ export function createPairing({
     if (state.disposed) return false;
     if (state.connecting) return false;
 
-    const ip = discovery.effectiveBridgeIp();
+    const ip = effectiveBridgeIp();
     if (!ip) {
       markDisconnected("Set bridge IP first");
       return false;
@@ -44,7 +49,7 @@ export function createPairing({
     try {
       if (state.bridgeIp !== ip) {
         state.bridgeIp = ip;
-        await discovery.persistProfilePatch({ bridge_ip: ip });
+        await persistProfilePatch({ bridge_ip: ip });
       }
       await refreshHueState({ silent: true });
       if (state.disposed) return false;
@@ -69,8 +74,8 @@ export function createPairing({
     const silent = opts && typeof opts === "object" ? Boolean(opts.silent) : false;
     if (state.discovering) return;
     state.discovering = true;
-    discovery.renderDiscoveryState();
-    discovery.renderBridgeList();
+    renderDiscoveryState();
+    renderBridgeList();
 
     try {
       const candidateIps = Array.from(
@@ -100,7 +105,7 @@ export function createPairing({
         candidateIps,
       });
 
-      const current = discovery.effectiveBridgeIp();
+      const current = effectiveBridgeIp();
       if (current && unique.includes(current)) {
         state.selectedBridgeIp = current;
       } else if (!current && unique.length > 0) {
@@ -110,7 +115,7 @@ export function createPairing({
 
       if (!silent) {
         const detail = state.connected
-          ? `Connected (${discovery.effectiveBridgeIp()})`
+          ? `Connected (${effectiveBridgeIp()})`
           : unique.length > 0
             ? "Bridge scan complete"
             : "No bridges found";
@@ -130,15 +135,15 @@ export function createPairing({
       if (!silent) {
         setStatus(
           state.connected,
-          state.connected ? `Connected (${discovery.effectiveBridgeIp()})` : "Bridge scan failed",
+          state.connected ? `Connected (${effectiveBridgeIp()})` : "Bridge scan failed",
           { disconnectedByUser: state.disconnectedByUser },
         );
       }
     } finally {
       state.discovering = false;
       if (state.disposed) return;
-      discovery.renderDiscoveryState();
-      discovery.renderBridgeList();
+      renderDiscoveryState();
+      renderBridgeList();
     }
   }
 
@@ -200,7 +205,7 @@ export function createPairing({
     if (state.disposed) return;
     if (state.pairing) return;
 
-    const ip = discovery.effectiveBridgeIp();
+    const ip = effectiveBridgeIp();
     if (!ip) {
       setStatus(false, "Set bridge IP first", { disconnectedByUser: state.disconnectedByUser });
       return;
@@ -209,7 +214,7 @@ export function createPairing({
     state.pairing = true;
     const token = { cancelled: false };
     state.pairingCancelToken = token;
-    discovery.renderPairActionButton();
+    renderPairActionButton();
     openPairPanel("Press the physical button on your Hue Bridge.");
     setStatus(false, "Waiting for bridge button...", {
       connecting: true,
@@ -219,12 +224,12 @@ export function createPairing({
     try {
       state.bridgeIp = ip;
       state.selectedBridgeIp = ip;
-      await discovery.persistProfilePatch({ bridge_ip: ip });
+      await persistProfilePatch({ bridge_ip: ip });
       requirePairingSession(token);
       const pairedUsername = await pairBridge(token, ip);
       requirePairingSession(token);
       state.bridgeIp = ip;
-      await discovery.persistProfilePatch({ bridge_ip: ip, username: pairedUsername });
+      await persistProfilePatch({ bridge_ip: ip, username: pairedUsername });
       requirePairingSession(token);
       setPairPanelMessage("Pairing complete.");
       setStatus(false, "Bridge paired", { disconnectedByUser: state.disconnectedByUser });
@@ -247,8 +252,8 @@ export function createPairing({
         state.pairing = false;
         state.pairingCancelToken = null;
         if (!state.disposed) {
-          discovery.renderPairActionButton();
-          discovery.renderPairedUiState();
+          renderPairActionButton();
+          renderPairedUiState();
         }
       }
     }
@@ -259,9 +264,9 @@ export function createPairing({
     state.disconnectedByUser = true;
     state.manualConnectRequested = false;
     markDisconnected("Unpaired");
-    await discovery.persistProfilePatch({ username: "" });
-    discovery.renderPairActionButton();
-    discovery.renderPairedUiState();
+    await persistProfilePatch({ username: "" });
+    renderPairActionButton();
+    renderPairedUiState();
   }
 
   function cancelPairing() {

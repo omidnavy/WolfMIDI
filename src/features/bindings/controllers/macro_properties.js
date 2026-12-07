@@ -42,9 +42,27 @@ export function createMacroProperties({
 
   function renderMacroParallelProperties(panel, binding, step, path) {
     const count = Array.isArray(step.steps) ? step.steps.length : 0;
+    if (step.kind === "repeat") {
+      const timesField = createMacroField("Repeat count");
+      const timesInput = document.createElement("input");
+      timesInput.type = "number"; timesInput.min = "1"; timesInput.max = "20"; timesInput.step = "1";
+      timesInput.value = String(step.times || 3);
+      timesInput.addEventListener("input", () => { step.times = Math.min(20, Math.max(1, Math.round(Number(timesInput.value) || 1))); commitMacroDraftEdit(binding, { rerender: false }); });
+      timesInput.addEventListener("change", () => renderMacroEditor(binding));
+      timesField.appendChild(timesInput); panel.appendChild(timesField);
+      const intervalField = createMacroField("Interval between repeats (ms)");
+      const intervalInput = document.createElement("input");
+      intervalInput.type = "number"; intervalInput.min = "0"; intervalInput.max = "10000"; intervalInput.step = "10";
+      intervalInput.value = String(step.interval_ms || 0);
+      intervalInput.addEventListener("input", () => { step.interval_ms = Math.min(10000, Math.max(0, Math.round(Number(intervalInput.value) || 0))); commitMacroDraftEdit(binding, { rerender: false }); });
+      intervalInput.addEventListener("change", () => renderMacroEditor(binding));
+      intervalField.appendChild(intervalInput); panel.appendChild(intervalField);
+    }
     const summary = document.createElement("div");
     summary.className = "binding-config-macro-info-box";
-    summary.textContent = t(count === 1 ? "macro.parallelInfoOne" : "macro.parallelInfoOther", { count });
+    summary.textContent = step.kind === "repeat"
+      ? `These ${count} actions run sequentially on each repeat.`
+      : t(count === 1 ? "macro.parallelInfoOne" : "macro.parallelInfoOther", { count });
     panel.appendChild(summary);
     const addChild = createBindingConfigButton("", t("macro.addAction"), "secondary");
     addChild.disabled = count >= MACRO_MAX_PARALLEL_STEPS;
@@ -52,7 +70,7 @@ export function createMacroProperties({
       updateMacroDraft(
         (steps) => {
           const group = steps[path.index];
-          if (!group || group.kind !== "parallel") return;
+          if (!group || !["parallel", "repeat"].includes(group.kind)) return;
           group.steps = Array.isArray(group.steps) ? group.steps : [];
           if (group.steps.length >= MACRO_MAX_PARALLEL_STEPS) return;
           group.steps.push(defaultMacroParallelActionStep());
@@ -127,7 +145,7 @@ export function createMacroProperties({
     type.innerHTML = `<span class="binding-config-macro-step-icon binding-config-macro-step-icon--${step.kind || "action"}">${macroIconSvg(step.kind || "action")}</span><span>${macroStepTitle(step)} ${macroStepOrdinalLabel(path)}</span>`;
     body.appendChild(type);
     if (step.kind === "wait") renderMacroWaitProperties(body, binding, step, path);
-    else if (step.kind === "parallel") renderMacroParallelProperties(body, binding, step, path);
+    else if (step.kind === "parallel" || step.kind === "repeat") renderMacroParallelProperties(body, binding, step, path);
     else renderMacroActionProperties(body, binding, step, path);
     panel.appendChild(body);
   }

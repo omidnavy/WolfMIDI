@@ -5,16 +5,17 @@ import {
   findPreferredDevice,
   buildPersistedMidiRoutes,
   orderMidiRoutesByPreference,
-  midiRoutesEqual as routesEquivalent,
 } from "../device_preferences.js";
 import { routesFromResolvedPreferences } from "../route_policy.js";
 
 /** connection workflow. */
 export function createConnection({
+  cancelLearnPanel,
   clearUnavailableDeviceSelections,
   connection,
   elements,
   discovery,
+  ensureUnavailableRouteOptions,
   invoke,
   onConnected,
   reconcileMidiRoutes,
@@ -78,6 +79,23 @@ export function createConnection({
     );
   }
 
+  function routesEquivalent(left, right) {
+    const a = normalizeMidiRoutes({ routes: left });
+    const b = normalizeMidiRoutes({ routes: right });
+    if (a.length !== b.length) return false;
+    return a.every((route, index) => {
+      const other = b[index];
+      return (
+        other &&
+        route.inputDeviceId === other.inputDeviceId &&
+        route.outputDeviceId === other.outputDeviceId &&
+        route.inputDeviceName === other.inputDeviceName &&
+        route.outputDeviceName === other.outputDeviceName &&
+        (route.enabled !== false) === (other.enabled !== false)
+      );
+    });
+  }
+
   let applyTail = Promise.resolve();
   function applyRoutes(routes, options = {}) {
     const pending = applyTail.then(() => applyRoutesNow(routes, options));
@@ -108,6 +126,21 @@ export function createConnection({
     const enabledRoutes = normalized.filter((route) => route.enabled !== false);
     const previousConnectedRoutes = connection.connectedRoutes.slice();
 
+    if (enabledRoutes.length === 0 && !reconcileMidiRoutes) {
+      stopSessionRefresh();
+      cancelLearnPanel();
+      connection.currentProfilePreference = normalizeMidiPreference({ routes: normalized, configured: true });
+      setConnectedRoutes([]);
+      if (elements.midiStatus) elements.midiStatus.textContent = t("midi.notConnected");
+      if (typeof onDisconnected === "function") onDisconnected();
+      renderDeviceDropdowns();
+      await invoke("stop_midi_device").catch(() => {});
+      if (typeof onProfileDeviceSelected === "function") {
+        await onProfileDeviceSelected(connection.currentProfilePreference);
+      }
+      return { connected: false, reason: "no_enabled_routes" };
+    }
+
     const availableRoutes = enabledRoutes.filter((route) => {
       const inputAvailable = findPreferredDevice(
         discovery.lastDeviceSnapshot.inputs,
@@ -124,9 +157,27 @@ export function createConnection({
     const hasUnavailableRoutes = availableRoutes.length < enabledRoutes.length;
     const routesToStart =
       hasUnavailableRoutes && options.allowPartialUnavailable ? availableRoutes : enabledRoutes;
-    if (hasUnavailableRoutes && !options.allowPartialUnavailable) {
+    if (hasUnavailableRoutes && (!options.allowPartialUnavailable || (routesToStart.length === 0 && !reconcileMidiRoutes))) {
       if (elements.midiStatus) {
         elements.midiStatus.textContent = options.partialUnavailableStatus || t("midi.unavailablePair");
+      }
+      if (options.allowPartialUnavailable) {
+        ensureUnavailableRouteOptions(
+          discovery.lastDeviceSnapshot.inputs || [],
+          discovery.lastDeviceSnapshot.outputs || [],
+        );
+        connection.currentProfilePreference = normalizeMidiPreference({
+          routes: normalized,
+          configured: true,
+        });
+        if (routesToStart.length === 0 && connection.connectedRoutes.length > 0) {
+          await invoke("stop_midi_device").catch(() => {});
+          setConnectedRoutes([]);
+          if (typeof onDisconnected === "function") onDisconnected();
+        }
+        if (typeof onProfileDeviceSelected === "function") {
+          await onProfileDeviceSelected(connection.currentProfilePreference);
+        }
       }
       renderDeviceDropdowns();
       return {
@@ -167,7 +218,9 @@ export function createConnection({
         desiredRoutes: buildPersistedMidiRoutes(normalized),
         force: Boolean(options.force),
       };
-      applyResult = await reconcileMidiRoutes(args);
+      applyResult = reconcileMidiRoutes
+        ? await reconcileMidiRoutes(args)
+        : await invoke("start_midi_device_routes", args);
     } catch (error) {
       setConnectedRoutes(previousConnectedRoutes);
       renderDeviceDropdowns();

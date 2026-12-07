@@ -22,7 +22,7 @@ export function createMacroCards({
     const paths = [];
     steps.forEach((step, index) => {
       paths.push({ type: "top", index });
-      if (step?.kind === "parallel" && Array.isArray(step.steps)) {
+      if (["parallel", "repeat"].includes(step?.kind) && Array.isArray(step.steps)) {
         step.steps.forEach((_child, childIndex) => {
           paths.push({ type: "parallel", groupIndex: index, index: childIndex });
         });
@@ -39,14 +39,15 @@ export function createMacroCards({
   function macroStepTitle(step) {
     if (step?.kind === "wait") return t("macro.step.wait");
     if (step?.kind === "parallel") return t("macro.step.parallelGroup");
+    if (step?.kind === "repeat") return "Repeat actions";
     return t("macro.step.action");
   }
 
   function macroStepMeta(step) {
     if (step?.kind === "wait") return macroWaitDurationLabel(step) || t("macro.zeroMs");
-    if (step?.kind === "parallel") {
+    if (step?.kind === "parallel" || step?.kind === "repeat") {
       const count = Array.isArray(step.steps) ? step.steps.length : 0;
-      return macroActionCountLabel(count);
+      return step.kind === "repeat" ? `${step.times || 1}× · ${macroActionCountLabel(count)}` : macroActionCountLabel(count);
     }
     if (!macroActionHasTarget(step)) return t("macro.selectTarget");
     if (!String(step.action || "").trim()) return `${macroTargetTitle(step)} -> ${t("macro.chooseAction")}`;
@@ -62,6 +63,8 @@ export function createMacroCards({
       return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v5l3 2"></path></svg>';
     if (kind === "parallel")
       return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 4 7 4-7 4-7-4 7-4Z"></path><path d="m5 12 7 4 7-4"></path><path d="m5 16 7 4 7-4"></path></svg>';
+    if (kind === "repeat")
+      return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5"></path><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"></path></svg>';
     return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h3M17 12h3M8 7v10M12 5v14M16 8v8"></path></svg>';
   }
 

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub const MACRO_MAX_TOP_LEVEL_STEPS: usize = 25;
 pub const MACRO_MAX_PARALLEL_STEPS: usize = 8;
 pub const MACRO_MAX_WAIT_MS: u64 = 60_000;
+pub const MACRO_MAX_REPEAT_COUNT: u8 = 20;
+pub const MACRO_MAX_REPEAT_INTERVAL_MS: u64 = 10_000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum MacroActionState {
@@ -64,30 +66,56 @@ pub enum MacroStep {
     Action(Box<MacroActionStep>),
     Wait { duration_ms: u64 },
     Parallel { steps: Vec<MacroActionStep> },
+    /// Repeats a sequential group of actions a bounded number of times.
+    Repeat { times: u8, interval_ms: u64, steps: Vec<MacroActionStep> },
 }
 
 impl MacroStep {
     pub fn normalized(&self) -> Option<Self> {
-        self.normalize(false)
-    }
-    pub fn normalized_draft(&self) -> Option<Self> {
-        self.normalize(true)
-    }
-
-    fn normalize(&self, draft: bool) -> Option<Self> {
-        let normalize_action = |step: &MacroActionStep| normalize_macro_action_step(step, draft);
         match self {
-            Self::Action(step) => normalize_action(step).map(|step| Self::Action(Box::new(step))),
-            Self::Wait { duration_ms } => Some(Self::Wait {
+            MacroStep::Action(step) => {
+                normalize_macro_action_step(step).map(|step| MacroStep::Action(Box::new(step)))
+            }
+            MacroStep::Wait { duration_ms } => Some(MacroStep::Wait {
                 duration_ms: (*duration_ms).min(MACRO_MAX_WAIT_MS),
             }),
-            Self::Parallel { steps } => {
-                let steps: Vec<_> = steps
+            MacroStep::Repeat { times, interval_ms, steps } => {
+                let normalized: Vec<MacroActionStep> = steps.iter().filter_map(normalize_macro_action_step).take(MACRO_MAX_PARALLEL_STEPS).collect();
+                if normalized.is_empty() { None } else { Some(MacroStep::Repeat { times: (*times).clamp(1, MACRO_MAX_REPEAT_COUNT), interval_ms: (*interval_ms).min(MACRO_MAX_REPEAT_INTERVAL_MS), steps: normalized }) }
+            }
+            MacroStep::Parallel { steps } => {
+                let normalized: Vec<MacroActionStep> = steps
                     .iter()
-                    .filter_map(normalize_action)
+                    .filter_map(normalize_macro_action_step)
                     .take(MACRO_MAX_PARALLEL_STEPS)
                     .collect();
-                (draft || !steps.is_empty()).then_some(Self::Parallel { steps })
+                if normalized.is_empty() {
+                    None
+                } else {
+                    Some(MacroStep::Parallel { steps: normalized })
+                }
+            }
+        }
+    }
+
+    pub fn normalized_draft(&self) -> Option<Self> {
+        match self {
+            MacroStep::Action(step) => normalize_macro_draft_action_step(step)
+                .map(|step| MacroStep::Action(Box::new(step))),
+            MacroStep::Wait { duration_ms } => Some(MacroStep::Wait {
+                duration_ms: (*duration_ms).min(MACRO_MAX_WAIT_MS),
+            }),
+            MacroStep::Repeat { times, interval_ms, steps } => {
+                let normalized: Vec<MacroActionStep> = steps.iter().filter_map(normalize_macro_draft_action_step).take(MACRO_MAX_PARALLEL_STEPS).collect();
+                Some(MacroStep::Repeat { times: (*times).clamp(1, MACRO_MAX_REPEAT_COUNT), interval_ms: (*interval_ms).min(MACRO_MAX_REPEAT_INTERVAL_MS), steps: normalized })
+            }
+            MacroStep::Parallel { steps } => {
+                let normalized: Vec<MacroActionStep> = steps
+                    .iter()
+                    .filter_map(normalize_macro_draft_action_step)
+                    .take(MACRO_MAX_PARALLEL_STEPS)
+                    .collect();
+                Some(MacroStep::Parallel { steps: normalized })
             }
         }
     }
@@ -109,7 +137,45 @@ pub fn normalize_macro_draft_steps(steps: &[MacroStep]) -> Vec<MacroStep> {
         .collect()
 }
 
-fn normalize_macro_action_step(step: &MacroActionStep, draft: bool) -> Option<MacroActionStep> {
+fn normalize_macro_action_step(step: &MacroActionStep) -> Option<MacroActionStep> {
+    if matches!(
+        step.action,
+        BindingAction::Macro | BindingAction::Soundboard
+    ) {
+        return None;
+    }
+
+    let targets: Vec<BindingTarget> = step
+        .targets
+        .iter()
+        .filter(|target| {
+            !matches!(
+                target,
+                BindingTarget::Unset | BindingTarget::Macro | BindingTarget::Soundboard
+            )
+        })
+        .cloned()
+        .collect();
+
+    if targets.is_empty() {
+        return None;
+    }
+
+    Some(MacroActionStep {
+        action: step.action.clone(),
+        targets,
+        value: step.value.map(|value| value.clamp(0.0, 1.0)),
+        state: step.state.clone(),
+        action_role: normalize_macro_action_text(step.action_role.as_deref()),
+        action_label: normalize_macro_action_text(step.action_label.as_deref()),
+        value_kind: normalize_macro_action_text(step.value_kind.as_deref()),
+        hotkey: step.hotkey.clone(),
+        open_application: step.open_application.clone(),
+        autohotkey_script: step.autohotkey_script.clone(),
+    })
+}
+
+fn normalize_macro_draft_action_step(step: &MacroActionStep) -> Option<MacroActionStep> {
     let is_nested_macro_action = matches!(
         step.action,
         BindingAction::Macro | BindingAction::Soundboard
@@ -134,9 +200,6 @@ fn normalize_macro_action_step(step: &MacroActionStep, draft: bool) -> Option<Ma
             .collect()
     };
 
-    if !draft && targets.is_empty() {
-        return None;
-    }
     Some(MacroActionStep {
         action,
         targets,
@@ -157,5 +220,38 @@ fn normalize_macro_action_text(value: Option<&str>) -> Option<String> {
         None
     } else {
         Some(trimmed.chars().take(80).collect())
+    }
+}
+
+#[cfg(test)]
+mod repeat_step_tests {
+    use super::*;
+
+    #[test]
+    fn repeat_limits_are_clamped_in_drafts() {
+        let step = MacroStep::Repeat {
+            times: u8::MAX,
+            interval_ms: u64::MAX,
+            steps: Vec::new(),
+        };
+        let normalized = step.normalized_draft().expect("repeat draft should be retained");
+        match normalized {
+            MacroStep::Repeat { times, interval_ms, steps } => {
+                assert_eq!(times, MACRO_MAX_REPEAT_COUNT);
+                assert_eq!(interval_ms, MACRO_MAX_REPEAT_INTERVAL_MS);
+                assert!(steps.is_empty());
+            }
+            _ => panic!("expected repeat step"),
+        }
+    }
+
+    #[test]
+    fn executable_repeat_requires_at_least_one_valid_action() {
+        let step = MacroStep::Repeat {
+            times: 3,
+            interval_ms: 250,
+            steps: Vec::new(),
+        };
+        assert!(step.normalized().is_none());
     }
 }

@@ -1,43 +1,43 @@
-import { connectionHeader, bindConnectionElements } from "../../../plugin_sources/shared/connection_ui.js";
 import { ui, setStatus, lastStatus } from "./protocol.js";
 
 /** connection tab workflow. */
-const elementRoles = {
-  statusText: "text",
-  statusDot: "dot",
-  autoConnectInput: "auto",
-  bridgeIpInput: "bridge-ip",
-  bridgeSetupSection: "bridge-setup-section",
-  manualIpRow: "manual-ip-row",
-  modeTabsRow: "mode-tabs-row",
-  modeDiscoveryBtn: "mode-discovery",
-  modeManualBtn: "mode-manual",
-  bridgeList: "bridge-list",
-  discoveryState: "discovery-state",
-  discoverySection: "discovery-section",
-  refreshBtn: "refresh",
-  pairedSummarySection: "paired-summary",
-  pairedSummaryText: "paired-summary-text",
-  pairActionBtn: "pair-action",
-};
-
-export function registerConnectionTab({
-  discovery,
-  pairing,
+export function createConnectionTab({
+  applyProfileSettings,
+  cancelPairing,
   closePairPanel,
   ctx,
+  discoverBridges,
   ensurePairPanel,
   iconDataUrl,
+  persistProfilePatch,
+  renderBridgeInputMode,
+  renderBridgeList,
+  renderDiscoveryState,
+  renderPairActionButton,
+  renderPairedUiState,
+  setBridgeInputMode,
+  startPairing,
   state,
+  unpairBridge,
 }) {
-  ctx.connections?.registerTab?.({
-    id: "hue",
-    name: "Philips Hue",
-    icon_data: iconDataUrl || null,
-    order: 30,
-    mount: (container) => {
-      container.innerHTML = `
-        ${connectionHeader("Philips Hue", iconDataUrl)}
+  function registerConnectionTab() {
+    ctx.connections?.registerTab?.({
+      id: "hue",
+      name: "Philips Hue",
+      icon_data: iconDataUrl || null,
+      order: 30,
+      mount: (container) => {
+        container.innerHTML = `
+        <div class="connection-item-header">
+          <div class="connection-info">
+            <img src="${iconDataUrl || ""}" alt="Philips Hue" class="connection-icon" />
+            <span class="connection-name">Philips Hue</span>
+          </div>
+          <div class="connection-status">
+            <span class="connection-status-dot" data-role="dot"></span>
+            <span data-role="text">Not connected</span>
+          </div>
+        </div>
         <div class="connection-content-wrapper" style="flex-direction:column;gap:12px;">
           <div data-role="bridge-setup-section" class="hue-setup-card" style="padding:10px 12px;">
             <div class="connection-row" data-role="mode-tabs-row" style="margin:0 0 10px 0;">
@@ -75,73 +75,119 @@ export function registerConnectionTab({
         </div>
       `;
 
-      bindConnectionElements(ui, elementRoles, container);
-      ui.invalidateBindingsUI = ctx.app?.invalidateBindingsUI;
+        ui.statusText = container.querySelector('[data-role="text"]');
+        ui.statusDot = container.querySelector('[data-role="dot"]');
+        ui.autoConnectInput = container.querySelector('[data-role="auto"]');
+        ui.bridgeIpInput = container.querySelector('[data-role="bridge-ip"]');
+        ui.bridgeSetupSection = container.querySelector('[data-role="bridge-setup-section"]');
+        ui.manualIpRow = container.querySelector('[data-role="manual-ip-row"]');
+        ui.modeTabsRow = container.querySelector('[data-role="mode-tabs-row"]');
+        ui.modeDiscoveryBtn = container.querySelector('[data-role="mode-discovery"]');
+        ui.modeManualBtn = container.querySelector('[data-role="mode-manual"]');
+        ui.bridgeList = container.querySelector('[data-role="bridge-list"]');
+        ui.discoveryState = container.querySelector('[data-role="discovery-state"]');
+        ui.discoverySection = container.querySelector('[data-role="discovery-section"]');
+        ui.refreshBtn = container.querySelector('[data-role="refresh"]');
+        ui.pairedSummarySection = container.querySelector('[data-role="paired-summary"]');
+        ui.pairedSummaryText = container.querySelector('[data-role="paired-summary-text"]');
+        ui.pairActionBtn = container.querySelector('[data-role="pair-action"]');
+        ui.invalidateBindingsUI = ctx.app?.invalidateBindingsUI;
 
-      discovery.applyProfileSettings(ctx.profile?.get?.());
+        applyProfileSettings(ctx.profile?.get?.());
 
-      const pairPanel = ensurePairPanel();
-      pairPanel.querySelector('[data-role="cancel"]').onclick = pairing.cancelPairing;
-      pairPanel.querySelector('[data-role="close"]').onclick = pairing.cancelPairing;
-      pairPanel.onclick = event => {
-        if (event.target === pairPanel) pairing.cancelPairing();
-      };
+        const pairPanel = ensurePairPanel();
+        pairPanel.querySelector('[data-role="cancel"]').onclick = cancelPairing;
+        pairPanel.querySelector('[data-role="close"]').onclick = cancelPairing;
+        pairPanel.onclick = event => {
+          if (event.target === pairPanel) cancelPairing();
+        };
 
-      if (ui.bridgeIpInput) {
-        ui.bridgeIpInput.addEventListener("change", async () => {
-          const next = String(ui.bridgeIpInput.value || "").trim();
-          state.selectedBridgeIp = next;
-          await discovery.persistProfilePatch({ bridge_ip: next });
-          discovery.renderBridgeList();
+        if (ui.bridgeIpInput) {
+          ui.bridgeIpInput.addEventListener("focus", () => {
+            if (state.bridgeInputMode === "manual") {
+              state.manualBridgeIpDirty = true;
+            }
+          });
+          ui.bridgeIpInput.addEventListener("input", () => {
+            // Keep the live manual value in sync immediately. Pairing may start
+            // before the asynchronous profile save triggered by `change` ends.
+            if (state.bridgeInputMode === "manual") {
+              state.manualBridgeIpDirty = true;
+              state.selectedBridgeIp = String(ui.bridgeIpInput.value || "").trim();
+            }
+          });
+          ui.bridgeIpInput.addEventListener("change", async () => {
+            const next = String(ui.bridgeIpInput.value || "").trim();
+            state.selectedBridgeIp = next;
+            await persistProfilePatch({ bridge_ip: next });
+            renderBridgeList();
+          });
+        }
+
+        ui.modeDiscoveryBtn?.addEventListener("click", () => setBridgeInputMode("discovery"));
+        ui.modeManualBtn?.addEventListener("click", () => setBridgeInputMode("manual"));
+
+        if (ui.autoConnectInput) {
+          ui.autoConnectInput.addEventListener("change", async () => {
+            const next = Boolean(ui.autoConnectInput.checked);
+            await persistProfilePatch({ auto_connect: next });
+          });
+        }
+
+        if (ui.refreshBtn) {
+          ui.refreshBtn.addEventListener("click", async () => {
+            await discoverBridges();
+          });
+        }
+
+        if (ui.pairActionBtn) {
+          ui.pairActionBtn.addEventListener("click", async () => {
+            if (state.username) {
+              await unpairBridge();
+              return;
+            }
+            await startPairing();
+          });
+        }
+
+        renderPairActionButton();
+        renderPairedUiState();
+        renderDiscoveryState();
+        renderBridgeList();
+        renderBridgeInputMode();
+
+        if (!state.hasAutoDiscovered) {
+          state.hasAutoDiscovered = true;
+          discoverBridges({ silent: true }).catch(() => {});
+        }
+
+        setStatus(lastStatus.connected, lastStatus.detail, {
+          connecting: lastStatus.connecting,
+          disconnectedByUser: state.disconnectedByUser,
         });
-      }
+      },
+      unmount: () => {
+        ui.statusText = null;
+        ui.statusDot = null;
+        ui.autoConnectInput = null;
+        ui.bridgeIpInput = null;
+        ui.bridgeSetupSection = null;
+        ui.manualIpRow = null;
+        ui.modeTabsRow = null;
+        ui.modeDiscoveryBtn = null;
+        ui.modeManualBtn = null;
+        ui.bridgeList = null;
+        ui.discoveryState = null;
+        ui.discoverySection = null;
+        ui.refreshBtn = null;
+        ui.pairedSummarySection = null;
+        ui.pairedSummaryText = null;
+        ui.pairActionBtn = null;
+        cancelPairing();
+        closePairPanel();
+      },
+    });
+  }
 
-      ui.modeDiscoveryBtn?.addEventListener("click", () => discovery.setBridgeInputMode("discovery"));
-      ui.modeManualBtn?.addEventListener("click", () => discovery.setBridgeInputMode("manual"));
-
-      if (ui.autoConnectInput) {
-        ui.autoConnectInput.addEventListener("change", async () => {
-          const next = Boolean(ui.autoConnectInput.checked);
-          await discovery.persistProfilePatch({ auto_connect: next });
-        });
-      }
-
-      if (ui.refreshBtn) {
-        ui.refreshBtn.addEventListener("click", async () => {
-          await pairing.discoverBridges();
-        });
-      }
-
-      if (ui.pairActionBtn) {
-        ui.pairActionBtn.addEventListener("click", async () => {
-          if (state.username) {
-            await pairing.unpairBridge();
-            return;
-          }
-          await pairing.startPairing();
-        });
-      }
-
-      discovery.renderPairActionButton();
-      discovery.renderPairedUiState();
-      discovery.renderDiscoveryState();
-      discovery.renderBridgeList();
-      discovery.renderBridgeInputMode();
-
-      if (!state.hasAutoDiscovered) {
-        state.hasAutoDiscovered = true;
-        pairing.discoverBridges({ silent: true }).catch(() => {});
-      }
-
-      setStatus(lastStatus.connected, lastStatus.detail, {
-        connecting: lastStatus.connecting,
-        disconnectedByUser: state.disconnectedByUser,
-      });
-    },
-    unmount: () => {
-      bindConnectionElements(ui, elementRoles);
-      pairing.cancelPairing();
-      closePairPanel();
-    },
-  });
+  return { registerConnectionTab };
 }

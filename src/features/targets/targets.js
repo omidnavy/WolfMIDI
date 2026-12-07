@@ -7,45 +7,35 @@ import { createApplicationTargets } from "./controllers/application_targets.js";
 import { createBrightness } from "./controllers/brightness.js";
 import { createApplicationEditor } from "./controllers/application_editor.js";
 
-export function createTargetsFeature(dependencies) {
-  const { invoke, i18n, dom } = dependencies;
+export function createTargetsFeature({
+  invoke,
+  i18n,
+  dom,
+  masterIconData,
+  focusIconData,
+  mediaPlayPauseIconData,
+  mediaNextTrackIconData,
+  mediaPrevTrackIconData,
+  mediaStopIconData,
+  getPluginHost,
+  getSessions,
+  getPlaybackDevices,
+  getRecordingDevices,
+  normalizeSessionKey,
+  integrationTargetKey,
+  resolveOsdTarget,
+}) {
   const elements = dom && typeof dom === "object" ? dom : {};
+  const getHost = typeof getPluginHost === "function" ? getPluginHost : () => null;
+  const getSess = typeof getSessions === "function" ? getSessions : () => [];
+  const getPlayback = typeof getPlaybackDevices === "function" ? getPlaybackDevices : () => [];
+  const getRecording = typeof getRecordingDevices === "function" ? getRecordingDevices : () => [];
+  const normalizeKey = typeof normalizeSessionKey === "function" ? normalizeSessionKey : () => "";
+  const targetKey = typeof integrationTargetKey === "function" ? integrationTargetKey : () => "";
+  const resolveDisplay = typeof resolveOsdTarget === "function" ? resolveOsdTarget : () => null;
   const callInvoke = typeof invoke === "function" ? invoke : null;
   const t = (key, params = {}) =>
     i18n && typeof i18n.t === "function" ? i18n.t(key, params) : String(key || "");
-  const optional = (fn, fallback) => typeof fn === "function" ? fn : fallback;
-  const services = {
-    ...dependencies, elements, callInvoke, t,
-    getHost: optional(dependencies.getPluginHost, () => null),
-    getSess: optional(dependencies.getSessions, () => []),
-    getPlayback: optional(dependencies.getPlaybackDevices, () => []),
-    getRecording: optional(dependencies.getRecordingDevices, () => []),
-    normalizeKey: optional(dependencies.normalizeSessionKey, () => ""),
-    targetKey: optional(dependencies.integrationTargetKey, () => ""),
-    resolveDisplay: optional(dependencies.resolveOsdTarget, () => null),
-  };
-
-  function integrationRequest(controlType, nav) {
-    return {
-      sessions: services.getSess(),
-      playbackDevices: services.getPlayback(),
-      recordingDevices: services.getRecording(),
-      controlType, nav,
-    };
-  }
-
-  function integrationOption(raw, handler, integrationId, fallback) {
-    return {
-      label: raw.label || fallback?.label || t("targets.integrationTarget"),
-      icon_data: raw.icon_data || fallback?.icon_data || handler?.icon_data || null,
-      kind: raw.kind || "integration-target",
-      value: services.targetKey(raw.target?.Integration || raw.target?.integration || {}),
-      target: raw.target,
-      category: raw.category || "integrations",
-      integrationId,
-      buttonActions: Array.isArray(raw.buttonActions) ? raw.buttonActions : [],
-    };
-  }
 
   const panelState = {
     activeTargetPanelSelect: null,
@@ -108,29 +98,121 @@ export function createTargetsFeature(dependencies) {
   }
 
   const { refreshBrightnessMonitors, buildMonitorBrightnessOptions } = createBrightness({
-    callInvoke, discovery, t,
+    callInvoke,
+    discovery,
+    t,
   });
-  const application = createApplicationTargets(services);
-  const icons = createIcons(services);
-  const panel = createPanel({
-    elements, t, panelState, createTargetIcon: icons.createTargetIcon, ...createPanelMetadata({ elements, t }),
+
+  const {
+    normalizeOpenApplication,
+    normalizeAutoHotkeyScript,
+    displayNameFromPath,
+    friendlyAppName,
+    normalizeCompareName,
+    resolveOpenApplicationIcon,
+    exeNameFromPath,
+    processTagForSession,
+    pickOpenApplication,
+    pickAutoHotkeyScript,
+  } = createApplicationTargets({
+    callInvoke,
+    getSess,
   });
-  const { closeTargetPanel, openTargetPanel } = panel;
-  const { buildTargetOptions } = createDiscovery({ ...services, processTagForSession: application.processTagForSession });
-  const { openApplicationEditor } = createApplicationEditor({
-    elements, t, ...panel, pickOpenApplication: application.pickOpenApplication,
+
+  const {
+    mediaIconForAction,
+    mediaActionOptions,
+    closeTargetMenus,
+    systemTargetIconKind,
+    createSystemTargetIcon,
+    createFallbackTargetIcon,
+    createTargetIcon,
+  } = createIcons({
+    focusIconData,
+    masterIconData,
+    mediaNextTrackIconData,
+    mediaPlayPauseIconData,
+    mediaPrevTrackIconData,
+    mediaStopIconData,
+    t,
   });
+
+  const {
+    categoryLabel,
+    targetPanelParts,
+    categoryForOption,
+    descriptionForOption,
+    tagsForOption,
+    optionSearchText,
+    normalizePanelOptions,
+    categorySvg,
+    createCategoryIcon,
+  } = createPanelMetadata({ elements, t });
+
+  const { closeTargetPanel, openTargetPanel } = createPanel({
+    categoryLabel: (...args) => categoryLabel(...args),
+    createCategoryIcon: (...args) => createCategoryIcon(...args),
+    createTargetIcon: (...args) => createTargetIcon(...args),
+    elements,
+    normalizePanelOptions: (...args) => normalizePanelOptions(...args),
+    panelState,
+    t,
+    targetPanelParts: (...args) => targetPanelParts(...args),
+  });
+
+  const { buildTargetOptions } = createDiscovery({
+    focusIconData,
+    getHost,
+    getPlayback,
+    getRecording,
+    getSess,
+    masterIconData,
+    mediaPlayPauseIconData,
+    normalizeKey,
+    processTagForSession: (...args) => processTagForSession(...args),
+    resolveDisplay,
+    t,
+    targetKey,
+  });
+
+  const { openApplicationEditor } = createApplicationEditor({ elements, openTargetPanel, closeTargetPanel, pickOpenApplication, t });
+
   const { buildTargetSelect } = createTargetDropdown({
-    ...services, ...application, ...icons, ...panel, openApplicationEditor,
-    buildTargetOptions, refreshBrightnessMonitors, buildMonitorBrightnessOptions, integrationRequest, integrationOption,
+    buildMonitorBrightnessOptions: (...args) => buildMonitorBrightnessOptions(...args),
+    buildTargetOptions: (...args) => buildTargetOptions(...args),
+    callInvoke,
+    closeTargetPanel: (...args) => closeTargetPanel(...args),
+    createTargetIcon: (...args) => createTargetIcon(...args),
+    elements,
+    displayNameFromPath: (...args) => displayNameFromPath(...args),
+    focusIconData,
+    friendlyAppName: (...args) => friendlyAppName(...args),
+    getHost,
+    getPlayback,
+    getRecording,
+    getSess,
+    masterIconData,
+    mediaActionOptions: (...args) => mediaActionOptions(...args),
+    mediaPlayPauseIconData,
+    normalizeAutoHotkeyScript: (...args) => normalizeAutoHotkeyScript(...args),
+    normalizeKey,
+    normalizeOpenApplication: (...args) => normalizeOpenApplication(...args),
+    openTargetPanel: (...args) => openTargetPanel(...args),
+    openApplicationEditor,
+    pickAutoHotkeyScript: (...args) => pickAutoHotkeyScript(...args),
+    refreshBrightnessMonitors: (...args) => refreshBrightnessMonitors(...args),
+    resolveDisplay,
+    resolveOpenApplicationIcon: (...args) => resolveOpenApplicationIcon(...args),
+    t,
+    targetKey,
   });
 
   return {
     bindUi,
     start,
     dispose,
-    closeTargetMenus: icons.closeTargetMenus,
-    createTargetIcon: icons.createTargetIcon,
+    closeTargetMenus,
+    createTargetIcon,
     openTargetPanel,
     closeTargetPanel,
     buildTargetOptions,

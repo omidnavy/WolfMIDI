@@ -5,15 +5,17 @@ use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
 
 #[cfg(target_os = "windows")]
-const APP_NAME: &str = "MIDIMaster";
+const APP_NAME: &str = "WolfMIDI";
 #[cfg(target_os = "windows")]
-const STARTUP_SHORTCUT_NAME: &str = "MIDIMaster.lnk";
+const LEGACY_APP_NAME: &str = "MIDIMaster";
 #[cfg(target_os = "windows")]
-const INSTALL_MARKER_NAME: &str = ".midimaster-installed";
+const STARTUP_SHORTCUT_NAME: &str = "WolfMIDI.lnk";
+#[cfg(target_os = "windows")]
+const INSTALL_MARKER_NAME: &str = ".wolfmidi-installed";
 #[cfg(target_os = "windows")]
 const RUN_KEY_PATH: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 #[cfg(target_os = "windows")]
-pub const INSTALL_REQUIRED_ERROR: &str = "Install MIDIMaster before enabling Start with Windows.";
+pub const INSTALL_REQUIRED_ERROR: &str = "Install WolfMIDI before enabling Start with Windows.";
 
 #[cfg(target_os = "windows")]
 struct ComGuard;
@@ -129,11 +131,23 @@ fn create_startup_shortcut(shortcut_path: &Path, exe_path: &Path) -> Result<(), 
 pub fn clear_windows_autostart_artifacts() -> Result<(), String> {
     let mut first_error: Option<String> = None;
 
-    if let Ok(shortcut_path) = startup_shortcut_path() {
-        match std::fs::remove_file(&shortcut_path) {
-            Ok(_) => {}
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => first_error = Some(format!("Failed to remove startup shortcut: {}", err)),
+    for shortcut_name in [STARTUP_SHORTCUT_NAME, "MIDIMaster.lnk"] {
+        if let Ok(path) = appdata_dir().map(|dir| {
+            dir.join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Startup")
+                .join(shortcut_name)
+        }) {
+            match std::fs::remove_file(&path) {
+                Ok(_) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) if first_error.is_none() => {
+                    first_error = Some(format!("Failed to remove startup shortcut: {}", err))
+                }
+                Err(_) => {}
+            }
         }
     }
 
@@ -172,6 +186,16 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
         .map_err(|err| format!("Failed to create startup folder: {}", err))?;
 
     create_startup_shortcut(&shortcut_path, &exe_path)?;
+    if let Ok(legacy_shortcut) = appdata_dir().map(|dir| {
+        dir.join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+            .join("Startup")
+            .join("MIDIMaster.lnk")
+    }) {
+        let _ = std::fs::remove_file(legacy_shortcut);
+    }
     let _ = delete_legacy_run_value();
     Ok(())
 }
@@ -206,7 +230,6 @@ fn delete_legacy_run_value() -> Result<(), String> {
     };
 
     let sub_key: Vec<u16> = RUN_KEY_PATH.encode_utf16().chain(Some(0)).collect();
-    let value_name: Vec<u16> = APP_NAME.encode_utf16().chain(Some(0)).collect();
     let mut key = Default::default();
     let open_result = unsafe {
         RegOpenKeyExW(
@@ -221,7 +244,10 @@ fn delete_legacy_run_value() -> Result<(), String> {
         return Ok(());
     }
 
-    let _ = unsafe { RegDeleteValueW(key, PCWSTR(value_name.as_ptr())) };
+    for name in [APP_NAME, LEGACY_APP_NAME] {
+        let value_name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        let _ = unsafe { RegDeleteValueW(key, PCWSTR(value_name.as_ptr())) };
+    }
     let _ = unsafe { RegCloseKey(key) };
     Ok(())
 }

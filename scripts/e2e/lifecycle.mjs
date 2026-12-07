@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile, readdir, mkdir, rename, unlink, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { eventually } from "./desktop.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 export const lifecycle = [
   [
@@ -79,6 +80,7 @@ export const lifecycle = [
   [
     "cancelling MIDI learn clears native polling state",
     async (app) => {
+      await showDeviceBindings(app);
       const count = (await app.invoke("get_active_profile")).bindings.length;
       await app.click("#binding-add-footer-button");
       await app.shown("#learn-panel");
@@ -100,6 +102,7 @@ export const lifecycle = [
   [
     "MIDI learn creates a fader through the native input queue and target picker",
     async (app) => {
+      await showDeviceBindings(app);
       const before = (await app.invoke("get_active_profile")).bindings;
       await app.click("#binding-add-footer-button");
       await app.shown("#learn-panel");
@@ -125,6 +128,7 @@ export const lifecycle = [
   [
     "pointer drag reorders bindings and persists the visible order",
     async (app) => {
+      await showDeviceBindings(app);
       const before = (await app.invoke("get_active_profile")).bindings.map(
         (b) => b.id,
       );
@@ -151,6 +155,7 @@ export const lifecycle = [
   [
     "binding deletion requires confirmation and survives a restart",
     async (app) => {
+      await showDeviceBindings(app);
       const profile = await app.invoke("get_active_profile");
       const id = profile.bindings.at(-1).id;
       await app.fill("#binding-search", profile.bindings.at(-1).name);

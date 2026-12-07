@@ -4,9 +4,11 @@ import { eventually } from "./desktop.mjs";
 import { midiCollectionExpression } from "../perf/lib/midi-collection.mjs";
 import { validateMidiResult } from "../perf/lib/midi-validation.mjs";
 import { faderDetails } from "./details.mjs";
+import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 const binding = (id) => `[data-binding-id='perf-binding-${id}']`;
 async function configure(app, id) {
+  await showDeviceBindings(app);
   await app.click(
     `${binding(id)} .binding-actions .binding-action:not(.delete)`,
   );

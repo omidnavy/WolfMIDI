@@ -1,11 +1,14 @@
-import { t } from "./app/i18n.js";
-import { createReleaseCard } from "./features/updates/release_card.js";
-
 export function setupUpdateNotificationWindow({
   params = new URLSearchParams(window.location.search),
   invoke: invokeOverride,
   listen: listenOverride,
 } = {}) {
+  const updateMessage = document.getElementById("update-message");
+  const updateStatus = document.getElementById("update-status");
+  const installButton = document.getElementById("install-button");
+  const skipButton = document.getElementById("skip-button");
+  const closeButton = document.getElementById("close-button");
+  const updateCard = document.querySelector(".update-card");
   const themeStorageKey = "uiTheme";
 
   let latestVersion = String(params.get("latestVersion") || "").trim();
@@ -33,16 +36,16 @@ export function setupUpdateNotificationWindow({
     return tauriListen(eventName, handler);
   }
 
-  const { card, setRelease, setBusy, setStatus } = createReleaseCard({
-    invoke,
-    onInstall: installUpdate,
-    onClose: closeWindow,
-    onSkip: () => {
-      rememberSkippedVersion();
-      closeWindow();
-    },
-  });
-  document.getElementById("update-window").append(card);
+  function setStatus(message, { error = false } = {}) {
+    if (!updateStatus) return;
+    updateStatus.textContent = String(message || "");
+    updateStatus.classList.toggle("error", Boolean(error));
+  }
+
+  function setBusy(isBusy) {
+    if (installButton) installButton.disabled = Boolean(isBusy);
+    if (skipButton) skipButton.disabled = Boolean(isBusy);
+  }
 
   function applyStoredTheme() {
     let theme = "dark";
@@ -59,12 +62,19 @@ export function setupUpdateNotificationWindow({
     document.body.classList.toggle("dark-mode", theme === "dark");
   }
 
+  function renderUpdateCopy() {
+    if (!updateMessage) return;
+    const latest = latestVersion || "a new version";
+    const current = currentVersion || "unknown";
+    updateMessage.textContent = `WolfMIDI ${latest} is available (current: ${current}).`;
+  }
+
   function applyPayload(payload = {}) {
     if (!payload || typeof payload !== "object") return;
     applyStoredTheme();
     latestVersion = String(payload.latest_version || payload.latestVersion || latestVersion || "").trim();
     currentVersion = String(payload.current_version || payload.currentVersion || currentVersion || "").trim();
-    setRelease(latestVersion, currentVersion);
+    renderUpdateCopy();
   }
 
   function rememberSkippedVersion() {
@@ -89,16 +99,29 @@ export function setupUpdateNotificationWindow({
 
   async function installUpdate() {
     setBusy(true);
-    setStatus(t("settings.downloadingUpdate"));
+    setStatus("Starting download...");
     try {
       await invoke("download_and_install_update");
     } catch (error) {
       setBusy(false);
-      setStatus(String(error || t("settings.updateInstallFailed")), { error: true });
+      setStatus(String(error || "Update install failed."), { error: true });
     }
   }
 
-  card.querySelector(".release-header").addEventListener("mousedown", startDrag);
+  skipButton?.addEventListener("click", () => {
+    rememberSkippedVersion();
+    closeWindow();
+  });
+
+  closeButton?.addEventListener("click", () => {
+    closeWindow();
+  });
+
+  installButton?.addEventListener("click", () => {
+    installUpdate();
+  });
+
+  updateCard?.addEventListener("mousedown", startDrag);
   window.addEventListener("focus", applyStoredTheme);
   window.addEventListener("storage", (event) => {
     if (event.key === themeStorageKey) {
@@ -120,20 +143,20 @@ export function setupUpdateNotificationWindow({
       const downloaded = Number(payload.downloaded || 0);
       const total = Number(payload.content_length || 0);
       if (total > 0) {
-        setStatus(t("settings.downloadingUpdatePercent", { percent: Math.min(100, Math.round((downloaded / total) * 100)) }));
+        setStatus(`Downloading update... ${Math.min(100, Math.round((downloaded / total) * 100))}%`);
       } else {
-        setStatus(t("settings.downloadingUpdate"));
+        setStatus("Downloading update...");
       }
     } else if (phase === "downloaded") {
-      setStatus(t("settings.updateDownloadedInstalling"));
+      setStatus("Update downloaded. Installing...");
     } else if (phase === "installed") {
-      setStatus(t("settings.updateInstalledRestarting"));
+      setStatus("Update installed. Restarting app...");
     } else if (phase === "failed") {
       setBusy(false);
-      setStatus(String(payload.message || t("settings.updateInstallFailed")), { error: true });
+      setStatus(String(payload.message || "Update install failed."), { error: true });
     }
   });
 
   applyStoredTheme();
-  setRelease(latestVersion, currentVersion);
+  renderUpdateCopy();
 }
