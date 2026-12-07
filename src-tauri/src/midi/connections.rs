@@ -24,6 +24,7 @@ impl MidiManager {
             next_routes.push(PreparedMidiRoute {
                 input_device_id,
                 output_device_id,
+                periodic_feedback: route.periodic_feedback,
                 input_device_name: clean_expected_device_name(route.input_device_name.as_deref()),
                 output_device_name: clean_expected_device_name(route.output_device_name.as_deref()),
             });
@@ -44,7 +45,7 @@ impl MidiManager {
                     )
                 })
             {
-                self.input_routes.remove(&route.input_device_id);
+                self.stop_route(&route.input_device_id);
             }
             if self
                 .output_routes
@@ -86,6 +87,7 @@ impl MidiManager {
             let needs_reconnect = if let Some(existing) =
                 self.input_routes.get_mut(&route.input_device_id)
             {
+                existing.periodic_feedback = route.periodic_feedback;
                 if let Some(expected_name) = expected_input_device_name.as_deref() {
                     existing.input_device_name = expected_name.to_string();
                 }
@@ -136,7 +138,10 @@ impl MidiManager {
                 continue;
             }
 
-            let reconnecting = self.input_routes.remove(&route.input_device_id).is_some();
+            let reconnecting = self.input_routes.contains_key(&route.input_device_id);
+            if reconnecting {
+                self.stop_route(&route.input_device_id);
+            }
             if reconnecting {
                 run_logger::warn(
                     "midi",
@@ -194,7 +199,7 @@ impl MidiManager {
         let existing_inputs = self.input_routes.keys().cloned().collect::<Vec<_>>();
         for input_device_id in existing_inputs {
             if !desired_inputs.contains(&input_device_id) {
-                self.input_routes.remove(&input_device_id);
+                self.stop_route(&input_device_id);
                 run_logger::info(
                     "midi",
                     "input_route_disconnected",
