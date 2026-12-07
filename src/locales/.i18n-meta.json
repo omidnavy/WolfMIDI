@@ -732,7 +732,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "es": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -1467,7 +1467,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "de": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -2202,7 +2202,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "it": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -2937,7 +2937,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "pt-BR": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -3672,7 +3672,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "nl": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -4407,7 +4407,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "pl": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -5142,7 +5142,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "ja": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -5877,7 +5877,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "ko": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -6612,7 +6612,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "zh-Hans": {
     "bindings.feedbackDisabled": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
@@ -7347,7 +7347,7 @@
     "bindings.defaultOutput": "20a426dd2316ace6a1497b4141a88acd957a8868ee87bfc0310cfc4f97a8a34c",
     "bindings.outputsHelp": "27b3b5482ae46ddd48df8452869bf91233ca5f85bc10b2cf08cf30f3b1610348",
     "targets.action.setDefaultDeviceHelp": "eab4f81a8505475bae7fdb34b5b3526119cd6177a85e06067e7dff87d95ff29b",
-    "settings.midiDeviceInventoryDisabled": "eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c"
+    "settings.midiDeviceInventoryDisabled": "08ffd3b66e754cafe6531d119ce50616c0d1cf061b2bba63e460145361673cfe"
   },
   "settings.appearance.description": "Customize how WolfMIDI looks and feels.",
   "settings.appearance.themePresets": "Theme Presets",
