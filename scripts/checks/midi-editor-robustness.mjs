@@ -102,6 +102,7 @@ assert.match(html, /id="translations-midi-output-test"/);
 assert.match(outputTestModule, /invoke\("test_midi_output"/);
 assert.match(outputTestModule, /windowRef\.confirm/);
 assert.match(outputTestModule, /list_midi_output_devices/);
+assert.match(html, /<label><span data-i18n="translations\\.outputTest\\.messageType">Message type<\\/span>/, "the MIDI output tester message-type label must be localized");
 assert.match(examplesModule, /translations-add-empty/);
 assert.match(examplesModule, /validate_embedded_script/);
 assert.ok(editor.split(/\r?\n/).length <= 680, `editor.js must stay under its reserved 680-line budget (actual: ${editor.split(/\r?\n/).length})`);

@@ -175,6 +175,22 @@ impl MidiManager {
         expected_output_device_name: &str,
         message: &[u8],
     ) -> Result<()> {
+        let has_active_route = self
+            .input_routes
+            .values()
+            .any(|route| route.output_device_id.as_str() == output_device_id);
+
+        if !has_active_route {
+            // Keep test-only destinations out of the managed route table. Otherwise
+            // this connection remains open until the next routing reconciliation.
+            self.output_routes.remove(output_device_id);
+            let (mut output_connection, _) =
+                Self::open_output_connection(output_device_id, Some(expected_output_device_name))?;
+            return output_connection
+                .send(message)
+                .map_err(|error| anyhow!("MIDI output test send failed: {}", error));
+        }
+
         self.ensure_output_connected(output_device_id, Some(expected_output_device_name))?;
         let route = self
             .output_routes
