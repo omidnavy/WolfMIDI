@@ -1,0 +1,62 @@
+name: Publish WolfMIDI 4.9.15
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.event.head_commit.message == 'ci(release): publish tested WolfMIDI 4.9.15 installer'
+    name: Publish tested Windows installer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the exact CI-tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh run download 47911165167 \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "WolfMIDI-Windows-NSIS-test-candidate" \
+            --dir dist
+
+          installer="dist/WolfMIDI_4.9.15_x64-setup.exe"
+          test -f "$installer"
+          printf '%s  %s\n' \
+            '284222e88c8ee27c1ad421cb4739a7c1c8fb50ebe74e628b697351d8ae7f5db7' \
+            "$installer" | sha256sum --check
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## WolfMIDI 4.9.15
+
+          A Windows maintenance release aligning WolfMIDI with the latest MIDIMaster 4.9.15 upstream maintenance changes while preserving WolfMIDI's own identity and functionality.
+
+          ### Included
+          - Updated the application version to 4.9.15.
+          - Includes the patched `ws 8.23.1` dependency.
+          - Includes `serde_json 1.0.157` in both Rust workspaces.
+          - Includes the upstream audio-command formatting cleanup.
+
+          ### Download
+          - **Windows x64:** `WolfMIDI_4.9.15_x64-setup.exe` (NSIS installer)
+
+          This is a maintenance release; it does not introduce new user-facing MIDI features.
+          WolfMIDI is Windows-only. In-app automatic updates are not enabled in this build, so future versions must be downloaded from the Releases page.
+          EOF
+
+          gh release create 4.9.15 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "b768a353034981bcd2406ad073ef4f5b92b54647" \
+            --title "WolfMIDI 4.9.15" \
+            --notes-file release-notes.md \
+            --latest \
+            "dist/WolfMIDI_4.9.15_x64-setup.exe#WolfMIDI_4.9.15_x64-setup.exe"
