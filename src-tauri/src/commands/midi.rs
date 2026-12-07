@@ -311,7 +311,10 @@ pub async fn test_midi_output(
 
     if let (Some(note_off), Some(delay_ms)) = (packet.second.as_deref(), packet.delay_ms) {
         tokio::time::sleep(std::time::Duration::from_millis(delay_ms as u64)).await;
-        let mut midi = state.midi.lock().map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+        let mut midi = state
+            .midi
+            .lock()
+            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
         midi.send_test_message(&device_id, &device_name, note_off)
             .map_err(|error| {
                 format!("The test Note On was sent, but its Note Off could not be sent: {error}")
