@@ -750,7 +750,7 @@
   "translations.outputTest.typeControlChange": "컨트롤 체인지",
   "translations.outputTest.typePitchBend": "피치 벤드",
   "translations.outputTest.typeProgramChange": "프로그램 체인지",
-  "translations.outputTest.typeNote": "Note On / Off",
+  "translations.outputTest.typeNote": "노트 켜기 / 끄기",
   "translations.outputTest.typeSystemExclusive": "시스템 익스클루시브(SysEx)",
   "translations.outputTest.loadingOutputs": "MIDI 출력 불러오는 중…",
   "translations.outputTest.apiUnavailable": "MIDI 출력 API를 사용할 수 없습니다",

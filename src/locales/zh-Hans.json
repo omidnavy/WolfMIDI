@@ -750,7 +750,7 @@
   "translations.outputTest.typeControlChange": "控制更改",
   "translations.outputTest.typePitchBend": "弯音",
   "translations.outputTest.typeProgramChange": "程序更改",
-  "translations.outputTest.typeNote": "Note On / Off",
+  "translations.outputTest.typeNote": "音符开启 / 关闭",
   "translations.outputTest.typeSystemExclusive": "系统专用消息（SysEx）",
   "translations.outputTest.loadingOutputs": "正在加载 MIDI 输出…",
   "translations.outputTest.apiUnavailable": "MIDI 输出 API 不可用",
