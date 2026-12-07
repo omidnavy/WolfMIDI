@@ -360,9 +360,7 @@ pub async fn test_midi_output(
         .map_err(|_| "MIDI manager lock is unavailable.".to_string())
         .map(|mut midi| midi.end_test_output(&device_id));
 
-    if let Err(error) = send_result {
-        return Err(error);
-    }
+    send_result?;
     cleanup_result?;
 
     run_logger::info(
