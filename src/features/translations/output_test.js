@@ -119,12 +119,16 @@ export function initializeMidiOutputTester({ invoke, windowRef = window, documen
         sysexHex
       });
       if (status) {
-        const typeKey = {
-          controlChange: "typeControlChange", pitchBend: "typePitchBend",
-          programChange: "typeProgramChange", note: "typeNote", systemExclusive: "typeSystemExclusive"
-        }[messageType];
+        const messageLabels = {
+          controlChange: t("translations.outputTest.typeControlChange"),
+          pitchBend: t("translations.outputTest.typePitchBend"),
+          programChange: t("translations.outputTest.typeProgramChange"),
+          note: t("translations.outputTest.typeNote"),
+          systemExclusive: t("translations.outputTest.typeSystemExclusive")
+        };
         status.textContent = t("translations.outputTest.sent", {
-          message: t("translations.outputTest." + typeKey), device: deviceName
+          message: messageLabels[messageType] || t("translations.outputTest.messageType"),
+          device: deviceName
         });
       }
     } catch (error) {
