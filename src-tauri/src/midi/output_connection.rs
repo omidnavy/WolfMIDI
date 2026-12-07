@@ -189,14 +189,42 @@ impl MidiManager {
             .map_err(|error| anyhow!("MIDI output test send failed: {}", error))
     }
 
-    /// Drop test-created output routes after a complete test sequence, but keep
-    /// output connections that are still referenced by an active input route.
-    pub(crate) fn release_test_output_if_unreferenced(&mut self, output_device_id: &str) {
-        let has_active_route = self
+    /// Register an in-flight test use only when the output is not already owned
+    /// by an input route or an existing translation/output connection.
+    pub(crate) fn begin_test_output(&mut self, output_device_id: &str) {
+        if let Some(users) = self.test_output_users.get_mut(output_device_id) {
+            *users = users.saturating_add(1);
+            return;
+        }
+
+        let has_active_input_route = self
             .input_routes
             .values()
             .any(|route| route.output_device_id.as_str() == output_device_id);
-        if !has_active_route {
+        if !has_active_input_route && !self.output_routes.contains_key(output_device_id) {
+            self.test_output_users
+                .insert(output_device_id.to_string(), 1);
+        }
+    }
+
+    /// Release a test-only output after the full test sequence. If a translation
+    /// used the connection in the meantime, its ownership promotion removes the
+    /// test-use entry and leaves the connection managed for that translation.
+    pub(crate) fn end_test_output(&mut self, output_device_id: &str) {
+        let Some(users) = self.test_output_users.get_mut(output_device_id) else {
+            return;
+        };
+        if *users > 1 {
+            *users -= 1;
+            return;
+        }
+
+        self.test_output_users.remove(output_device_id);
+        let has_active_input_route = self
+            .input_routes
+            .values()
+            .any(|route| route.output_device_id.as_str() == output_device_id);
+        if !has_active_input_route {
             self.output_routes.remove(output_device_id);
         }
     }
@@ -215,8 +243,61 @@ impl MidiManager {
             .output_connection
             .as_mut()
             .ok_or_else(|| anyhow!("MIDI output connection is unavailable"))?;
-        connection
+        let send_result = connection
             .send(message)
-            .map_err(|error| anyhow!("MIDI output send failed: {}", error))
+            .map_err(|error| anyhow!("MIDI output send failed: {}", error));
+        if send_result.is_ok() {
+            self.test_output_users.remove(output_device_id);
+        }
+        send_result
+    }
+}
+
+#[cfg(test)]
+mod test_output_connection_lifecycle_tests {
+    use super::*;
+
+    fn output_route() -> MidiOutputRoute {
+        MidiOutputRoute {
+            feedback: OutputFeedback::default(),
+            output_connection: None,
+            output_device_name: "Test Output".into(),
+            last_reconnect_attempt: None,
+            last_reconnect_skipped_log: None,
+            reconnect_failures: 0,
+            connection_suspect: false,
+            connection_suspect_reason: None,
+        }
+    }
+
+    #[test]
+    fn test_output_connection_is_released_after_the_last_test_user() {
+        let mut midi = MidiManager::new();
+        midi.begin_test_output("test-output");
+        midi.output_routes
+            .insert("test-output".into(), output_route());
+        midi.begin_test_output("test-output");
+
+        assert_eq!(midi.test_output_users.get("test-output"), Some(&2));
+        midi.end_test_output("test-output");
+        assert!(midi.output_routes.contains_key("test-output"));
+        assert_eq!(midi.test_output_users.get("test-output"), Some(&1));
+
+        midi.end_test_output("test-output");
+        assert!(!midi.output_routes.contains_key("test-output"));
+        assert!(!midi.test_output_users.contains_key("test-output"));
+    }
+
+    #[test]
+    fn test_output_connection_is_not_claimed_when_already_managed() {
+        let mut midi = MidiManager::new();
+        midi.output_routes
+            .insert("translation-output".into(), output_route());
+
+        midi.begin_test_output("translation-output");
+        midi.end_test_output("translation-output");
+
+        assert!(midi.output_routes.contains_key("translation-output"));
+        assert!(!midi.test_output_users.contains_key("translation-output"));
     }
 }

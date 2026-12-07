@@ -87,6 +87,7 @@ pub struct MidiManager {
     feedback_revision: u64,
     input_routes: HashMap<String, MidiInputRoute>,
     output_routes: HashMap<String, MidiOutputRoute>,
+    test_output_users: HashMap<String, usize>,
 }
 
 struct MidiInputRoute {
@@ -134,6 +135,7 @@ impl MidiManager {
             feedback_revision: 0,
             input_routes: HashMap::new(),
             output_routes: HashMap::new(),
+            test_output_users: HashMap::new(),
         }
     }
 

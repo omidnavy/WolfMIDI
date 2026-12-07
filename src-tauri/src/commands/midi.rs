@@ -316,6 +316,14 @@ pub async fn test_midi_output(
             })?
     };
 
+    {
+        let mut midi = state
+            .midi
+            .lock()
+            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+        midi.begin_test_output(&device_id);
+    }
+
     let send_result: Result<(), String> = async {
         {
             let mut midi = state
@@ -348,7 +356,7 @@ pub async fn test_midi_output(
         .midi
         .lock()
         .map_err(|_| "MIDI manager lock is unavailable.".to_string())
-        .map(|mut midi| midi.release_test_output_if_unreferenced(&device_id));
+        .map(|mut midi| midi.end_test_output(&device_id));
 
     if let Err(error) = send_result {
         return Err(error);
