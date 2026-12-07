@@ -116,8 +116,12 @@ export function createApplication() {
 
   const profileWrites = profileWriteQueue;
   const bindingEdits = createBindingPersistence({
-    profileWrites, invoke, getBindings: () => profileState.bindings, setBindings,
+    invoke,
+    getBindings: () => profileState.bindings,
+    setBindings,
     getProfileName: () => profileState.name,
+    getHost: getPluginHost,
+    saveProfile: () => features.profiles?.saveBindingsForProfile?.(),
   });
 
   function getPluginHost() {
