@@ -138,9 +138,12 @@ impl MidiManager {
                 continue;
             }
 
-            let reconnecting = self.input_routes.contains_key(&route.input_device_id);
-            if reconnecting {
-                self.stop_route(&route.input_device_id);
+            let previous_route = self.input_routes.remove(&route.input_device_id);
+            let reconnecting = previous_route.is_some();
+            if let Some(previous_route) = previous_route {
+                if let Some(output) = self.output_routes.get_mut(&previous_route.output_device_id) {
+                    output.feedback.forget_input(&previous_route.input_device_id);
+                }
             }
             if reconnecting {
                 run_logger::warn(
