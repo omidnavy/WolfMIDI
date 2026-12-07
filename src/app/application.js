@@ -284,6 +284,7 @@ export function createApplication() {
   const appShellRuntime = createAppShell({ ...dom.shell, preparePage });
   const { scheduleSidebarNavIndicatorSync, switchAppPage } = appShellRuntime;
   const showUpdateAvailableDialog = createUpdateDialog({
+    showChoices,
     invoke,
     getSettingsFeature: () => features.settings,
     switchAppPage,
