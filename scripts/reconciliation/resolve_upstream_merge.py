@@ -369,6 +369,97 @@ p = "virtual-audio/dist/README.txt"
 placeholder = "This directory is populated by scripts/virtual-audio/Build-VirtualAudio.ps1.\nRelease packaging must use -Strict and an assigned release VID/PID.\n"
 write(p, placeholder)
 
+
+# Keep the declared Rust 1.82 MSRV. Newer Clippy lints suggest APIs that were
+# stabilized after that MSRV; suppress only those narrowly-scoped cases while
+# fixing the ordinary derivable-default and Option simplifications.
+p = "src-tauri/src/model/translations.rs"
+s = read(p)
+s = rep(
+    s,
+    '''#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum TranslationScope { Global, Application { executable: String, condition: AppCondition } }
+impl Default for TranslationScope { fn default() -> Self { Self::Global } }''',
+    '''#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum TranslationScope {
+    #[default]
+    Global,
+    Application { executable: String, condition: AppCondition },
+}''',
+    p + " derive TranslationScope Default",
+)
+s = rep(
+    s,
+    '''#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum AppCondition { Focused, Running, NotRunning }
+impl Default for AppCondition { fn default() -> Self { Self::Focused } }''',
+    '''#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum AppCondition {
+    #[default]
+    Focused,
+    Running,
+    NotRunning,
+}''',
+    p + " derive AppCondition Default",
+)
+s = rep(
+    s,
+    '''#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TranslationCurve { Linear, Exponential, Logarithmic, SCurve }
+impl Default for TranslationCurve { fn default() -> Self { Self::Linear } }''',
+    '''#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TranslationCurve {
+    #[default]
+    Linear,
+    Exponential,
+    Logarithmic,
+    SCurve,
+}''',
+    p + " derive TranslationCurve Default",
+)
+s = rep(s, "#[cfg(test)]\\nmod tests {\\n", "#[cfg(test)]\\n#[allow(clippy::field_reassign_with_default)] // These tests intentionally mutate defaults across multiple validation steps.\\nmod tests {\\n", p + " test fixtures")
+write(p, s)
+
+p = "src-tauri/src/model/midi_modifiers.rs"
+s = read(p)
+s = rep(s, "#[cfg(test)]\\nmod tests {\\n", "#[cfg(test)]\\n#[allow(clippy::field_reassign_with_default)] // Modifier tests mutate one default through several state transitions.\\nmod tests {\\n", p + " test fixtures")
+write(p, s)
+
+p = "src-tauri/src/commands/scripts.rs"
+s = read(p)
+s = rep(s, "#[tauri::command]\\npub fn test_embedded_script(", "#[tauri::command]\\n#[allow(clippy::too_many_arguments)] // Tauri exposes the simulated MIDI context as individually typed command arguments.\\npub fn test_embedded_script(", p + " typed command boundary")
+write(p, s)
+
+p = "src-tauri/src/script_engine.rs"
+s = read(p)
+for (name, old, new) in [
+    ("log counter", "static SCRIPT_LOG_MESSAGES: Cell<usize> = Cell::new(0);", "static SCRIPT_LOG_MESSAGES: Cell<usize> = const { Cell::new(0) };"),
+    ("action counter", "static SCRIPT_SYSTEM_ACTIONS: Cell<usize> = Cell::new(0);", "static SCRIPT_SYSTEM_ACTIONS: Cell<usize> = const { Cell::new(0) };"),
+    ("MIDI manager", "static SCRIPT_MIDI_MANAGER: RefCell<Option<Arc<Mutex<crate::midi::MidiManager>>>> = RefCell::new(None);", "static SCRIPT_MIDI_MANAGER: RefCell<Option<Arc<Mutex<crate::midi::MidiManager>>>> = const { RefCell::new(None) };"),
+    ("dry run", "static SCRIPT_DRY_RUN: Cell<bool> = Cell::new(false);", "static SCRIPT_DRY_RUN: Cell<bool> = const { Cell::new(false) };"),
+] {
+  s = rep(s, old, new, p + " const thread local " + name);
+}
+s = rep(s, "fn osc_padded(value: &[u8], output: &mut Vec<u8>) {", "#[allow(clippy::manual_is_multiple_of)] // Keep the 1.82 MSRV; is_multiple_of stabilized later.\\nfn osc_padded(value: &[u8], output: &mut Vec<u8>) {", p + " OSC padding MSRV")
+s = rep(s, "fn build_engine() -> Engine {", "#[allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)] // Keep parsing compatible with the 1.82 MSRV.\\nfn build_engine() -> Engine {", p + " bounded registration parsing MSRV")
+write(p, s)
+
+p = "src-tauri/src/runtime_midi.rs"
+s = read(p)
+s = rep(s, "fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {", "#[allow(clippy::manual_is_multiple_of)] // Keep OSC padding compatible with the 1.82 MSRV.\\nfn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {", p + " OSC padding MSRV")
+write(p, s)
+
+p = "src-tauri/src/osc_input.rs"
+s = read(p)
+s = rep(s, "last_rate_warning.map_or(true,", "last_rate_warning.is_none_or(", p + " Option simplification")
+write(p, s)
+
 if run("diff","--name-only","--diff-filter=U").strip(): raise RuntimeError("Unresolved merge paths remain")
 for p in expected:
     if (ROOT/p).is_file():
