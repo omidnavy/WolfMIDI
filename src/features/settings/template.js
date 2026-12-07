@@ -558,7 +558,7 @@ export const settingsTemplate = `<section id="settings-panel" class="app-page hi
                           <span class="settings-maintenance-copy">
                             <span class="settings-maintenance-title" data-i18n="settings.midiDeviceInventory">MIDI Device Inventory</span>
                             <span class="settings-maintenance-description" data-i18n="settings.midiDeviceInventoryDescription">When enabled, shares app version, privacy notice version, MIDI input/output names, local MIDI port IDs, selected routes, and counts.</span>
-                            <span class="settings-maintenance-description">Temporarily disabled: WolfMIDI has not configured its own telemetry service. No device inventory is sent.</span>
+                            <span class="settings-maintenance-description" data-i18n="settings.midiDeviceInventoryDisabled">Temporarily disabled: WolfMIDI has not configured its own telemetry service. No device inventory is sent.</span>
                           </span>
                         </div>
                         <label class="settings-maintenance-toggle-control" title="Share MIDI device inventory" data-i18n-title="settings.midiDeviceInventoryToggle">

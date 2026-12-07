@@ -1,16 +1,11 @@
 mod operator;
-pub use operator::{
-    open_logs_folder, pick_autohotkey_script_path, pick_executable_path, reset_app_data,
-};
+pub use operator::*;
 mod appearance;
-pub use appearance::{
-    export_appearance_theme, import_appearance_theme, update_appearance_settings,
-    update_fader_curve_presets,
-};
+pub use appearance::*;
 mod preferences;
 use preferences::*;
 mod osd;
-pub use osd::{get_osd_settings, list_monitors, preview_osd, update_osd_settings};
+pub use osd::*;
 
 mod normalization;
 use crate::{

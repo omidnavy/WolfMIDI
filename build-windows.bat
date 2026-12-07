@@ -108,6 +108,9 @@ echo [14/15] Running Windows desktop end-to-end tests...
 call npm test || exit /b 1
 
 echo [15/15] Building the unified Windows NSIS installer...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\virtual-audio\Build-VirtualAudio.ps1" -Configuration Release
+if errorlevel 1 goto :error
+
 cargo tauri build --bundles nsis || exit /b 1
 
 echo.

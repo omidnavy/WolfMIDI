@@ -241,6 +241,7 @@ export function createRouteEditor({
     routeActions.className = "midi-routes-footer-group";
     const add = document.createElement("button");
     add.type = "button";
+    add.id = "midi-routes-add";
     add.className = "midi-route-action-button secondary-action";
     add.textContent = t("midi.addRoute");
     add.disabled = routeView.routeEditorApplyInFlight;
@@ -259,6 +260,7 @@ export function createRouteEditor({
     commitActions.className = "midi-routes-footer-group";
     const cancel = document.createElement("button");
     cancel.type = "button";
+    cancel.id = "midi-routes-cancel";
     cancel.className = "midi-route-action-button secondary-action";
     cancel.textContent = t("common.cancel");
     cancel.disabled = routeView.routeEditorApplyInFlight;

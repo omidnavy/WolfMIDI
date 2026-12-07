@@ -5,6 +5,7 @@ import { createEditorAutosave } from "./editor_autosave.js";
 import { saveTranslationsToProfile } from "./profile_persistence.js";
 import { initializeLiveInputBadges } from "./live_input_badges.js";
 import { initializeTranslationExamples } from "./editor_examples.js";
+import { initializeMidiOutputTester } from "./output_test.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
 const textarea = document.getElementById("translations-json");
@@ -159,6 +160,8 @@ function appendExample(example, message) {
 initializeTranslationExamples({
   invoke, report, appendExample, parseCurrentTranslations, selectedSelect, documentRef: document,
 });
+
+initializeMidiOutputTester({ invoke, windowRef: window, documentRef: document });
 
 function syncBuilderDisclosureState() {
   openBuilderButton?.setAttribute("aria-expanded", String(Boolean(quickstartDetails?.open)));

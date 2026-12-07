@@ -26,8 +26,8 @@ mod midi_reconciliation;
 pub mod model;
 mod monitor_brightness;
 mod monitors;
-mod osd_window;
 mod osc_input;
+mod osd_window;
 #[cfg(feature = "perf-audit")]
 mod perf_audit;
 mod plugin_api;
@@ -36,8 +36,6 @@ mod profile_store;
 mod profile_target_state;
 mod run_logger;
 mod runtime_helpers;
-mod translation_key_input;
-mod translation_key_queue;
 mod runtime_midi;
 mod script_engine;
 mod settings_services;
@@ -46,12 +44,15 @@ mod solo;
 mod soundboard;
 mod store_api;
 mod telemetry;
+mod translation_key_input;
+mod translation_key_queue;
 mod virtual_audio;
 mod voicemeeter;
+mod wavelink;
 mod window_focus;
 mod windows_autostart;
-mod wolf_updater;
 mod windows_display;
+mod wolf_updater;
 mod ws_bridge;
 
 #[cfg(feature = "perf-audit")]
@@ -85,6 +86,7 @@ use voicemeeter::{
     voicemeeter_disconnect, voicemeeter_launch, voicemeeter_list_devices, voicemeeter_safe_command,
     voicemeeter_snapshot, voicemeeter_status, voicemeeter_write_parameters, VoicemeeterState,
 };
+use wavelink::get_wavelink_sounds;
 use ws_bridge::{get_wavelink_ws_port, ws_close, ws_open, ws_send, WsHub};
 
 #[cfg(target_os = "windows")]
@@ -307,13 +309,14 @@ pub fn run() {
                     .skip_taskbar(true)
                     .resizable(false)
                     .focused(false)
+                    .focusable(false)
+                    .visible(false)
                     .shadow(false)
                     .inner_size(320.0, 120.0);
             #[cfg(feature = "e2e")]
             let osd_builder = perf_audit::e2e_webview(osd_builder);
             let osd_window = osd_builder.build()?;
             let _ = osd_window.set_ignore_cursor_events(true);
-            let _ = osd_window.hide();
             #[cfg(feature = "perf-audit")]
             {
                 log_startup_milestone("osd_window_created", phase_started, setup_started);

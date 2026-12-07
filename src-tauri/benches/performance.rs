@@ -1,6 +1,7 @@
 use criterion::{
     black_box, criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion, Throughput,
 };
+use serde_json::json;
 use wolfmidi::model::{MidiEvent, MidiMessageType, Profile};
 use wolfmidi::perf_bench::{
     clone_profile, count_integration_targets, deserialize_profile, enqueue_and_drain,
@@ -8,7 +9,6 @@ use wolfmidi::perf_bench::{
     ProfileStoreBench,
 };
 use wolfmidi::target_match::{application_name_matches, ApplicationMatchInfo};
-use serde_json::json;
 
 fn fixture_profile(binding_count: usize, icon_bytes: usize) -> Profile {
     let icon_data = format!("data:image/png;base64,{}", "A".repeat(icon_bytes));

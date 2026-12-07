@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fromOsdSettings } from "../../src/core/osd_settings.js";
 import { eventually } from "./desktop.mjs";
 import { midiCollectionExpression } from "../perf/lib/midi-collection.mjs";
 import { validateMidiResult } from "../perf/lib/midi-validation.mjs";
@@ -15,6 +16,38 @@ async function configure(app, id) {
 }
 
 export const workflows = [
+  [
+    "volume faders show the OSD after idle without taking focus",
+    async (app) => {
+      const settings = fromOsdSettings(await app.invoke("get_osd_settings"));
+      const osdVisible = () =>
+        app.invoke("plugin:window|is_visible", { label: "osd" });
+      try {
+        await app.invoke("update_osd_settings", { ...settings, enabled: true });
+        for (let cycle = 0; cycle < 2; cycle++) {
+          await eventually(async () => !(await osdVisible()), "OSD hidden");
+          await app.invoke("perf_audit_inject_midi", {
+            messageCount: 3,
+            ratePerSecond: 30,
+            controlCount: 1,
+            messageKind: "continuous",
+          });
+          await eventually(osdVisible, "volume OSD shown");
+          assert.equal(
+            await app.invoke("plugin:window|is_always_on_top", { label: "osd" }),
+            true,
+          );
+          assert.equal(
+            await app.invoke("plugin:window|is_focused", { label: "osd" }),
+            false,
+            "volume OSD took focus",
+          );
+        }
+      } finally {
+        await app.invoke("update_osd_settings", settings);
+      }
+    },
+  ],
   [
     "MIDI bursts reach native actions and visible values without dropped events",
     async (app) => {
@@ -74,8 +107,29 @@ export const workflows = [
         .midi_device_preference;
       await app.click(".midi-routes-button");
       await app.shown(".midi-routes-popover");
-      await app.clickText(".midi-routes-popover button", "Add Route");
-      await app.clickText(".midi-routes-popover button", "Cancel");
+      const rowsBefore = await app.query(
+        ".midi-routes-body",
+        "e.querySelectorAll('.midi-route-row').length",
+      );
+      await app.click("#midi-routes-add");
+      const rowsAfter = await app.query(
+        ".midi-routes-body",
+        "e.querySelectorAll('.midi-route-row').length",
+      );
+      if (rowsAfter === rowsBefore) {
+        assert.match(
+          await app.query("#midi-status", "e.textContent"),
+          /No available input\/output route to add\./,
+          "without physical MIDI ports the editor should report that no route can be added",
+        );
+      } else {
+        assert.equal(
+          rowsAfter,
+          rowsBefore + 1,
+          "adding a route should create exactly one unsaved draft row",
+        );
+      }
+      await app.click("#midi-routes-cancel");
       await app.hidden(".midi-routes-popover");
       assert.deepEqual(
         (await app.invoke("get_active_profile")).midi_device_preference,

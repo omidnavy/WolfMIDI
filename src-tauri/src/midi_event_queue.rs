@@ -247,7 +247,11 @@ pub(crate) fn translation_requires_individual_delivery(
     profile: &crate::model::Profile,
     event: &MidiEvent,
 ) -> bool {
-    if profile.midi_input_mutes.iter().any(|mute| mute.matches_event(event)) {
+    if profile
+        .midi_input_mutes
+        .iter()
+        .any(|mute| mute.matches_event(event))
+    {
         return false;
     }
     // Mirror the translation-side preprocessing pipeline: modifiers operate
@@ -275,9 +279,10 @@ pub(crate) fn active_profile_requires_individual_delivery(
     // the brief transition is safe, while waiting here could deadlock the MIDI
     // connection operation that installed the callback.
     match state.active_profile.try_lock() {
-        Ok(active) => active.as_ref().map(|snapshot| {
-            translation_requires_individual_delivery(snapshot.profile(), event)
-        }).unwrap_or(false),
+        Ok(active) => active
+            .as_ref()
+            .map(|snapshot| translation_requires_individual_delivery(snapshot.profile(), event))
+            .unwrap_or(false),
         Err(_) => true,
     }
 }
@@ -306,7 +311,6 @@ pub(crate) fn log_queue_stats(stats: MidiEventQueueStats) {
         );
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -341,7 +345,12 @@ mod tests {
                 },
                 value_match: crate::model::MidiValueMatch::OneOf { values: vec![0, 1] },
                 scope: crate::model::TranslationScope::Global,
-                action: crate::model::TranslationAction::KeyChord { keys: vec!["LEFT".into()], stroke_type: crate::model::KeyStrokeType::Stroke, hold_mode: crate::model::KeyHoldMode::Match, hold_duration_ms: 100 },
+                action: crate::model::TranslationAction::KeyChord {
+                    keys: vec!["LEFT".into()],
+                    stroke_type: crate::model::KeyStrokeType::Stroke,
+                    hold_mode: crate::model::KeyHoldMode::Match,
+                    hold_duration_ms: 100,
+                },
                 input_min: 0,
                 input_max: 127,
                 output_min: 0.0,
@@ -367,7 +376,10 @@ mod tests {
             queue.enqueue_with_preserve(event, preserve);
         }
         let output = queue.drain();
-        assert_eq!(output.iter().map(|event| event.value).collect::<Vec<_>>(), input);
+        assert_eq!(
+            output.iter().map(|event| event.value).collect::<Vec<_>>(),
+            input
+        );
     }
 
     #[test]

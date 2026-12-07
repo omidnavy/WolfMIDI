@@ -49,19 +49,31 @@ pub(crate) fn decode_message(packet: &[u8]) -> Option<OscControl> {
     let tag = tags.strip_prefix(',')?;
     let value = match tag {
         "f" => {
-            let bytes: [u8; 4] = packet.get(offset..offset.checked_add(4)?)?.try_into().ok()?;
+            let bytes: [u8; 4] = packet
+                .get(offset..offset.checked_add(4)?)?
+                .try_into()
+                .ok()?;
             f32::from_be_bytes(bytes)
         }
         "i" => {
-            let bytes: [u8; 4] = packet.get(offset..offset.checked_add(4)?)?.try_into().ok()?;
+            let bytes: [u8; 4] = packet
+                .get(offset..offset.checked_add(4)?)?
+                .try_into()
+                .ok()?;
             (i32::from_be_bytes(bytes) as f32 / 127.0).clamp(0.0, 1.0)
         }
         "h" => {
-            let bytes: [u8; 8] = packet.get(offset..offset.checked_add(8)?)?.try_into().ok()?;
+            let bytes: [u8; 8] = packet
+                .get(offset..offset.checked_add(8)?)?
+                .try_into()
+                .ok()?;
             (i64::from_be_bytes(bytes) as f32 / 16383.0).clamp(0.0, 1.0)
         }
         "d" => {
-            let bytes: [u8; 8] = packet.get(offset..offset.checked_add(8)?)?.try_into().ok()?;
+            let bytes: [u8; 8] = packet
+                .get(offset..offset.checked_add(8)?)?
+                .try_into()
+                .ok()?;
             f64::from_be_bytes(bytes) as f32
         }
         _ => return None,
@@ -104,7 +116,9 @@ pub(crate) fn decode_packet(packet: &[u8]) -> Option<Vec<OscControl>> {
             let size_end = offset.checked_add(4)?;
             let size_bytes: [u8; 4] = packet.get(offset..size_end)?.try_into().ok()?;
             let element_size = i32::from_be_bytes(size_bytes);
-            if element_size <= 0 || element_size % 4 != 0 { return None; }
+            if element_size <= 0 || element_size % 4 != 0 {
+                return None;
+            }
             offset = size_end;
             let element_end = offset.checked_add(element_size as usize)?;
             let element = packet.get(offset..element_end)?;
@@ -117,16 +131,24 @@ pub(crate) fn decode_packet(packet: &[u8]) -> Option<Vec<OscControl>> {
         Some(())
     }
 
-    if packet.is_empty() || packet.len() > MAX_PACKET_BYTES { return None; }
+    if packet.is_empty() || packet.len() > MAX_PACKET_BYTES {
+        return None;
+    }
     let mut controls = Vec::new();
     decode(packet, 0, &mut controls)?;
-    if controls.is_empty() { None } else { Some(controls) }
+    if controls.is_empty() {
+        None
+    } else {
+        Some(controls)
+    }
 }
 
 fn controller_for_address(address: &str) -> u8 {
     if let Some(last) = address.rsplit('/').next() {
         if let Ok(value) = last.parse::<u16>() {
-            if value <= 127 { return value as u8; }
+            if value <= 127 {
+                return value as u8;
+            }
         }
     }
     // Stable FNV-1a mapping for arbitrary OSC paths.
@@ -160,7 +182,9 @@ struct EventTokenBucket {
 
 impl EventTokenBucket {
     fn new() -> Self {
-        Self { tokens: MAX_EVENTS_PER_SECOND as f64 }
+        Self {
+            tokens: MAX_EVENTS_PER_SECOND as f64,
+        }
     }
 
     fn refill(&mut self, elapsed: Duration) {
@@ -178,11 +202,19 @@ impl EventTokenBucket {
     }
 }
 
-pub(crate) fn listen(bind_address: SocketAddr, mut should_stop: impl FnMut() -> bool, mut on_event: impl FnMut(MidiEvent)) {
+pub(crate) fn listen(
+    bind_address: SocketAddr,
+    mut should_stop: impl FnMut() -> bool,
+    mut on_event: impl FnMut(MidiEvent),
+) {
     let socket = match UdpSocket::bind(bind_address) {
         Ok(socket) => socket,
         Err(error) => {
-            crate::run_logger::warn("osc_input", "bind_failed", &format!("bind_address={} error={}", bind_address, error));
+            crate::run_logger::warn(
+                "osc_input",
+                "bind_failed",
+                &format!("bind_address={} error={}", bind_address, error),
+            );
             return;
         }
     };
@@ -190,7 +222,11 @@ pub(crate) fn listen(bind_address: SocketAddr, mut should_stop: impl FnMut() -> 
         crate::run_logger::warn("osc_input", "read_timeout_failed", &error.to_string());
         return;
     }
-    crate::run_logger::info("osc_input", "listening", &format!("local_addr={}", bind_address));
+    crate::run_logger::info(
+        "osc_input",
+        "listening",
+        &format!("local_addr={}", bind_address),
+    );
     let mut buffer = [0u8; MAX_PACKET_BYTES];
     let mut token_bucket = EventTokenBucket::new();
     let mut last_refill = Instant::now();
@@ -205,7 +241,9 @@ pub(crate) fn listen(bind_address: SocketAddr, mut should_stop: impl FnMut() -> 
                     token_bucket.refill(now.duration_since(last_refill));
                     last_refill = now;
                     if !token_bucket.try_consume(controls.len()) {
-                        if last_rate_warning.map_or(true, |last| now.duration_since(last) >= Duration::from_secs(1)) {
+                        if last_rate_warning
+                            .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(1))
+                        {
                             crate::run_logger::warn(
                                 "osc_input",
                                 "event_rate_limited",
@@ -220,11 +258,23 @@ pub(crate) fn listen(bind_address: SocketAddr, mut should_stop: impl FnMut() -> 
                     }
                 }
             }
-            Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
-            Err(error) => crate::run_logger::warn("osc_input", "receive_failed", &error.to_string()),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) => {}
+            Err(error) => {
+                crate::run_logger::warn("osc_input", "receive_failed", &error.to_string())
+            }
         }
     }
-    crate::run_logger::info("osc_input", "listener_stopped", &format!("local_addr={}", bind_address));
+    crate::run_logger::info(
+        "osc_input",
+        "listener_stopped",
+        &format!("local_addr={}", bind_address),
+    );
 }
 
 #[cfg(test)]
@@ -233,8 +283,11 @@ mod tests {
 
     fn osc_float(address: &str, value: f32) -> Vec<u8> {
         let mut packet = Vec::new();
-        packet.extend_from_slice(address.as_bytes()); packet.push(0);
-        while packet.len() % 4 != 0 { packet.push(0); }
+        packet.extend_from_slice(address.as_bytes());
+        packet.push(0);
+        while packet.len() % 4 != 0 {
+            packet.push(0);
+        }
         packet.extend_from_slice(b",f\0\0");
         packet.extend_from_slice(&value.to_be_bytes());
         packet
@@ -344,7 +397,10 @@ mod tests {
 
     #[test]
     fn maps_address_to_distinct_virtual_device_and_14_bit_value() {
-        let event = to_midi_event(OscControl { address: "/desk/fader/7".into(), value: 0.5 });
+        let event = to_midi_event(OscControl {
+            address: "/desk/fader/7".into(),
+            value: 0.5,
+        });
         assert_eq!(event.device_id, "osc:/desk/fader/7");
         assert_eq!(event.controller, 7);
         assert_eq!(event.value_14, Some(8192));

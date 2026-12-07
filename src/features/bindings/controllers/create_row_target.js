@@ -9,6 +9,7 @@ import {
   getPrimaryBindingTarget as getPrimaryTarget,
 } from "../../../core/binding_model.js";
 import {
+  cloneBindingDraft,
   isMacroTarget,
   isSoundboardTarget,
   isHotkeyTarget,
@@ -116,6 +117,37 @@ export function createRowTargetController({
           showSpecialActionConflictError();
           renderBindings({ forceBindingId: binding.id });
           finishBindingUiMutation("special action conflict");
+          return;
+        }
+
+        // A newly added Soundboard target opens a configuration workflow.
+        // Keep that selection isolated until Save so Cancel cannot expose a
+        // partially configured target to the active profile or MIDI runtime.
+        if (isButton && hasSoundboardTarget && !previousHadSoundboardTarget) {
+          const soundboardDraft = cloneBindingDraft({
+            ...binding,
+            targets: selectedTargets,
+            target: selectedTargets[0] || "Unset",
+          });
+          const requestedAction =
+            targetSelect.dataset.action || previousAction || "ToggleMute";
+          soundboardDraft.action = hasRegularTarget
+            ? requestedAction === "Macro" || requestedAction === "Soundboard"
+              ? previousAction === "Macro" || previousAction === "Soundboard"
+                ? "ToggleMute"
+                : previousAction
+              : requestedAction
+            : "Soundboard";
+          soundboardDraft.soundboard = previousSoundboard;
+
+          // The modal owns the provisional target now. Restore the row picker
+          // to the persisted selection so later edits start from saved state.
+          targetSelect.restoreSelection?.(previousTargets, previousAction);
+
+          openConfigModal(binding.id, {
+            soundboardPage: true,
+            bindingDraft: soundboardDraft,
+          });
           return;
         }
 

@@ -5,10 +5,7 @@ import {
   isMacroTarget,
   isSoundboardTarget,
 } from "../shape_helpers.js";
-import {
-  getBindingTargets as getTargets,
-  normalizeSoundboardMapping,
-} from "../../../core/binding_model.js";
+import { getBindingTargets as getTargets } from "../../../core/binding_model.js";
 
 /** edit session workflow. */
 export function createEditSession({
@@ -40,7 +37,9 @@ export function createEditSession({
     const binding = getBindingById(bindingId);
     if (!binding) return;
     editorState.bindingId = bindingId;
-    editorState.draft = cloneBindingDraft(binding);
+    const draftSource =
+      options.bindingDraft?.id === bindingId ? options.bindingDraft : binding;
+    editorState.draft = cloneBindingDraft(draftSource);
     ensureBindingShape(editorState.draft);
     macroState.pageOpen = Boolean(
       options.macroPage &&
@@ -56,11 +55,6 @@ export function createEditSession({
           getTargets(editorState.draft).some(isSoundboardTarget)),
     );
     editorState.initialPersistence = options.initialPersistence || null;
-    editorState.removeEmptySoundboardTargetOnCancel = Boolean(
-      options.removeEmptySoundboardTargetOnCancel &&
-        editorState.soundboardPageOpen &&
-        !normalizeSoundboardMapping(editorState.draft.soundboard),
-    );
     soundboardState.analysis = options.soundboardAnalysis || null;
     soundboardState.analysisError = "";
     soundboardState.outputDevicesLoaded = false;

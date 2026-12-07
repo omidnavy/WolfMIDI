@@ -11,6 +11,17 @@ pub const SAMPLE_RATE: usize = 48_000;
 pub const CHANNELS: usize = 2;
 pub const BYTES_PER_SAMPLE: usize = 2;
 
+/// Returns the shared Windows ProgramData marker used when the USBIP driver
+/// installer requires a system restart before the virtual audio endpoint is ready.
+pub fn restart_marker_path() -> std::path::PathBuf {
+    std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"))
+        .join("MIDIMaster")
+        .join("VirtualAudio")
+        .join("restart-required")
+}
+
 include!(concat!(env!("OUT_DIR"), "/payload.rs"));
 
 /// The original v1 boolean remains readable when an older service omits the port count.

@@ -402,19 +402,6 @@ fn xtouch_mini_standard_ring_value(normalized_value: f32) -> u16 {
     (value * 13.0).ceil().clamp(1.0, 13.0) as u16
 }
 
-pub(super) fn send_feedback_messages<F, E>(
-    messages: &[Vec<u8>],
-    mut send: F,
-) -> std::result::Result<(), E>
-where
-    F: FnMut(&[u8]) -> std::result::Result<(), E>,
-{
-    for message in messages {
-        send(message)?;
-    }
-    Ok(())
-}
-
 /// Per-input-route state for standard MIDI 14-bit CC pairs (0–31 MSB,
 /// 32–63 LSB). Legacy 7-bit events are still emitted for both controller
 /// numbers; the MSB event additionally carries `value_14` once both halves
@@ -440,7 +427,9 @@ impl Default for Cc14InputState {
 
 impl Cc14InputState {
     pub(super) fn parse(&mut self, device_id: &str, message: &[u8]) -> Vec<MidiEvent> {
-        let Some(mut event) = parse_midi_message(device_id, message) else { return Vec::new(); };
+        let Some(mut event) = parse_midi_message(device_id, message) else {
+            return Vec::new();
+        };
         if event.msg_type != MidiMessageType::ControlChange || event.controller > 63 {
             return vec![event];
         }
@@ -464,9 +453,7 @@ impl Cc14InputState {
                     channel: event.channel,
                     controller: base_controller,
                     value: self.msb[index],
-                    value_14: Some(
-                        ((self.msb[index] as u16) << 7) | self.lsb[index] as u16,
-                    ),
+                    value_14: Some(((self.msb[index] as u16) << 7) | self.lsb[index] as u16),
                     msg_type: MidiMessageType::ControlChange,
                 });
             }
@@ -531,7 +518,6 @@ pub(super) fn parse_midi_message(device_id: &str, message: &[u8]) -> Option<Midi
         _ => None,
     }
 }
-
 
 #[cfg(test)]
 mod midi_input_parser_tests {

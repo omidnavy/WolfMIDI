@@ -6,6 +6,7 @@ import {
   ORIGIN,
   CONNECT_TIMEOUT_MS,
   setStatus,
+  notifyTargetOptionsChanged,
 } from "./protocol.js";
 
 /** connection workflow. */
@@ -13,16 +14,35 @@ export function createConnection({
   ctx,
   meters,
   iconDataUrl,
-  invalidateFeedback,
+  feedback,
   pendingAppInfoByWsId,
   pendingRpcById,
-  scheduleChannelsRefresh,
-  scheduleMixesRefresh,
-  scheduleOutputDevicesRefresh,
+  volume,
   state,
-  syncAllFeedback,
-  updateAppInfoUi,
 }) {
+  let soundsRefreshRunning = false;
+  let soundsRefreshPending = false;
+
+  async function refreshSounds() {
+    soundsRefreshPending = true;
+    if (soundsRefreshRunning) return;
+    soundsRefreshRunning = true;
+    try {
+      while (soundsRefreshPending && state.wsId && !state.disposed) {
+        soundsRefreshPending = false;
+        const wsId = state.wsId;
+        const sounds = await ctx.tauri.invoke("get_wavelink_sounds").catch(() => null);
+        if (state.wsId !== wsId || state.disposed || soundsRefreshPending || !Array.isArray(sounds)) continue;
+        state.sounds = new Map(
+          sounds.filter((sound) => sound?.id).map((sound) => [sound.id, sound.friendlyName || sound.id]),
+        );
+        notifyTargetOptionsChanged();
+      }
+    } finally {
+      soundsRefreshRunning = false;
+    }
+  }
+
   function describeFromCache(endpoint) {
     if (!endpoint) return null;
     const { identifier, mixer_id } = endpoint;
@@ -212,7 +232,7 @@ export function createConnection({
           } catch {}
           pendingAppInfoByWsId.delete(key);
           state.applicationInfo = json.result || null;
-          updateAppInfoUi();
+          feedback.updateAppInfoUi();
           pending.resolve(state.applicationInfo);
         }
       }
@@ -224,7 +244,7 @@ export function createConnection({
       if (Array.isArray(payload)) {
         state.mixes = payload;
         meters?.refresh("mixes");
-        syncAllFeedback("mixes").catch(() => {});
+        feedback.syncAllFeedback("mixes").catch(() => {});
       }
       return;
     }
@@ -234,7 +254,7 @@ export function createConnection({
       if (Array.isArray(payload)) {
         state.channels = payload;
         meters?.refresh("channels");
-        syncAllFeedback("channels").catch(() => {});
+        feedback.syncAllFeedback("channels").catch(() => {});
       }
       return;
     }
@@ -245,18 +265,26 @@ export function createConnection({
           mainOutput: result.mainOutput || null,
           outputDevices: Array.isArray(result.outputDevices) ? result.outputDevices : [],
         };
-        syncAllFeedback("outputs").catch(() => {});
+        feedback.syncAllFeedback("outputs").catch(() => {});
       }
       return;
     }
 
     // Notifications (no id)
     if (json.method) {
+      if (sourceWsId === state.wsId && state.wsId) {
+        if (json.method === "soundsChanged") {
+          void refreshSounds();
+        } else if (json.method === "soundChanged") {
+          const { id, friendlyName } = json.params || {};
+          if (friendlyName && state.sounds.get(id) !== friendlyName) void refreshSounds();
+        }
+      }
       if (json.method === "channelsChanged" || json.method === "channelChanged") {
-        scheduleChannelsRefresh();
+        volume.scheduleChannelsRefresh();
       }
       if (json.method === "mixesChanged" || json.method === "mixChanged") {
-        scheduleMixesRefresh();
+        volume.scheduleMixesRefresh();
       }
       if (
         json.method === "outputDevicesChanged" ||
@@ -264,7 +292,7 @@ export function createConnection({
         json.method === "mainOutputChanged" ||
         json.method === "outputsChanged"
       ) {
-        scheduleOutputDevicesRefresh();
+        volume.scheduleOutputDevicesRefresh();
       }
     }
   }
@@ -365,10 +393,11 @@ export function createConnection({
     state.disconnectedByUser = false;
     state.wasConnected = true;
     state.offlineFeedbackSent = false;
-    invalidateFeedback();
+    feedback.invalidateFeedback();
     setStatus(true, `Connected (:${state.connectedPort})`);
 
     await requestFullState();
+    if (state.wsId === connected.id) void refreshSounds();
     void meters?.reconcile();
     return true;
   }

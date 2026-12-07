@@ -1,11 +1,11 @@
 #[path = "../../scripts/perf/native_support.rs"]
 mod support;
 
-use wolfmidi::model::SoundboardMapping;
-use wolfmidi::perf_bench::prepare_soundboard_source;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
+use wolfmidi::model::SoundboardMapping;
+use wolfmidi::perf_bench::prepare_soundboard_source;
 
 fn write_synthetic_wav(path: &Path) {
     let data_length = 310_u32 * 48_000 * 2 * 2;

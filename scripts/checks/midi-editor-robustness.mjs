@@ -5,9 +5,10 @@ import { createEditorAutosave } from "../../src/features/translations/editor_aut
 import { saveTranslationsToProfile } from "../../src/features/translations/profile_persistence.js";
 import { initializeTranslationExamples } from "../../src/features/translations/editor_examples.js";
 import { initializeLiveInputBadges } from "../../src/features/translations/live_input_badges.js";
+import { initializeMidiOutputTester } from "../../src/features/translations/output_test.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [html, editor, quickBuilder, styles, bindingsCss, workspace, persistence, profileLoading, keyActions, keyInput, invariants, build, profilePersistence, autosaveModule, importExport, e2eEditors, activityModule, badgeModule, examplesModule, backendEvents] = await Promise.all([
+const [html, editor, quickBuilder, styles, bindingsCss, workspace, persistence, profileLoading, keyActions, keyInput, invariants, build, profilePersistence, autosaveModule, importExport, e2eEditors, activityModule, badgeModule, outputTestModule, examplesModule, backendEvents] = await Promise.all([
   read("../../src/index.html"),
   read("../../src/features/translations/editor.js"),
   read("../../src/features/translations/quick-builder.js"),
@@ -26,6 +27,7 @@ const [html, editor, quickBuilder, styles, bindingsCss, workspace, persistence, 
   read("../e2e/editors.mjs"),
   read("../../src/features/translations/live_input_activity.js"),
   read("../../src/features/translations/live_input_badges.js"),
+  read("../../src/features/translations/output_test.js"),
   read("../../src/features/translations/editor_examples.js"),
   read("../../src/app/controllers/backend_events.js"),
 ]);
@@ -95,6 +97,12 @@ assert.match(activityModule, /export function midiInputMatchesEvent/);
 assert.match(activityModule, /export function matchingMidiRuleIndexes/);
 assert.match(styles, /\.translation-rule-order-number\.is-receiving/);
 assert.match(editor, /initializeTranslationExamples\(/);
+assert.match(editor, /initializeMidiOutputTester\(/);
+assert.match(html, /id="translations-midi-output-test"/);
+assert.match(outputTestModule, /invoke\("test_midi_output"/);
+assert.match(outputTestModule, /windowRef\.confirm/);
+assert.match(outputTestModule, /list_midi_output_devices/);
+assert.ok(html.includes('<label><span data-i18n="translations.outputTest.messageType">Message type</span>'), "the MIDI output tester message-type label must be localized");
 assert.match(examplesModule, /translations-add-empty/);
 assert.match(examplesModule, /validate_embedded_script/);
 assert.ok(editor.split(/\r?\n/).length <= 680, `editor.js must stay under its reserved 680-line budget (actual: ${editor.split(/\r?\n/).length})`);
@@ -370,3 +378,116 @@ try {
   Date.now = originalNow;
 }
 console.log("Live MIDI indicator runtime regression passed: matching events, rerender persistence, and pulse expiry.");
+
+// Exercise the real MIDI output tester with a lightweight DOM harness. Device
+// discovery is mocked, while the actual control flow and Tauri command payload
+// are verified without sending any MIDI from CI.
+const outputTestElements = new Map();
+const makeOutputTestElement = (value = "") => {
+  const listeners = new Map();
+  const element = {
+    value,
+    disabled: false,
+    textContent: "",
+    children: [],
+    classes: new Set(),
+    listeners,
+    classList: {
+      toggle(name, enabled) {
+        if (enabled) element.classes.add(name);
+        else element.classes.delete(name);
+      },
+    },
+    addEventListener(type, callback) { listeners.set(type, callback); },
+    replaceChildren(...children) { element.children = [...children]; },
+    append(child) { element.children.push(child); },
+  };
+  return element;
+};
+const outputTestIds = [
+  "translations-output-test-device", "translations-output-test-type",
+  "translations-output-test-send", "translations-output-test-status",
+  "translations-output-test-refresh", "translations-output-test-channel-field",
+  "translations-output-test-data1-field", "translations-output-test-data2-field",
+  "translations-output-test-duration-field", "translations-output-test-sysex-field",
+  "translations-output-test-data1-label", "translations-output-test-data2-label",
+  "translations-output-test-channel", "translations-output-test-data1",
+  "translations-output-test-data2", "translations-output-test-duration",
+  "translations-output-test-sysex",
+];
+for (const id of outputTestIds) outputTestElements.set(id, makeOutputTestElement());
+outputTestElements.get("translations-output-test-device").value = "";
+outputTestElements.get("translations-output-test-type").value = "controlChange";
+outputTestElements.get("translations-output-test-channel").value = "0";
+outputTestElements.get("translations-output-test-data1").value = "1";
+outputTestElements.get("translations-output-test-data2").value = "64";
+outputTestElements.get("translations-output-test-duration").value = "180";
+outputTestElements.get("translations-output-test-sysex").value = "F0 7D 01 F7";
+const outputTestDocument = {
+  getElementById: (id) => outputTestElements.get(id) || null,
+  createElement: () => makeOutputTestElement(),
+};
+let outputTestConfirm = false;
+let outputTestConfirmCalls = 0;
+const outputTestCalls = [];
+initializeMidiOutputTester({
+  documentRef: outputTestDocument,
+  windowRef: {
+    confirm() { outputTestConfirmCalls += 1; return outputTestConfirm; },
+  },
+  invoke: async (command, args) => {
+    if (command === "list_midi_output_devices") return [{ id: "midi:0", name: "Loopback Out" }];
+    if (command === "test_midi_output") {
+      outputTestCalls.push({ command, args });
+      return "Test message accepted.";
+    }
+    throw new Error("Unexpected output tester command: " + command);
+  },
+});
+await Promise.resolve();
+await Promise.resolve();
+const outputDeviceSelect = outputTestElements.get("translations-output-test-device");
+const outputTypeSelect = outputTestElements.get("translations-output-test-type");
+const outputSendButton = outputTestElements.get("translations-output-test-send");
+assert.equal(outputDeviceSelect.children.length, 2, "output tester loads and presents discovered MIDI outputs");
+assert.equal(outputSendButton.disabled, true, "output test stays disabled until the user chooses a port");
+outputDeviceSelect.value = "midi:0";
+outputDeviceSelect.listeners.get("change")();
+assert.equal(outputSendButton.disabled, false, "choosing a real port enables test sending");
+
+outputTypeSelect.value = "pitchBend";
+outputTypeSelect.listeners.get("change")();
+assert.equal(outputTestElements.get("translations-output-test-data2").max, "16383");
+outputTestElements.get("translations-output-test-data2").value = "8192";
+outputTypeSelect.value = "note";
+outputTypeSelect.listeners.get("change")();
+assert.equal(outputTestElements.get("translations-output-test-duration-field").classes.has("hidden"), false,
+  "note duration is only shown for note tests");
+assert.equal(outputTestElements.get("translations-output-test-data2").min, "1",
+  "note velocity is clamped to the valid nonzero MIDI range");
+assert.equal(outputTestElements.get("translations-output-test-data2").value, "127",
+  "switching from Pitch Bend clamps its 14-bit value to a valid note velocity");
+outputTestElements.get("translations-output-test-data2").value = "100";
+outputSendButton.listeners.get("click")();
+await Promise.resolve();
+await Promise.resolve();
+assert.equal(outputTestCalls.length, 1, "note test invokes the guarded backend command once");
+assert.equal(outputTestCalls[0].args.request.messageType, "note");
+assert.equal(outputTestCalls[0].args.request.durationMs, 180);
+
+outputTypeSelect.value = "systemExclusive";
+outputTypeSelect.listeners.get("change")();
+outputSendButton.listeners.get("click")();
+await Promise.resolve();
+await Promise.resolve();
+assert.equal(outputTestConfirmCalls, 1, "SysEx requires a confirmation prompt");
+assert.equal(outputTestCalls.length, 1, "cancelled SysEx does not send anything");
+outputTestConfirm = true;
+outputSendButton.listeners.get("click")();
+await Promise.resolve();
+await Promise.resolve();
+assert.equal(outputTestConfirmCalls, 2);
+assert.equal(outputTestCalls.length, 2, "confirmed SysEx reaches the backend");
+assert.equal(outputTestCalls[1].args.request.messageType, "systemExclusive");
+console.log("Live MIDI output tester regression passed: discovery, disabled-until-selected, note parameters, and confirmed SysEx send.");
+

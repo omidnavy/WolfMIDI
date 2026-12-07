@@ -100,26 +100,7 @@ pub(super) fn trigger_supplemental_soundboard(
     }
     #[cfg(feature = "perf-audit")]
     crate::perf_audit::record_unverified_action();
-    let result = binding
-        .soundboard
-        .as_ref()
-        .ok_or_else(|| "Select an audio file for this Soundboard action".to_string())
-        .and_then(|mapping| state.soundboard.play_binding(&binding.id, mapping));
-    if let Err(err) = result {
-        run_logger::warn(
-            "bindings",
-            "soundboard_play_failed",
-            &format!("binding_id={} error={}", binding.id, err),
-        );
-        binding_actions::emit_localized_action_error(
-            app,
-            "soundboard_play_failed",
-            &binding.id,
-            "dialogs.soundboardPlaybackFailedTitle",
-            "dialogs.soundboardPlaybackFailedMessage",
-            serde_json::json!({ "message": err }),
-        );
-    }
+    let _ = binding_actions::play_soundboard_action(state, app, binding, None);
 }
 
 pub(super) fn handle_special_action(
@@ -154,46 +135,12 @@ pub(super) fn handle_special_action(
         }
         #[cfg(feature = "perf-audit")]
         crate::perf_audit::record_unverified_action();
-        let result = binding
-            .soundboard
-            .as_ref()
-            .ok_or_else(|| "Select an audio file for this Soundboard action".to_string())
-            .and_then(|mapping| state.soundboard.play_binding(&binding.id, mapping));
-        if let Err(err) = result {
-            run_logger::warn(
-                "bindings",
-                "soundboard_play_failed",
-                &format!("binding_id={} error={}", binding.id, err),
-            );
-            let _ = app.emit(
-                "binding_action_error",
-                serde_json::json!({
-                    "reason": "soundboard_play_failed",
-                    "binding_id": binding.id,
-                    "title_key": "dialogs.soundboardPlaybackFailedTitle",
-                    "message_key": "dialogs.soundboardPlaybackFailedMessage",
-                    "params": { "message": err },
-                }),
-            );
-        }
+        let _ = binding_actions::play_soundboard_action(state, app, binding, None);
         return Ok(true);
     }
 
-    let shared_button_action = matches!(
-        binding.action,
-        model::BindingAction::MediaPlayPause
-            | model::BindingAction::MediaNextTrack
-            | model::BindingAction::MediaPrevTrack
-            | model::BindingAction::MediaStop
-            | model::BindingAction::Hotkey
-            | model::BindingAction::OpenApplication
-            | model::BindingAction::RunAutoHotkeyScript
-            | model::BindingAction::FocusWindow
-            | model::BindingAction::FullScreenshot
-            | model::BindingAction::SnipScreenshot
-            | model::BindingAction::ToggleScreenRecording
-    );
-    if shared_button_action {
+    // SwitchProfile has already handled its special release feedback above.
+    if binding_actions::is_press_only_button_action(&binding.action) {
         #[cfg(feature = "perf-audit")]
         if event.value > 0 {
             crate::perf_audit::record_unverified_action();
@@ -261,4 +208,49 @@ pub(super) fn handle_special_action(
     }
 
     Ok(false)
+}
+
+pub(super) fn emit_mute_updates(
+    state: &AppState,
+    app: &AppHandle,
+    binding: &Binding,
+    applied_target_indices: &[usize],
+    muted: bool,
+) {
+    let targets = binding.normalized_targets_ref();
+    let settings_enabled = state
+        .osd_settings
+        .lock()
+        .map(|settings| settings.enabled)
+        .unwrap_or(true);
+
+    let binding_primary_target = applied_target_indices
+        .first()
+        .and_then(|index| targets.get(*index))
+        .cloned();
+    for &target_index in applied_target_indices {
+        let Some(target) = targets.get(target_index) else {
+            continue;
+        };
+        let focus_session = if matches!(target, BindingTarget::Focus) {
+            state.audio.focused_session().ok().flatten()
+        } else {
+            None
+        };
+        let payload = crate::binding_events::binding_event_payload(
+            binding,
+            &binding_primary_target,
+            serde_json::json!({
+              "target": target,
+              "muted": muted,
+              "action": "toggle_mute",
+              "focus_session": focus_session,
+            }),
+        );
+        let _ = app.emit("mute_update", payload.clone());
+
+        if settings_enabled {
+            AppState::emit_osd_update(app, state, &payload, false);
+        }
+    }
 }

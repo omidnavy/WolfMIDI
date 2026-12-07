@@ -24,6 +24,7 @@ impl MidiManager {
             next_routes.push(PreparedMidiRoute {
                 input_device_id,
                 output_device_id,
+                periodic_feedback: route.periodic_feedback,
                 input_device_name: clean_expected_device_name(route.input_device_name.as_deref()),
                 output_device_name: clean_expected_device_name(route.output_device_name.as_deref()),
             });
@@ -44,7 +45,7 @@ impl MidiManager {
                     )
                 })
             {
-                self.input_routes.remove(&route.input_device_id);
+                self.stop_route(&route.input_device_id);
             }
             if self
                 .output_routes
@@ -86,6 +87,7 @@ impl MidiManager {
             let needs_reconnect = if let Some(existing) =
                 self.input_routes.get_mut(&route.input_device_id)
             {
+                existing.periodic_feedback = route.periodic_feedback;
                 if let Some(expected_name) = expected_input_device_name.as_deref() {
                     existing.input_device_name = expected_name.to_string();
                 }
@@ -100,6 +102,10 @@ impl MidiManager {
                             route.output_device_id
                         ),
                     );
+                    if let Some(output) = self.output_routes.get_mut(&existing.output_device_id) {
+                        output.feedback.forget_input(&existing.input_device_id);
+                    }
+                    existing.resync_requested.store(true, Ordering::Release);
                     existing.output_device_id = route.output_device_id.clone();
                 }
                 if input_inventory_generation != existing.input_inventory_generation {
@@ -132,7 +138,15 @@ impl MidiManager {
                 continue;
             }
 
-            let reconnecting = self.input_routes.remove(&route.input_device_id).is_some();
+            let previous_route = self.input_routes.remove(&route.input_device_id);
+            let reconnecting = previous_route.is_some();
+            if let Some(previous_route) = previous_route {
+                if let Some(output) = self.output_routes.get_mut(&previous_route.output_device_id) {
+                    output
+                        .feedback
+                        .forget_input(&previous_route.input_device_id);
+                }
+            }
             if reconnecting {
                 run_logger::warn(
                     "midi",
@@ -145,7 +159,7 @@ impl MidiManager {
                     ),
                 );
             }
-            let input_route = match self.connect_input_route(
+            let mut input_route = match self.connect_input_route(
                 &route.input_device_id,
                 &route.output_device_id,
                 expected_input_device_name.as_deref(),
@@ -167,6 +181,8 @@ impl MidiManager {
                     return Err(err);
                 }
             };
+            self.feedback_revision = self.feedback_revision.wrapping_add(1);
+            input_route.periodic_feedback = route.periodic_feedback;
             self.input_routes
                 .insert(route.input_device_id.clone(), input_route);
             if reconnecting {
@@ -188,7 +204,7 @@ impl MidiManager {
         let existing_inputs = self.input_routes.keys().cloned().collect::<Vec<_>>();
         for input_device_id in existing_inputs {
             if !desired_inputs.contains(&input_device_id) {
-                self.input_routes.remove(&input_device_id);
+                self.stop_route(&input_device_id);
                 run_logger::info(
                     "midi",
                     "input_route_disconnected",
@@ -204,7 +220,9 @@ impl MidiManager {
             .collect::<std::collections::HashSet<_>>();
         let existing_outputs = self.output_routes.keys().cloned().collect::<Vec<_>>();
         for output_device_id in existing_outputs {
-            if !referenced_outputs.contains(&output_device_id) {
+            if !referenced_outputs.contains(&output_device_id)
+                && !self.test_output_users.contains_key(&output_device_id)
+            {
                 self.output_routes.remove(&output_device_id);
                 run_logger::info(
                     "midi",
@@ -271,6 +289,8 @@ impl MidiManager {
         let event_device_id = input_device_id.to_string();
         let last_input_seen_at_ms = Arc::new(AtomicU64::new(0));
         let callback_last_input_seen_at_ms = Arc::clone(&last_input_seen_at_ms);
+        let resync_requested = Arc::new(AtomicBool::new(false));
+        let scene_changed = Arc::clone(&resync_requested);
         let mut cc14_input_state = Cc14InputState::default();
 
         let connection = midi_in.connect(
@@ -280,6 +300,10 @@ impl MidiManager {
                 callback_last_input_seen_at_ms.store(now_epoch_millis(), Ordering::Relaxed);
                 if LOG_MIDI_MESSAGES {
                     run_logger::debug("midi", "raw_message", &format!("bytes={:?}", message));
+                }
+                if feedback_state::is_korg_studio_scene_change(message) {
+                    scene_changed.store(true, Ordering::Release);
+                    return;
                 }
                 for event in cc14_input_state.parse(&event_device_id, message) {
                     log_midi_input_if_needed(&event, message);
@@ -307,6 +331,8 @@ impl MidiManager {
             input_connection_suspect_reason: None,
             input_inventory_generation: inventory_generation("input"),
             last_input_seen_at_ms,
+            resync_requested,
+            periodic_feedback: false,
         })
     }
 
@@ -331,7 +357,10 @@ impl MidiManager {
             .input_routes
             .values()
             .any(|other| other.output_device_id == output_device_id);
-        if !still_referenced {
+        if let Some(output) = self.output_routes.get_mut(&output_device_id) {
+            output.feedback.forget_input(input_device_id);
+        }
+        if !still_referenced && !self.test_output_users.contains_key(&output_device_id) {
             self.output_routes.remove(&output_device_id);
         }
         run_logger::info(

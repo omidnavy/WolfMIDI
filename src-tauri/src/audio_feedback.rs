@@ -99,7 +99,7 @@ fn led_level(
 fn led_key(
     binding: &Binding,
     midi: &crate::midi::MidiManager,
-) -> Option<feedback::FeedbackControlKey> {
+) -> Option<crate::bindings::BindingKey> {
     if !binding.has_led_feedback() {
         return None;
     }
@@ -107,10 +107,10 @@ fn led_key(
         return Some(feedback::binding_feedback_control_key(binding));
     }
     if let Some(control) = binding.led_feedback_control() {
-        return Some(feedback::FeedbackControlKey::from_aux(control));
+        return Some(crate::bindings::BindingKey::from_aux(control));
     }
     let control = midi.automatic_led_output(binding)?;
-    Some(feedback::FeedbackControlKey {
+    Some(crate::bindings::BindingKey {
         device_id: binding.device_id.clone(),
         channel: control.channel,
         controller: control.controller,
@@ -134,12 +134,11 @@ pub(crate) fn spawn(
     tauri::async_runtime::spawn_blocking(move || {
         let mut meter: Option<Box<dyn AudioMeter>> = None;
         let mut previous_profile = None;
-        let mut previous_routes = Vec::new();
+        let mut previous_routes = Default::default();
         let mut bindings: Vec<Binding> = Vec::new();
         let mut levels: HashMap<String, f32> = HashMap::new();
         let mut sent = HashMap::new();
         let mut last_tick = Instant::now();
-        let mut last_resend = Instant::now();
         while !*shutdown.borrow() {
             let started = Instant::now();
             let elapsed = started.duration_since(last_tick);
@@ -149,7 +148,7 @@ pub(crate) fn spawn(
             let routes = state
                 .midi
                 .lock()
-                .map(|m| m.active_routes())
+                .map(|m| m.feedback_context())
                 .unwrap_or_default();
             let changed = match (&previous_profile, &profile) {
                 (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
@@ -177,7 +176,8 @@ pub(crate) fn spawn(
                     .lock()
                     .map(|v| v.clone())
                     .unwrap_or_default();
-                if let Ok(mut midi) = state.midi.lock() {
+                if let Some(mut midi) = crate::feedback::midi_for_profile(&state, profile.as_ref())
+                {
                     for old in &bindings {
                         let Some(key) = led_key(old, &midi) else {
                             continue;
@@ -253,15 +253,8 @@ pub(crate) fn spawn(
                     )
                 })
                 .unwrap_or_default();
-            if targets.iter().any(|t| {
-                matches!(
-                    t,
-                    BindingTarget::Master
-                        | BindingTarget::Focus
-                        | BindingTarget::Session { .. }
-                        | BindingTarget::Application { .. }
-                        | BindingTarget::Device { .. }
-                )
+            if targets.iter().any(|target| {
+                target.feedback_source() != crate::model::BindingTargetFeedbackSource::None
             }) {
                 if meter.is_none() {
                     meter = state.audio.create_meter();
@@ -269,11 +262,6 @@ pub(crate) fn spawn(
                 if let Some(meter) = meter.as_mut() {
                     samples.extend(meter.sample(&targets));
                 }
-            }
-            // Periodic resend also recovers a controller that reconnected silently.
-            if last_resend.elapsed() >= Duration::from_secs(10) {
-                sent.clear();
-                last_resend = Instant::now();
             }
             let values: Vec<_> = state
                 .feedback_values
@@ -290,7 +278,9 @@ pub(crate) fn spawn(
                         .collect()
                 })
                 .unwrap_or_default();
-            if let Ok(mut midi) = state.midi.lock() {
+            if let Some(mut midi) =
+                crate::feedback::midi_for_profile(&state, previous_profile.as_ref())
+            {
                 for (binding, value) in bindings.iter().zip(values) {
                     let previous = levels.get(&binding.id).copied().unwrap_or(0.0);
                     let level = led_level(binding, value, &samples, previous, elapsed);

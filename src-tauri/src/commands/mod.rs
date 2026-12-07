@@ -2,8 +2,8 @@ pub mod audio;
 pub mod bindings;
 pub mod midi;
 pub mod profiles;
-pub mod settings;
 pub mod scripts;
+pub mod settings;
 pub mod soundboard;
 pub mod telemetry;
 pub mod updates;
@@ -13,8 +13,8 @@ pub use audio::*;
 pub use bindings::*;
 pub use midi::*;
 pub use profiles::*;
-pub use settings::*;
 pub use scripts::*;
+pub use settings::*;
 pub use soundboard::*;
 pub use telemetry::*;
 pub use updates::*;
@@ -29,8 +29,10 @@ macro_rules! command_registry {
             checkpoint_profile_state,
             list_midi_devices,
             list_midi_output_devices,
+            test_midi_output,
             get_midi_connection_health,
             get_midi_route_health,
+            resync_midi_feedback,
             start_midi_device,
             start_midi_device_routes,
             stop_midi_route,
@@ -76,6 +78,7 @@ macro_rules! command_registry {
             list_profiles,
             load_profile,
             save_profile,
+            update_profile_preferences,
             delete_profile,
             get_active_profile,
             export_current_profile,
@@ -83,15 +86,16 @@ macro_rules! command_registry {
             start_midi_learn,
             cancel_midi_learn,
             consume_learned_control,
-            add_binding,
-            remove_binding,
-            update_midi_feedback,
+            edit_profile_bindings,
+            crate::binding_services::mutations::add_binding,
+            crate::binding_services::mutations::remove_binding,
+            crate::binding_services::feedback_updates::update_midi_feedback,
             set_binding_feedback,
             get_audio_meter_demand,
             get_automatic_led_output,
             set_audio_meter_samples,
-            set_integration_connection_state,
-            apply_binding_action,
+            crate::binding_services::feedback_updates::set_integration_connection_state,
+            crate::binding_services::execution::apply_binding_action,
             get_binding_solo_context,
             set_binding_solo,
             pick_soundboard_audio,
@@ -126,6 +130,7 @@ macro_rules! command_registry {
             ws_send,
             ws_close,
             get_wavelink_ws_port,
+            get_wavelink_sounds,
             voicemeeter_connect,
             voicemeeter_disconnect,
             voicemeeter_status,

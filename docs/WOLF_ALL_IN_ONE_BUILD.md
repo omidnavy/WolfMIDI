@@ -21,11 +21,11 @@ This source package consolidates the currently implemented Wolf work into one Wi
 
 - Full CoyoteMIDI feature parity has not been independently verified.
 - OSC authentication and a guided OSC configuration UI are not included. Scheduled OSC bundles and multi-argument OSC messages are not supported.
-- The current translation UI has visual editing, MIDI learn, shortcut recording, reorder controls, application executable browsing/process checks, and output summaries. Dedicated MIDI output preview/test controls are still missing; embedded scripts now have a dry-run simulated-MIDI test.
-- The Modifiers page edits the currently supported filter/remap/transpose/value-transform fields. Split/zone configuration and richer routing rules are not implemented in the data model yet.
+- The translation UI has visual editing, MIDI learn, shortcut recording, reorder controls, application executable browsing/process checks, output summaries, a mapped-value dry-run preview, and a live MIDI output tester for CC, Pitch Bend, Program Change, Note On/Off, and confirmed SysEx sends.
+- Note split/zones can be composed from multiple ordered MIDI modifier rules. Each rule can filter an inclusive note range and apply its own channel and semitone mapping. This is a rule-based zone system, not a graphical keyboard-split diagram or a dedicated multi-port routing matrix.
 - The embedded script API exposes bounded direct MIDI output (CC, pitch bend, Program Change, Note On/Off, SysEx) and explicit OSC scalar UDP sends (float, integer, string). The Translations page includes a simulated-MIDI script test that executes with bounded dry-run output (no actual keyboard, mouse, MIDI, or OSC sends). See `docs/WOLFMIDI_SCRIPTING.md` for the exact current API.
 - Full CoyoteMIDI feature parity has not been independently verified. OSC authentication/guided setup, scheduled bundles, and multi-argument OSC messages are not supported.
-- Windows compilation, Rust tests, frontend E2E tests, physical MIDI hardware tests, sustained-load tests, clean installation, upgrade/migration tests, and installer execution have not been performed in this packaging environment.
+- The current Windows CI candidate has passed Rust compilation, formatting, clippy, unit tests, desktop E2E tests, dependency auditing, and NSIS installer generation. Physical MIDI hardware tests, sustained-load tests, clean installation, and in-place upgrade/migration still require manual verification.
 - WolfMIDI's own updater endpoint/signing key, plugin catalog/trust root, and telemetry endpoint are not provisioned. Those upstream MIDIMaster services are disabled; the inherited release-publishing workflows are also disabled until WolfMIDI infrastructure exists.
 
 ## Build on Windows

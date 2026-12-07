@@ -8,7 +8,7 @@ use crate::{
     model::{DeviceInfo, MidiDeviceRoute, Profile},
     AppState,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -57,6 +57,7 @@ fn route_status_json(routes: &[MidiDeviceRoute]) -> Vec<serde_json::Value> {
                 "inputDeviceName": route.input_device_name.as_deref().unwrap_or_default(),
                 "outputDeviceName": route.output_device_name.as_deref().unwrap_or_default(),
                 "enabled": route.enabled,
+                "periodicFeedback": route.periodic_feedback,
             })
         })
         .collect()
@@ -71,6 +72,7 @@ fn routes_from_pairs(pairs: Vec<(String, String)>) -> Vec<MidiDeviceRoute> {
             input_device_name: None,
             output_device_name: None,
             enabled: true,
+            periodic_feedback: false,
         })
         .collect()
 }
@@ -108,7 +110,8 @@ fn midi_event_callback(
 ) -> Arc<dyn Fn(crate::model::MidiEvent) + Send + Sync + 'static> {
     Arc::new(move |event| {
         let state = app_handle.state::<AppState>();
-        let preserve_individual = crate::midi_event_queue::active_profile_requires_individual_delivery(&state, &event);
+        let preserve_individual =
+            crate::midi_event_queue::active_profile_requires_individual_delivery(&state, &event);
         let enqueue_result = state.midi_event_queue.lock();
         match enqueue_result {
             Ok(mut queue) => {
@@ -138,6 +141,303 @@ pub fn list_midi_output_devices(state: State<AppState>) -> Result<Vec<DeviceInfo
         .map_err(|_| "Lock poisoned".to_string())?
         .list_output_devices()
         .map_err(|err| err.to_string())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MidiOutputTestPacket {
+    first: Vec<u8>,
+    second: Option<Vec<u8>>,
+    delay_ms: Option<u16>,
+}
+
+fn parse_test_sysex(hex_text: &str) -> Result<Vec<u8>, String> {
+    if hex_text.len() > 4096 {
+        return Err("SysEx test data is too long; the maximum packet size is 1024 bytes.".into());
+    }
+    let tokens = hex_text
+        .split(|character: char| character.is_ascii_whitespace() || matches!(character, ',' | ';'))
+        .filter(|token| !token.is_empty())
+        .collect::<Vec<_>>();
+    if !(2..=1024).contains(&tokens.len()) {
+        return Err(
+            "Enter a complete SysEx packet, for example F0 7D 01 F7 (maximum 1024 bytes).".into(),
+        );
+    }
+    let mut bytes = Vec::with_capacity(tokens.len());
+    for token in tokens {
+        let token = token
+            .strip_prefix("0x")
+            .or_else(|| token.strip_prefix("0X"))
+            .unwrap_or(token);
+        if token.len() != 2 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("SysEx data must contain two-digit hexadecimal bytes.".into());
+        }
+        bytes.push(
+            u8::from_str_radix(token, 16)
+                .map_err(|_| "Invalid SysEx hexadecimal byte.".to_string())?,
+        );
+    }
+    if bytes.first() != Some(&0xF0) || bytes.last() != Some(&0xF7) {
+        return Err("A complete SysEx packet must start with F0 and end with F7.".into());
+    }
+    if bytes[1..bytes.len() - 1].iter().any(|byte| *byte > 0x7F) {
+        return Err("SysEx payload bytes between F0 and F7 must be 7-bit values.".into());
+    }
+    Ok(bytes)
+}
+
+fn build_midi_output_test_packet(
+    message_type: &str,
+    channel: u8,
+    data1: u16,
+    data2: u16,
+    duration_ms: u16,
+    sysex_hex: &str,
+) -> Result<MidiOutputTestPacket, String> {
+    let packet = match message_type {
+        "controlChange" => {
+            if channel > 15 || data1 > 127 || data2 > 127 {
+                return Err(
+                    "Control Change requires channel 0–15, controller 0–127, and value 0–127."
+                        .into(),
+                );
+            }
+            MidiOutputTestPacket {
+                first: vec![0xB0 | channel, data1 as u8, data2 as u8],
+                second: None,
+                delay_ms: None,
+            }
+        }
+        "pitchBend" => {
+            if channel > 15 || data2 > 16_383 {
+                return Err(
+                    "Pitch Bend requires channel 0–15 and a 14-bit value from 0–16383.".into(),
+                );
+            }
+            MidiOutputTestPacket {
+                first: vec![
+                    0xE0 | channel,
+                    (data2 & 0x7F) as u8,
+                    ((data2 >> 7) & 0x7F) as u8,
+                ],
+                second: None,
+                delay_ms: None,
+            }
+        }
+        "programChange" => {
+            if channel > 15 || data1 > 127 {
+                return Err("Program Change requires channel 0–15 and program 0–127.".into());
+            }
+            MidiOutputTestPacket {
+                first: vec![0xC0 | channel, data1 as u8],
+                second: None,
+                delay_ms: None,
+            }
+        }
+        "note" => {
+            if channel > 15 || data1 > 127 || !(1..=127).contains(&data2) {
+                return Err(
+                    "Note test requires channel 0–15, note 0–127, and velocity 1–127.".into(),
+                );
+            }
+            if !(50..=2_000).contains(&duration_ms) {
+                return Err("Test note duration must be between 50 and 2000 milliseconds.".into());
+            }
+            MidiOutputTestPacket {
+                first: vec![0x90 | channel, data1 as u8, data2 as u8],
+                second: Some(vec![0x80 | channel, data1 as u8, 0]),
+                delay_ms: Some(duration_ms),
+            }
+        }
+        "systemExclusive" => MidiOutputTestPacket {
+            first: parse_test_sysex(sysex_hex)?,
+            second: None,
+            delay_ms: None,
+        },
+        _ => return Err("Unsupported MIDI test message type.".into()),
+    };
+    Ok(packet)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MidiOutputTestRequest {
+    device_id: String,
+    message_type: String,
+    channel: u8,
+    data1: u16,
+    data2: u16,
+    duration_ms: u16,
+    sysex_hex: String,
+}
+
+/// Send an explicitly requested test message to a freshly verified MIDI output port.
+/// Note tests always send a matching Note Off after the configured short hold.
+#[tauri::command]
+pub async fn test_midi_output(
+    state: State<'_, AppState>,
+    request: MidiOutputTestRequest,
+) -> Result<String, String> {
+    let MidiOutputTestRequest {
+        device_id,
+        message_type,
+        channel,
+        data1,
+        data2,
+        duration_ms,
+        sysex_hex,
+    } = request;
+
+    if device_id.trim().is_empty() || device_id.len() > 512 {
+        return Err("Select a MIDI output device first.".into());
+    }
+    let packet = build_midi_output_test_packet(
+        &message_type,
+        channel,
+        data1,
+        data2,
+        duration_ms,
+        &sysex_hex,
+    )?;
+
+    let device_name = {
+        let midi = state
+            .midi
+            .lock()
+            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+        midi.list_output_devices()
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|device| device.id == device_id)
+            .map(|device| device.name)
+            .ok_or_else(|| {
+                "The selected MIDI output is no longer available. Refresh the device list and try again."
+                    .to_string()
+            })?
+    };
+
+    {
+        let mut midi = state
+            .midi
+            .lock()
+            .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+        midi.begin_test_output(&device_id);
+    }
+
+    let send_result: Result<(), String> = async {
+        {
+            let mut midi = state
+                .midi
+                .lock()
+                .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+            midi.send_test_message(&device_id, &device_name, &packet.first)
+                .map_err(|error| error.to_string())?;
+        }
+
+        if let (Some(note_off), Some(delay_ms)) = (packet.second.as_deref(), packet.delay_ms) {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms as u64)).await;
+            let mut midi = state
+                .midi
+                .lock()
+                .map_err(|_| "MIDI manager lock is unavailable.".to_string())?;
+            midi.send_test_message(&device_id, &device_name, note_off)
+                .map_err(|error| {
+                    format!(
+                        "The test Note On was sent, but its Note Off could not be sent: {error}"
+                    )
+                })?;
+        }
+
+        Ok(())
+    }
+    .await;
+
+    // Always clean up test-only routes, including when a send fails. The Note On
+    // and Note Off above deliberately share the same managed connection.
+    let cleanup_result = state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI manager lock is unavailable.".to_string())
+        .map(|mut midi| midi.end_test_output(&device_id));
+
+    send_result?;
+    cleanup_result?;
+
+    run_logger::info(
+        "midi_test",
+        "output_message_sent",
+        &format!(
+            "device_id={} message_type={} bytes={}",
+            device_id,
+            message_type,
+            packet.first.len()
+        ),
+    );
+    Ok(device_name)
+}
+
+#[cfg(test)]
+mod midi_output_test_tests {
+    use super::*;
+
+    #[test]
+    fn control_change_test_packet_is_encoded_correctly() {
+        let packet = build_midi_output_test_packet("controlChange", 2, 74, 99, 180, "")
+            .expect("valid Control Change");
+        assert_eq!(packet.first, [0xB2, 74, 99]);
+        assert_eq!(packet.second, None);
+        assert_eq!(packet.delay_ms, None);
+    }
+
+    #[test]
+    fn pitch_bend_test_packet_preserves_the_full_fourteen_bit_value() {
+        let packet = build_midi_output_test_packet("pitchBend", 0, 0, 16_383, 180, "")
+            .expect("valid Pitch Bend");
+        assert_eq!(packet.first, [0xE0, 0x7F, 0x7F]);
+    }
+
+    #[test]
+    fn program_change_test_packet_is_encoded_correctly() {
+        let packet = build_midi_output_test_packet("programChange", 15, 42, 0, 180, "")
+            .expect("valid Program Change");
+        assert_eq!(packet.first, [0xCF, 42]);
+    }
+
+    #[test]
+    fn note_test_packet_always_has_a_matching_note_off_and_bounded_duration() {
+        let packet =
+            build_midi_output_test_packet("note", 3, 60, 100, 250, "").expect("valid note");
+        assert_eq!(packet.first, [0x93, 60, 100]);
+        assert_eq!(packet.second, Some(vec![0x83, 60, 0]));
+        assert_eq!(packet.delay_ms, Some(250));
+        assert!(build_midi_output_test_packet("note", 3, 60, 100, 49, "").is_err());
+        assert!(build_midi_output_test_packet("note", 3, 60, 100, 2_001, "").is_err());
+    }
+
+    #[test]
+    fn sysex_test_packet_accepts_complete_seven_bit_payloads() {
+        let packet = build_midi_output_test_packet("systemExclusive", 0, 0, 0, 180, "F0, 7D;01 F7")
+            .expect("valid SysEx");
+        assert_eq!(packet.first, [0xF0, 0x7D, 0x01, 0xF7]);
+    }
+
+    #[test]
+    fn sysex_test_packet_rejects_invalid_framing_hex_and_eight_bit_payload() {
+        assert!(parse_test_sysex("7D 01 F7").is_err());
+        assert!(parse_test_sysex("F0 7D 01").is_err());
+        assert!(parse_test_sysex("F0 7G F7").is_err());
+        assert!(parse_test_sysex("F0 80 F7").is_err());
+    }
+
+    #[test]
+    fn test_message_builder_rejects_out_of_range_fields_and_unknown_types() {
+        assert!(build_midi_output_test_packet("controlChange", 16, 1, 1, 180, "").is_err());
+        assert!(build_midi_output_test_packet("controlChange", 0, 128, 1, 180, "").is_err());
+        assert!(build_midi_output_test_packet("pitchBend", 0, 0, 16_384, 180, "").is_err());
+        assert!(build_midi_output_test_packet("programChange", 0, 128, 0, 180, "").is_err());
+        assert!(build_midi_output_test_packet("note", 0, 60, 0, 180, "").is_err());
+        assert!(build_midi_output_test_packet("unknown", 0, 0, 0, 180, "").is_err());
+    }
 }
 
 #[tauri::command]
@@ -173,6 +473,7 @@ pub fn start_midi_device(
         input_device_name: None,
         output_device_name: None,
         enabled: true,
+        periodic_feedback: false,
     };
     start_midi_device_routes(app, state, vec![route], None, None, None)
 }
@@ -270,7 +571,7 @@ pub fn start_midi_device_routes(
         publish_profile(&mut profile_guard, updated, |p| {
             state
                 .profile_store
-                .save_profile(p.clone())
+                .save_configuration(p.clone())
                 .map_err(|e| e.to_string())
         })
     } else {
@@ -368,6 +669,16 @@ pub fn start_midi_device_routes(
         complete,
         profile: candidate,
     })
+}
+
+#[tauri::command]
+pub fn resync_midi_feedback(state: State<AppState>, input_device_id: String) -> Result<(), String> {
+    state
+        .midi
+        .lock()
+        .map_err(|_| "Lock poisoned".to_owned())?
+        .request_feedback_resync(&input_device_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
