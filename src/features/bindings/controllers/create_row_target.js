@@ -140,6 +140,10 @@ export function createRowTargetController({
             : "Soundboard";
           soundboardDraft.soundboard = previousSoundboard;
 
+          // The modal owns the provisional target now. Restore the row picker
+          // to the persisted selection so later edits start from saved state.
+          targetSelect.restoreSelection?.(previousTargets, previousAction);
+
           openConfigModal(binding.id, {
             soundboardPage: true,
             bindingDraft: soundboardDraft,

@@ -169,6 +169,15 @@ export function createTargetDropdown({
           : "value";
     }
 
+    // Keep the initial saved selection available for workflows that open a
+    // separate edit draft. The picker can then discard its provisional choice
+    // without leaving stale internal selection state behind.
+    const initialSelectionState = {
+      actionRole: selection.selectedActionRole,
+      actionLabel: selection.selectedActionLabel,
+      valueKind: selection.selectedValueKind,
+    };
+
     function mapOptionToTarget(option) {
       return mapTargetOptionToTarget(option, { fallbackTarget: selection.selectedTargets[0] });
     }
@@ -310,6 +319,25 @@ export function createTargetDropdown({
       const targetOption = selection.selectedTargetOption || optionForTarget(selection.selectedTargets[0]);
       if (!targetOption) return;
       selectOption(targetOption, actionOption, emit);
+    };
+    container.restoreSelection = (targets = currentTarget, action = currentAction) => {
+      selection.selectedTargets = normalizeTargets(targets);
+      selection.hotkeyDisplay = String(currentHotkeyDisplay || "");
+      selection.selectedTargetOption = null;
+      selection.selectedAction = isBindingButton ? action || "ToggleMute" : "Volume";
+      selection.selectedActionKind = String(
+        integrationFromTarget(selection.selectedTargets[0])?.data?.action_kind || "",
+      ).trim();
+      selection.selectedActionRole = initialSelectionState.actionRole;
+      selection.selectedActionLabel = initialSelectionState.actionLabel;
+      selection.selectedValueKind = initialSelectionState.valueKind;
+      selection.selectedOpenApplication = isBindingButton
+        ? normalizeOpenApplication(currentOpenApplication)
+        : null;
+      selection.selectedAutoHotkeyScript = isBindingButton
+        ? normalizeAutoHotkeyScript(currentAutoHotkeyScript)
+        : null;
+      syncContainerValue(false);
     };
 
     button.addEventListener("click", openTargetPicker);
