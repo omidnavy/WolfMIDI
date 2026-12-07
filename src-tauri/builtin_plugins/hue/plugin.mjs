@@ -1494,9 +1494,7 @@ function createDiscovery({ ctx, resetReconnectBackoff, state }) {
       state.manualConnectRequested = false;
     }
     const preserveManualInput = Boolean(
-      ui.bridgeIpInput &&
-      state.bridgeInputMode === "manual" &&
-      state.manualBridgeIpDirty
+      ui.bridgeIpInput && state.bridgeInputMode === "manual" && state.manualBridgeIpDirty
     );
     if (ui.bridgeIpInput && !preserveManualInput) {
       ui.bridgeIpInput.value = state.bridgeIp;
@@ -1666,6 +1664,8 @@ async function activate(ctx) {
     discovering: false,
     discoveredBridges: [],
     selectedBridgeIp: "",
+    // Prevent asynchronous profile refreshes from overwriting an IP that the
+    // user is currently typing in Manual IP mode.
     manualBridgeIpDirty: false,
     hasAutoDiscovered: false,
     pairingCancelToken: null,
