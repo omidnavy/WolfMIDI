@@ -484,31 +484,16 @@ s = read(p)
 check_anchor = "    let current_version = app.package_info().version.to_string();\n"
 check_guard = '''    let current_version = app.package_info().version.to_string();
     if !crate::wolf_updater::is_configured() {
-        emit_status(
-            &app,
-            UpdateStatusEvent {
-                phase: "no_update".to_string(),
-                message: Some("WolfMIDI updates are not configured for this build.".to_string()),
-                current_version: Some(current_version.clone()),
-                version: None,
-                downloaded: None,
-                content_length: None,
-            },
-        );
-        return Ok(UpdateInfo {
-            available: false,
-            current_version,
-            version: None,
-            body: None,
-            date: None,
-        });
+        let message = "WolfMIDI updates are not configured yet.".to_string();
+        emit_failed(&app, message.clone());
+        return Err(message);
     }
 '''
 s = rep(s, check_anchor, check_guard, p + " updater feed guard")
 download_anchor = "pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {\n"
 download_guard = '''pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
     if !crate::wolf_updater::is_configured() {
-        let message = "WolfMIDI updates are not configured for this build.".to_string();
+        let message = "WolfMIDI updates are not configured yet.".to_string();
         emit_failed(&app, message.clone());
         return Err(message);
     }
