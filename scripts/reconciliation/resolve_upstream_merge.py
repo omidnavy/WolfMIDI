@@ -423,17 +423,17 @@ pub enum TranslationCurve {
 }''',
     p + " derive TranslationCurve Default",
 )
-s = rep(s, "#[cfg(test)]\\nmod tests {\\n", "#[cfg(test)]\\n#[allow(clippy::field_reassign_with_default)] // These tests intentionally mutate defaults across multiple validation steps.\\nmod tests {\\n", p + " test fixtures")
+s = rep(s, "#[cfg(test)]\nmod tests {\n", "#[cfg(test)]\n#[allow(clippy::field_reassign_with_default)] // These tests intentionally mutate defaults across multiple validation steps.\nmod tests {\n", p + " test fixtures")
 write(p, s)
 
 p = "src-tauri/src/model/midi_modifiers.rs"
 s = read(p)
-s = rep(s, "#[cfg(test)]\\nmod tests {\\n", "#[cfg(test)]\\n#[allow(clippy::field_reassign_with_default)] // Modifier tests mutate one default through several state transitions.\\nmod tests {\\n", p + " test fixtures")
+s = rep(s, "#[cfg(test)]\nmod tests {\n", "#[cfg(test)]\n#[allow(clippy::field_reassign_with_default)] // Modifier tests mutate one default through several state transitions.\nmod tests {\n", p + " test fixtures")
 write(p, s)
 
 p = "src-tauri/src/commands/scripts.rs"
 s = read(p)
-s = rep(s, "#[tauri::command]\\npub fn test_embedded_script(", "#[tauri::command]\\n#[allow(clippy::too_many_arguments)] // Tauri exposes the simulated MIDI context as individually typed command arguments.\\npub fn test_embedded_script(", p + " typed command boundary")
+s = rep(s, "#[tauri::command]\npub fn test_embedded_script(", "#[tauri::command]\n#[allow(clippy::too_many_arguments)] // Tauri exposes the simulated MIDI context as individually typed command arguments.\npub fn test_embedded_script(", p + " typed command boundary")
 write(p, s)
 
 p = "src-tauri/src/script_engine.rs"
@@ -445,13 +445,13 @@ for name, old, new in [
     ("dry run", "static SCRIPT_DRY_RUN: Cell<bool> = Cell::new(false);", "static SCRIPT_DRY_RUN: Cell<bool> = const { Cell::new(false) };"),
 ]:
     s = rep(s, old, new, p + " const thread local " + name)
-s = rep(s, "fn osc_padded(value: &[u8], output: &mut Vec<u8>) {", "#[allow(clippy::manual_is_multiple_of)] // Keep the 1.82 MSRV; is_multiple_of stabilized later.\\nfn osc_padded(value: &[u8], output: &mut Vec<u8>) {", p + " OSC padding MSRV")
-s = rep(s, "fn build_engine() -> Engine {", "#[allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)] // Keep parsing compatible with the 1.82 MSRV.\\nfn build_engine() -> Engine {", p + " bounded registration parsing MSRV")
+s = rep(s, "fn osc_padded(value: &[u8], output: &mut Vec<u8>) {", "#[allow(clippy::manual_is_multiple_of)] // Keep the 1.82 MSRV; is_multiple_of stabilized later.\nfn osc_padded(value: &[u8], output: &mut Vec<u8>) {", p + " OSC padding MSRV")
+s = rep(s, "fn build_engine() -> Engine {", "#[allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)] // Keep parsing compatible with the 1.82 MSRV.\nfn build_engine() -> Engine {", p + " bounded registration parsing MSRV")
 write(p, s)
 
 p = "src-tauri/src/runtime_midi.rs"
 s = read(p)
-s = rep(s, "fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {", "#[allow(clippy::manual_is_multiple_of)] // Keep OSC padding compatible with the 1.82 MSRV.\\nfn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {", p + " OSC padding MSRV")
+s = rep(s, "fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {", "#[allow(clippy::manual_is_multiple_of)] // Keep OSC padding compatible with the 1.82 MSRV.\nfn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {", p + " OSC padding MSRV")
 write(p, s)
 
 p = "src-tauri/src/osc_input.rs"
