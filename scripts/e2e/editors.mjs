@@ -464,6 +464,28 @@ export const editors = [
           scale.value = "-8";
           scale.dispatchEvent(new Event("change", { bubbles: true }));
         }`);
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const mode = card?.querySelector('[data-role="mouse-move-mode"]');
+          if (!mode) throw new Error("Mouse movement mode selector is missing");
+          mode.value = "trigger";
+          mode.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await eventually(
+          () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per activation"))?.querySelector("input")?.value) === -8'),
+          "custom signed movement amount is preserved when switching modes",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const mode = card?.querySelector('[data-role="mouse-move-mode"]');
+          if (!mode) throw new Error("Mouse movement mode selector is missing");
+          mode.value = "step";
+          mode.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await eventually(
+          () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per matching MIDI event"))?.querySelector("input")?.value) === -8'),
+          "custom signed movement amount remains unchanged when returning to jog mode",
+        );
         await app.click(`${card} [data-role="translation-modal-save"]`);
         await eventually(async () => {
           const profile = await app.invoke("get_active_profile");
