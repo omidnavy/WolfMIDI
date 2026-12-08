@@ -23,6 +23,16 @@ export const ACTION_FIELDS = {
 };
 export const ACTION_TYPES = Object.keys(ACTION_FIELDS);
 
+const MOUSE_MOVE_SCALE_DEFAULTS = { continuous: 120, step: 8, trigger: 40 };
+
+export function updateMouseMoveMode(action, mode) {
+  const previousMode = action.mode || "continuous";
+  if (action.scale == null || Number(action.scale) === MOUSE_MOVE_SCALE_DEFAULTS[previousMode]) {
+    action.scale = MOUSE_MOVE_SCALE_DEFAULTS[mode] ?? MOUSE_MOVE_SCALE_DEFAULTS.continuous;
+  }
+  action.mode = mode;
+}
+
 export function getActionEditorFields(action) {
   const fields = ACTION_FIELDS[action?.type] || [];
   if (action?.type === "mouseMove") {
