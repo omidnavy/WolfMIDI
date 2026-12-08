@@ -300,29 +300,36 @@ export const editors = [
     "translation editor Save commits modal changes and Cancel discards existing and new actions",
     async (app) => {
       const original = await app.invoke("get_active_profile");
-      const existingRule = {
-        id: "modal-cancel-existing",
-        name: "Original action name",
-        enabled: true,
-        input: { device_id: null, channel: null, controller: 7, message_type: "ControlChange", direction: "any" },
-        scope: { mode: "global" },
-        action: { type: "keyChord", keys: ["SPACE"] },
-        input_min: 0,
-        input_max: 127,
-        output_min: 0,
-        output_max: 1,
-        curve: "linear",
-        deadzone: 0
-      };
+      let existingRule;
+      let originalRuleName;
       try {
         await app.click('[data-page="bindings"]');
         await app.click("#bindings-view-actions");
         await app.invoke("save_profile", {
-          profile: { ...original, translations: [existingRule], translation_folders: [], midi_input_mutes: [] },
+          profile: { ...original, translations: [], translation_folders: [], midi_input_mutes: [] },
           activate: true,
           createOnly: false
         });
         await app.click("#translations-load");
+
+        // Seed the existing action through the same Quick Add flow a user
+        // would use. This verifies modal editing against a real persisted rule.
+        await app.click("#translations-builder-open");
+        await eventually(
+          () => app.visible("#translations-quick-add"),
+          "quick builder opened to create the existing action",
+        );
+        await app.fill("#translations-quick-action-fields input[type='text']", "SPACE");
+        await app.click("#translations-quick-add");
+        await app.click("#translations-save");
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          return profile?.translations?.length === 1;
+        }, "baseline action saved before modal edit");
+        const seededProfile = await app.invoke("get_active_profile");
+        existingRule = seededProfile.translations[0];
+        assert.ok(existingRule?.id, "Quick Add should create a persisted action with an ID");
+        originalRuleName = existingRule.name;
 
         const card = "#translations-visual-list .translation-rule-card:first-child";
         await app.click(`${card} .translation-rule-tools > button:first-child`);
@@ -343,7 +350,7 @@ export const editors = [
         const beforeCancel = await app.invoke("get_active_profile");
         assert.equal(
           beforeCancel?.translations?.find(item => item.id === existingRule.id)?.name,
-          "Original action name",
+          originalRuleName,
           "editing an existing action must remain local until Save",
         );
         await app.click(`${card} [data-role="translation-modal-cancel"]`);
@@ -354,9 +361,32 @@ export const editors = [
         const afterCancel = await app.invoke("get_active_profile");
         assert.equal(
           afterCancel?.translations?.find(item => item.id === existingRule.id)?.name,
-          "Original action name",
+          originalRuleName,
           "Cancel must preserve the original saved action",
         );
+
+        // Reopen the same action and explicitly Save a new name. This protects
+        // both sides of the modal contract: Cancel discards, Save commits.
+        await app.click(`${card} .translation-rule-tools > button:first-child`);
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
+          "existing action reopened for explicit Save",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const label = [...card.querySelectorAll("label")].find(item =>
+            item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
+          );
+          const input = label?.querySelector('input[type="text"]');
+          if (!input) throw new Error("Existing action name field is missing");
+          input.value = "Saved action name";
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await app.click(`${card} [data-role="translation-modal-save"]`);
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          return profile?.translations?.find(item => item.id === existingRule.id)?.name === "Saved action name";
+        }, "explicit modal Save commits the changed action");
 
         await app.click("#translations-add-empty");
         const newCard = "#translations-visual-list .translation-rule-card:last-child";
