@@ -1281,7 +1281,10 @@ mod tests {
         if let TranslationAction::MouseMove { threshold, .. } = &mut translation.action {
             *threshold = 1.1;
         }
-        assert!(translation.validate().unwrap_err().contains("trigger threshold"));
+        assert!(translation
+            .validate()
+            .unwrap_err()
+            .contains("trigger threshold"));
     }
 
     #[test]
