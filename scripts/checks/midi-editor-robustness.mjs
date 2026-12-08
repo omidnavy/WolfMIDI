@@ -147,6 +147,7 @@ const fullProfile = {
   name: "Default",
   bindings: [{ id: "old-binding", name: "Old binding" }],
   translations: [{ id: "keep-action", name: "Keep me", input: { message_type: "ControlChange" }, action: { type: "keyChord", keys: ["SPACE"] } }],
+  translation_folders: [{ id: "preserve-disabled-folder", name: "Disabled group", enabled: false, translation_ids: ["keep-action"] }],
   midi_modifiers: [{ id: "keep-modifier", name: "Keep modifier" }],
   midi_input_mutes: [{ id: "keep-mute", name: "Keep mute" }],
   osd_settings: { enabled: true },
@@ -184,6 +185,8 @@ assert.deepEqual(persistedProfile.bindings, [{ id: "new-binding", name: "New MID
 assert.deepEqual(persistedProfile.translations, fullProfile.translations);
 assert.deepEqual(persistedProfile.midi_modifiers, fullProfile.midi_modifiers);
 assert.deepEqual(persistedProfile.midi_input_mutes, fullProfile.midi_input_mutes);
+assert.deepEqual(persistedProfile.translation_folders, fullProfile.translation_folders,
+  "ordinary MIDIMaster settings saves must preserve folder activation state");
 assert.deepEqual(persistedProfile.custom_future_field, { keep: true }, "unknown future profile fields must survive a settings save");
 assert.ok(commands.includes("get_active_profile"));
 console.log("MIDIMaster full-profile merge regression passed: binding saves preserve MIDI actions, modifiers, mutes, and future profile fields.");
@@ -215,7 +218,7 @@ const saveResult = await saveTranslationsToProfile({
   translationsText: JSON.stringify([midiRule]),
   modifiersText: "[]",
   inputMutes: [],
-  translationFolders: [{ id: "studio-folder", name: "Studio", translation_ids: ["new-action"] }],
+  translationFolders: [{ id: "studio-folder", name: "Studio", enabled: false, translation_ids: ["new-action"] }],
   targetRevision: 7,
   markSaved: (revision) => { savedRevision = revision; },
   report() {},
@@ -223,7 +226,7 @@ const saveResult = await saveTranslationsToProfile({
 assert.equal(saveResult, true);
 assert.equal(savedRevision, 7);
 assert.deepEqual(translationProfile.translations, [midiRule]);
-assert.deepEqual(translationProfile.translation_folders, [{ id: "studio-folder", name: "Studio", translation_ids: ["new-action"] }]);
+assert.deepEqual(translationProfile.translation_folders, [{ id: "studio-folder", name: "Studio", enabled: false, translation_ids: ["new-action"] }]);
 assert.deepEqual(translationProfile.bindings, fullProfile.bindings);
 assert.deepEqual(translationProfile.custom_future_field, fullProfile.custom_future_field);
 

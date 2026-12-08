@@ -318,6 +318,7 @@ export const editors = [
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open && e.querySelector('.translation-editor-modal-body'))"),
           "new translation action editor modal opened",
         );
+        await app.shown(`${card} [data-role="translation-learn-input"]`);
         await app.eval(`(() => {
           const c = document.querySelector(${JSON.stringify(card)});
           if (!c) throw new Error("New translation rule card was not rendered");
@@ -346,7 +347,7 @@ export const editors = [
         await app.click(`${card} [data-role="translation-add-sequence-step"]`);
         assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 1);
         // Close the native modal before interacting with the page-level Save button.
-        await app.click(`${card} .translation-editor-modal-footer button`);
+        await app.click(`${card} .translation-editor-modal-footer .binding-add-button`);
         await eventually(
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
           "translation action modal closed",
@@ -436,7 +437,7 @@ export const editors = [
           input.value = ${JSON.stringify(actionName)};
           input.dispatchEvent(new Event("change", { bubbles: true }));
         })()`);
-        await app.click(`${card} .translation-editor-modal-footer button`);
+        await app.click(`${card} .translation-editor-modal-footer .binding-add-button`);
         await eventually(
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
           "new action modal closes",
@@ -463,12 +464,47 @@ export const editors = [
           );
         }, "folder assignment is saved in the active profile");
 
-        // Force a real profile reload to prove the folder and assignment persist.
-        await app.click("#translations-load");
+        // Disabling a folder suppresses its actions as a group without changing
+        // their individual enabled flags.
+        await app.click("#translations-folder-toolbar button");
+        const folderToggle = "#translations-folders-list .translation-folder-enabled-toggle input";
+        assert.equal(await app.query(folderToggle, "e.checked"), true, "new folders start enabled");
+        await app.click(folderToggle);
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          const folder = profile?.translation_folders?.find(item => item.id === folderId);
+          const action = profile?.translations?.find(item => item.id === actionId);
+          return folder?.enabled === false && action?.enabled !== false;
+        }, "folder deactivation persists without changing its action enabled state");
+        await app.click("#translations-folders-done");
+        await app.hidden("#translations-folders-dialog");
         await eventually(
-          () => app.query(card, `e?.querySelector(".translation-rule-folder-select")?.value === ${JSON.stringify(folderId)}`),
-          "folder assignment restored after profile reload",
+          () => app.query(card, 'e?.closest(".translation-folder-group")?.classList.contains("is-disabled") && e?.querySelector(".translation-rule-enabled-toggle input")?.checked === true'),
+          "disabled folder is visibly inactive while its action remains individually enabled",
         );
+
+        // Force a profile reload to prove the disabled state and action state persist.
+        await app.click("#translations-load");
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          const folder = profile?.translation_folders?.find(item => item.id === folderId);
+          const action = profile?.translations?.find(item => item.id === actionId);
+          return folder?.enabled === false
+            && action?.enabled !== false
+            && await app.query(card, 'e?.closest(".translation-folder-group")?.classList.contains("is-disabled") && e?.querySelector(".translation-rule-enabled-toggle input")?.checked === true');
+        }, "disabled folder and individual action state restored after profile reload");
+
+        // Re-enable the folder and ensure that it still does not rewrite action state.
+        await app.click("#translations-folder-toolbar button");
+        await app.click(folderToggle);
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          const folder = profile?.translation_folders?.find(item => item.id === folderId);
+          const action = profile?.translations?.find(item => item.id === actionId);
+          return folder?.enabled === true && action?.enabled !== false;
+        }, "folder reactivation persists independently of action state");
+        await app.click("#translations-folders-done");
+        await app.hidden("#translations-folders-dialog");
 
         // Deleting a folder requires confirmation but must leave its actions intact.
         await app.eval("window.confirm = () => true");
