@@ -184,7 +184,7 @@ export function createTranslationFolders({
       group.open = true;
       const summary = documentRef.createElement("summary");
       const title = documentRef.createElement("strong");
-      title.textContent = folder?.name || "Unfiled";
+      title.textContent = folder?.name || t("translations.folders.unfiled");
       const count = documentRef.createElement("span");
       count.className = "translation-folder-count";
       count.textContent = String(rules.length);
@@ -212,7 +212,7 @@ export function createTranslationFolders({
       return;
     }
     if (folders.some(folder => folder.name.toLowerCase() === name.toLowerCase())) {
-      report("A folder with that name already exists.", true);
+      report(t("translations.folders.nameExists"), true);
       nameInput?.focus();
       return;
     }

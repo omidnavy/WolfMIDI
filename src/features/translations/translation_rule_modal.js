@@ -61,11 +61,12 @@ export function createTranslationRuleModal({
   };
   close.addEventListener("click", closeEditor);
   done.addEventListener("click", closeEditor);
+  let isDestroying = false;
   dialog.addEventListener("cancel", () => {
-    if (dialog.isConnected) setActiveRuleId(null);
+    if (!isDestroying && dialog.isConnected) setActiveRuleId(null);
   });
   dialog.addEventListener("close", () => {
-    if (dialog.isConnected && getActiveRuleId() === id) setActiveRuleId(null);
+    if (!isDestroying && dialog.isConnected && getActiveRuleId() === id) setActiveRuleId(null);
   });
   card.append(dialog);
   const applyLocale = () => {
@@ -79,8 +80,15 @@ export function createTranslationRuleModal({
   };
   windowRef.addEventListener("midimaster:locale-changed", applyLocale);
 
+  function destroy() {
+    isDestroying = true;
+    windowRef.removeEventListener("midimaster:locale-changed", applyLocale);
+    if (dialog.open) dialog.close();
+  }
+
   return {
     title,
+    destroy,
     showIfActive() {
       if (getActiveRuleId() === id && !dialog.open) dialog.showModal();
     },

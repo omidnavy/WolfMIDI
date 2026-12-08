@@ -26,6 +26,7 @@ const openBuilderButton = document.getElementById("translations-builder-open");
 const modifierVisualList = document.getElementById("midi-modifiers-visual-list");
 const modifierStatus = document.getElementById("modifiers-status");
 let activeEditRuleId = null;
+const ruleEditModalControllers = new Set();
 let editorProfileName = null;
 let liveInputRules = [];
 const liveInputBadges = initializeLiveInputBadges({ windowRef: window, visualList, getRules: () => liveInputRules });
@@ -294,6 +295,8 @@ textarea?.addEventListener("input", () => {
 
 function renderVisualEditor() {
   if (!visualList) return;
+  for (const modal of ruleEditModalControllers) modal.destroy();
+  ruleEditModalControllers.clear();
   let translations;
   try { translations = parseCurrentTranslations(); }
   catch { liveInputRules = []; visualList.textContent = "The JSON contains an error. Fix it in the advanced editor to continue."; return; }
@@ -410,6 +413,7 @@ function renderVisualEditor() {
       setActiveRuleId: value => { activeEditRuleId = value; },
       onClose: () => renderVisualEditor(),
     });
+    ruleEditModalControllers.add(editModal);
     const editModalTitle = editModal.title;
     rule.input = rule.input || { device_id: null, channel: null, controller: null, message_type: "ControlChange" };
     rule.action = rule.action || { type: "keyChord", keys: ["SPACE"] };
