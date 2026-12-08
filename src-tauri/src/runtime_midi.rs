@@ -402,6 +402,16 @@ fn release_translation_holds(translation: &model::MidiTranslation, state: &AppSt
     release_translation_action_holds(translation, state);
 }
 
+fn disabled_folder_translation_ids<'a>(
+    folders: &'a [model::MidiTranslationFolder],
+) -> std::collections::HashSet<&'a str> {
+    folders
+        .iter()
+        .filter(|folder| !folder.enabled)
+        .flat_map(|folder| folder.translation_ids.iter().map(String::as_str))
+        .collect()
+}
+
 pub(crate) fn release_profile_translation_holds(profile: &model::Profile, state: &AppState) {
     for translation in &profile.translations {
         release_translation_holds(translation, state);
@@ -422,6 +432,7 @@ pub(crate) fn refresh_translation_scope_holds(state: &AppState) {
         return;
     };
     let profile = snapshot.profile();
+    let disabled_translation_ids = disabled_folder_translation_ids(&profile.translation_folders);
 
     let focused = {
         let cached = state
@@ -492,7 +503,10 @@ pub(crate) fn refresh_translation_scope_holds(state: &AppState) {
                 }
             }
         };
-        if !translation.enabled || !matches_scope {
+        if !translation.enabled
+            || disabled_translation_ids.contains(translation.id.as_str())
+            || !matches_scope
+        {
             release_translation_holds(translation, state);
         }
     }
@@ -548,8 +562,9 @@ fn apply_profile_translations(
 ) -> bool {
     use model::{AppCondition, TranslationAction, TranslationScope};
     let focused = translation_focused_application(state);
+    let disabled_translation_ids = disabled_folder_translation_ids(&profile.translation_folders);
     for translation in &profile.translations {
-        if !translation.enabled {
+        if !translation.enabled || disabled_translation_ids.contains(translation.id.as_str()) {
             release_translation_holds(translation, state);
             continue;
         }
