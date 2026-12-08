@@ -2023,8 +2023,10 @@ mod mouse_move_mode_tests {
         let discrete = MidiValueMatch::OneOf {
             values: vec![0, 1, 126, 127],
         };
-        assert!(actions::mouse_move_trigger_active(&discrete, 1.0 / 127.0, 0.5),
-            "a discrete low value must trigger regardless of the continuous threshold");
+        assert!(
+            actions::mouse_move_trigger_active(&discrete, 1.0 / 127.0, 0.5),
+            "a discrete low value must trigger regardless of the continuous threshold"
+        );
         assert!(should_trigger_translation_event(&discrete, true, false));
         assert!(should_trigger_translation_event(&discrete, true, true));
     }
