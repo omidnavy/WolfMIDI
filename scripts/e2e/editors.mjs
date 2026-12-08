@@ -297,6 +297,200 @@ export const editors = [
     },
   ],
   [
+    "translation editor Save commits modal changes and Cancel discards existing and new actions",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      const existingRule = {
+        id: "modal-cancel-existing",
+        name: "Original action name",
+        enabled: true,
+        input: { device_id: null, channel: null, controller: 7, message_type: "ControlChange", direction: "any" },
+        scope: { mode: "global" },
+        action: { type: "keyChord", keys: ["SPACE"] },
+        input_min: 0,
+        input_max: 127,
+        output_min: 0,
+        output_max: 1,
+        curve: "linear",
+        deadzone: 0
+      };
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click("#bindings-view-actions");
+        await app.invoke("save_profile", {
+          profile: { ...original, translations: [existingRule], translation_folders: [], midi_input_mutes: [] },
+          activate: true,
+          createOnly: false
+        });
+        await app.click("#translations-load");
+
+        const card = "#translations-visual-list .translation-rule-card:first-child";
+        await app.click(`${card} .translation-rule-tools > button:first-child`);
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
+          "existing action edit modal opened",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const label = [...card.querySelectorAll("label")].find(item =>
+            item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
+          );
+          const input = label?.querySelector('input[type="text"]');
+          if (!input) throw new Error("Existing action name field is missing");
+          input.value = "Unsaved replacement name";
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        const beforeCancel = await app.invoke("get_active_profile");
+        assert.equal(
+          beforeCancel?.translations?.find(item => item.id === existingRule.id)?.name,
+          "Original action name",
+          "editing an existing action must remain local until Save",
+        );
+        await app.click(`${card} [data-role="translation-modal-cancel"]`);
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
+          "existing action edit modal closed after Cancel",
+        );
+        const afterCancel = await app.invoke("get_active_profile");
+        assert.equal(
+          afterCancel?.translations?.find(item => item.id === existingRule.id)?.name,
+          "Original action name",
+          "Cancel must preserve the original saved action",
+        );
+
+        await app.click("#translations-add-empty");
+        const newCard = "#translations-visual-list .translation-rule-card:last-child";
+        await eventually(
+          () => app.query(`${newCard} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
+          "new action modal opened",
+        );
+        const newRuleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
+        assert.ok(newRuleId && newRuleId !== existingRule.id);
+        const beforeNewCancel = await app.invoke("get_active_profile");
+        assert.equal(
+          beforeNewCancel?.translations?.some(item => item.id === newRuleId),
+          false,
+          "a newly created advanced action must not persist before Save",
+        );
+        await app.click(`${newCard} [data-role="translation-modal-cancel"]`);
+        await eventually(
+          () => app.query(`${newCard} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
+          "new action modal closed after Cancel",
+        );
+        const afterNewCancel = await app.invoke("get_active_profile");
+        assert.equal(
+          afterNewCancel?.translations?.some(item => item.id === newRuleId),
+          false,
+          "Cancel must remove a newly created unsaved action",
+        );
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", {
+          profile: {
+            ...current,
+            translations: original.translations ?? [],
+            translation_folders: original.translation_folders ?? [],
+            midi_input_mutes: original.midi_input_mutes ?? []
+          },
+          activate: true,
+          createOnly: false
+        });
+      }
+    },
+  ],
+  [
+    "jog wheel mouse movement stores signed pixel steps with a raw-value condition",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click("#bindings-view-actions");
+        await app.invoke("save_profile", {
+          profile: { ...original, translations: [], translation_folders: [], midi_input_mutes: [] },
+          activate: true,
+          createOnly: false
+        });
+        await app.click("#translations-load");
+        await app.click("#translations-add-empty");
+        const card = "#translations-visual-list .translation-rule-card:last-child";
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
+          "new jog wheel action modal opened",
+        );
+        const ruleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const action = card?.querySelector('[data-role="translation-action-type"]');
+          if (!action) throw new Error("Action type selector is missing");
+          action.value = "mouseMove";
+          action.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await eventually(() => app.shown(`${card} [data-role="mouse-move-mode"]`), "mouse movement mode selector shown");
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const mode = card?.querySelector('[data-role="mouse-move-mode"]');
+          mode.value = "step";
+          mode.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await eventually(
+          () => app.query(card, 'Boolean([...e.querySelectorAll("label")].some(label => label.textContent.includes("Pixels per matching MIDI event")) )'),
+          "step-mode pixel amount field shown",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const conditionLabel = [...card.querySelectorAll("label")].find(label =>
+            label.textContent.includes("Match incoming raw MIDI value")
+          );
+          const condition = conditionLabel?.querySelector("select");
+          if (!condition) throw new Error("Raw MIDI value condition selector is missing");
+          condition.value = "oneOf";
+          condition.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await eventually(
+          () => app.query(card, 'Boolean([...e.querySelectorAll("input")].some(input => input.placeholder === "0, 1, 126, 127"))'),
+          "raw MIDI value list field shown",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const values = [...card.querySelectorAll("input")].find(input => input.placeholder === "0, 1, 126, 127");
+          if (!values) throw new Error("Raw MIDI value list field is missing");
+          values.value = "126, 127";
+          values.dispatchEvent(new Event("change", { bubbles: true }));
+          const scaleLabel = [...card.querySelectorAll("label")].find(label =>
+            label.textContent.includes("Pixels per matching MIDI event")
+          );
+          const scale = scaleLabel?.querySelector('input[type="number"]');
+          if (!scale) throw new Error("Step pixel amount field is missing");
+          scale.value = "-8";
+          scale.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await app.click(`${card} [data-role="translation-modal-save"]`);
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          const rule = profile?.translations?.find(item => item.id === ruleId);
+          return rule?.action?.type === "mouseMove"
+            && rule.action.mode === "step"
+            && rule.action.axis === "horizontal"
+            && rule.action.scale === -8
+            && rule.value_match?.mode === "oneOf"
+            && JSON.stringify(rule.value_match.values) === JSON.stringify([126, 127]);
+        }, "jog wheel left mouse step persisted");
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", {
+          profile: {
+            ...current,
+            translations: original.translations ?? [],
+            translation_folders: original.translation_folders ?? [],
+            midi_input_mutes: original.midi_input_mutes ?? []
+          },
+          activate: true,
+          createOnly: false
+        });
+      }
+    },
+  ],
+  [
     "translation visual editor edits rule name and structured key sequences",
     async (app) => {
       const original = await app.invoke("get_active_profile");
@@ -346,13 +540,17 @@ export const editors = [
         await app.shown(`${card} [data-role="translation-add-sequence-step"]`);
         await app.click(`${card} [data-role="translation-add-sequence-step"]`);
         assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 1);
-        // Close the native modal before interacting with the page-level Save button.
-        await app.click(`${card} .translation-editor-modal-footer .binding-add-button`);
+        const profileBeforeModalSave = await app.invoke("get_active_profile");
+        assert.equal(
+          profileBeforeModalSave?.translations?.some(t => t.id === generatedRuleId),
+          false,
+          "editing a new action in its modal must not autosave it",
+        );
+        await app.click(`${card} [data-role="translation-modal-save"]`);
         await eventually(
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
-          "translation action modal closed",
+          "translation action modal closed after explicit Save",
         );
-        await app.click("#translations-save");
         let lastEditorStatus = "(status unavailable)";
         try {
           await eventually(async () => {
@@ -437,7 +635,7 @@ export const editors = [
           input.value = ${JSON.stringify(actionName)};
           input.dispatchEvent(new Event("change", { bubbles: true }));
         })()`);
-        await app.click(`${card} .translation-editor-modal-footer .binding-add-button`);
+        await app.click(`${card} [data-role="translation-modal-save"]`);
         await eventually(
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
           "new action modal closes",

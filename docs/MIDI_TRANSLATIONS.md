@@ -193,8 +193,10 @@ The legacy `keyHold` action sends a key-down transition when its normalized inpu
 
 Mouse actions can be driven by any continuous MIDI input, including paired 14-bit CC faders:
 
-- `mousePosition` maps the normalized input directly to the horizontal (`horizontal`) or vertical (`vertical`) coordinate of the Windows virtual desktop. Use two rules/faders for independent X and Y control. The virtual desktop includes secondary monitors and monitors positioned left or above the primary display.
-- `mouseMove` provides relative movement with a configurable scale.
+- `mousePosition` maps the normalized input directly to the horizontal (`horizontal`) or vertical (`vertical`) coordinate of the Windows virtual desktop. This is an absolute destination (0% to 100% of that virtual-desktop axis), not a pixel distance. Use two rules/faders for independent X and Y control. The virtual desktop includes secondary monitors and monitors positioned left or above the primary display.
+- `mouseMove` provides relative movement in two modes:
+  - **Continuous** (the default, including for older profiles): a fader's change in normalized position moves the cursor proportionally. `scale` is the total number of pixels travelled from the bottom to the top of the fader. A negative scale reverses direction.
+  - **Step**: each incoming MIDI event that matches the rule's raw-value condition emits one fixed pixel nudge. `scale` is the signed number of pixels per event: positive moves right/down; negative moves left/up. This mode requires a discrete raw-value condition such as `exact`, `oneOf`, or `range`, so a continuous fader cannot accidentally move the cursor on every message.
 - `mouseWheel` provides vertical or horizontal scrolling with a configurable scale.
 - `mouseButton` holds Left, Right, Middle, X1, or X2 while the input remains above its threshold. This can be combined with `mousePosition` rules to drag.
 - `mouseClick` sends a press/release pair on the upward threshold crossing for Left, Right, Middle, X1, or X2.
@@ -209,6 +211,33 @@ Absolute position example:
 ```
 
 For a complete X/Y setup, create two translations using different MIDI controllers: one with `axis: "horizontal"`, the other with `axis: "vertical"`. Set each translation's input and output ranges/curves to control the usable screen region. A separate `mouseButton` translation can hold a button during the drag.
+
+Jog-wheel example (for a controller that emits `0` or `1` when turning right and `126` or `127` when turning left):
+
+```json
+[
+  {
+    "id": "jog-right",
+    "name": "Jog right · nudge mouse right",
+    "enabled": true,
+    "input": { "device_id": null, "channel": null, "controller": 48, "message_type": "ControlChange", "direction": "any" },
+    "value_match": { "mode": "oneOf", "values": [0, 1] },
+    "scope": { "mode": "global" },
+    "action": { "type": "mouseMove", "mode": "step", "axis": "horizontal", "scale": 8 }
+  },
+  {
+    "id": "jog-left",
+    "name": "Jog left · nudge mouse left",
+    "enabled": true,
+    "input": { "device_id": null, "channel": null, "controller": 48, "message_type": "ControlChange", "direction": "any" },
+    "value_match": { "mode": "oneOf", "values": [126, 127] },
+    "scope": { "mode": "global" },
+    "action": { "type": "mouseMove", "mode": "step", "axis": "horizontal", "scale": -8 }
+  }
+]
+```
+
+Change controller `48` to the CC number your jog wheel uses. Adjust `8` to set the number of pixels moved by each jog event. These are two separate rules: the raw-value condition chooses direction, and the signed scale chooses the distance.
 
 
 ### Shared mouse-button holds

@@ -232,7 +232,8 @@ export function createEditorFieldFactory({ invoke, report }) {
     }
     if (control instanceof HTMLInputElement && control.type === "number") {
       const label = labelText.toLowerCase();
-      if (label.includes("input min") || label.includes("input max")) { control.min = "0"; control.max = "16383"; control.step = "1"; }
+      if (label.includes("pixels per matching midi event") || label.includes("sensitivity (pixels over full fader travel)")) { control.min = "-100000"; control.max = "100000"; control.step = "1"; }
+      else if (label.includes("input min") || label.includes("input max")) { control.min = "0"; control.max = "16383"; control.step = "1"; }
       else if (label.includes("channel")) { control.min = "0"; control.max = "15"; control.step = "1"; }
       else if (label.includes("controller") || label.includes("program") || label.includes("note number") || label.includes("output cc")) { control.min = "0"; control.max = "127"; control.step = "1"; }
       else if (label.includes("threshold") || label.includes("output min") || label.includes("output max") || label.includes("deadzone") || label.includes("minimum (0–1)") || label.includes("maximum (0–1)")) { control.min = "0"; control.max = "1"; control.step = "0.01"; }

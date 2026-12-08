@@ -834,6 +834,9 @@ fn apply_profile_translations(
                             .map(|v| v as f32 / 1_000_000.0)
                         })
                 } else {
+                    if let Ok(mut map) = state.translation_last_bands.lock() {
+                        map.remove(&format!("{}:move", translation.id));
+                    }
                     None
                 };
                 if let Some(delta) = calculate_mouse_move_delta(*mode, value, previous, *scale) {

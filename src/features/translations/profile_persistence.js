@@ -51,6 +51,13 @@ export async function saveTranslationsToProfile({
       if (!Array.isArray(conditionValues) || conditionValues.some(value => !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 16383)) throw new Error(`${item.name}: raw MIDI value condition must use integers from 0 to 16383.`);
       if (condition.mode === "oneOf" && (conditionValues.length < 1 || conditionValues.length > 256 || new Set(conditionValues.map(Number)).size !== conditionValues.length)) throw new Error(`${item.name}: value list must contain 1–256 unique values.`);
       if (condition.mode === "range" && Number(condition.min) > Number(condition.max)) throw new Error(`${item.name}: raw MIDI value range minimum cannot exceed maximum.`);
+      if (item.action?.type === "mouseMove") {
+        const moveMode = item.action.mode ?? "continuous";
+        if (!["continuous", "step"].includes(moveMode)) throw new Error(`${item.name}: mouse movement mode must be continuous or step.`);
+        if (moveMode === "step" && condition.mode === "any") {
+          throw new Error(`${item.name}: jog / encoder mouse movement needs an exact, oneOf, or range raw MIDI value condition.`);
+        }
+      }
     }
     if (!Array.isArray(inputMutes)) throw new Error("MIDI input filters must be an array.");
     if (inputMutes.length > 256) throw new Error("A profile can contain at most 256 MIDI input mutes.");
