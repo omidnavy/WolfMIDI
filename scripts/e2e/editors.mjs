@@ -426,7 +426,7 @@ export const editors = [
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
           "new action modal opens for folder test",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const c = document.querySelector(${JSON.stringify(card)});
           const label = [...c.querySelectorAll("label")].find(item =>
             item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
@@ -435,7 +435,7 @@ export const editors = [
           if (!input) throw new Error("Action name input is missing");
           input.value = ${JSON.stringify(actionName)};
           input.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await app.click(`${card} .translation-editor-modal-footer button`);
         await eventually(
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
