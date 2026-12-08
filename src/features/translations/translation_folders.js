@@ -230,7 +230,7 @@ export function createTranslationFolders({
   closeButton?.addEventListener("click", () => dialog?.close());
   doneButton?.addEventListener("click", () => dialog?.close());
   dialog?.addEventListener("close", () => { if (nameInput) nameInput.value = ""; });
-  windowRef.addEventListener("midimaster:locale-changed", () => { renderToolbar(); renderManager(); });
+  windowRef.addEventListener("midimaster:locale-changed", () => { renderToolbar(); renderManager(); onChange(); });
 
   return {
     load,

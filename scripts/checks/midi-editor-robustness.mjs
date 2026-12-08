@@ -54,6 +54,7 @@ assert.match(editor, /ruleEditModalControllers\.clear\(\)/);
 assert.match(ruleModalModule, /removeEventListener\("midimaster:locale-changed", applyLocale\)/);
 assert.match(folderModule, /t\("translations\.folders\.unfiled"\)/);
 assert.match(folderModule, /t\("translations\.folders\.nameExists"\)/);
+assert.match(folderModule, /midimaster:locale-changed[\s\S]*?onChange\(\)/);
 assert.match(html, /<dialog id="translations-quickstart"/);
 assert.match(html, /id="translations-folder-toolbar"/);
 assert.match(autosaveModule, /function schedule\(\)/);
