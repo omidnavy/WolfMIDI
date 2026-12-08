@@ -433,8 +433,8 @@ export const editors = [
           mode.dispatchEvent(new Event("change", { bubbles: true }));
         }`);
         await eventually(
-          () => app.query(card, 'Boolean([...e.querySelectorAll("label")].some(label => label.textContent.includes("Pixels per matching MIDI event")) )'),
-          "step-mode pixel amount field shown",
+          () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per matching MIDI event"))?.querySelector("input")?.value) === 8'),
+          "step mode uses a safe 8-pixel default",
         );
         await app.eval(`() => {
           const card = document.querySelector(${JSON.stringify(card)});
@@ -528,6 +528,10 @@ export const editors = [
         await eventually(
           () => app.query(card, 'Boolean([...e.querySelectorAll("label")].some(label => label.textContent.includes("Pixels per activation")) && [...e.querySelectorAll("label")].some(label => label.textContent.includes("Trigger threshold")))'),
           "button-trigger pixel and threshold fields shown",
+        );
+        await eventually(
+          () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per activation"))?.querySelector("input")?.value) === 40'),
+          "trigger mode uses a safe 40-pixel default",
         );
         await app.eval(`() => {
           const card = document.querySelector(${JSON.stringify(card)});
