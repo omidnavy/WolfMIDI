@@ -1962,7 +1962,6 @@ mod translation_folder_activation_tests {
     }
 }
 
-
 #[cfg(test)]
 mod mouse_move_mode_tests {
     use super::calculate_mouse_move_delta;

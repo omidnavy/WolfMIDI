@@ -598,9 +598,10 @@ impl MidiTranslation {
                     return fail("value bands must contain 1–128 valid ranges within 0–1 and non-empty key lists.");
                 }
             }
-            TranslationAction::MouseMove { mode: MouseMoveMode::Step, .. }
-                if self.value_match.is_any() =>
-            {
+            TranslationAction::MouseMove {
+                mode: MouseMoveMode::Step,
+                ..
+            } if self.value_match.is_any() => {
                 return fail("step mouse movement requires a raw MIDI value condition such as exact, oneOf, or range.");
             }
             TranslationAction::MouseWheel { scale, .. }
@@ -1250,7 +1251,9 @@ mod tests {
             scale: -8.0,
         };
 
-        let error = translation.validate().expect_err("step mode must not consume every fader event");
+        let error = translation
+            .validate()
+            .expect_err("step mode must not consume every fader event");
         assert!(error.contains("raw MIDI value condition"));
 
         translation.value_match = MidiValueMatch::OneOf {
