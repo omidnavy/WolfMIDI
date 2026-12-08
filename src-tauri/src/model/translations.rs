@@ -344,11 +344,15 @@ pub enum TranslationAction {
         scale: f32,
     },
     MouseMove {
-        /// Continuous preserves proportional fader motion; Step emits a fixed pixel nudge per matching event.
+        /// Continuous follows fader deltas; Step nudges on every matching MIDI event;
+        /// Trigger nudges once when an unfiltered input crosses its activation threshold.
         #[serde(default)]
         mode: MouseMoveMode,
         axis: MouseAxis,
         scale: f32,
+        /// Used only by Trigger mode. Older profiles retain the 0.5 default.
+        #[serde(default = "default_mouse_move_trigger_threshold")]
+        threshold: f32,
     },
     /// Maps the normalized input directly to the virtual desktop X/Y coordinate.
     MousePosition {
@@ -488,6 +492,11 @@ pub enum MouseMoveMode {
     #[default]
     Continuous,
     Step,
+    Trigger,
+}
+
+const fn default_mouse_move_trigger_threshold() -> f32 {
+    0.5
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
@@ -603,6 +612,13 @@ impl MidiTranslation {
                 ..
             } if self.value_match.is_any() => {
                 return fail("step mouse movement requires a raw MIDI value condition such as exact, oneOf, or range.");
+            }
+            TranslationAction::MouseMove {
+                mode: MouseMoveMode::Trigger,
+                threshold,
+                ..
+            } if !valid_threshold(*threshold) => {
+                return fail("mouse movement trigger threshold must be between 0 and 1.");
             }
             TranslationAction::MouseWheel { scale, .. }
             | TranslationAction::MouseMove { scale, .. }
@@ -1235,9 +1251,37 @@ mod tests {
             TranslationAction::MouseMove {
                 mode: MouseMoveMode::Continuous,
                 axis: MouseAxis::Horizontal,
-                scale: 120.0
+                scale: 120.0,
+                threshold: 0.5
             }
         );
+    }
+
+    #[test]
+    fn trigger_mouse_move_uses_a_valid_threshold_and_round_trips() {
+        let mut translation = MidiTranslation::default();
+        translation.id = "button-nudge".into();
+        translation.name = "Button mouse nudge".into();
+        translation.action = TranslationAction::MouseMove {
+            mode: MouseMoveMode::Trigger,
+            axis: MouseAxis::Horizontal,
+            scale: -64.0,
+            threshold: 0.75,
+        };
+        assert!(translation.validate().is_ok());
+
+        let serialized = serde_json::to_value(&translation).expect("serialize trigger mouse move");
+        assert_eq!(serialized["action"]["mode"], "trigger");
+        assert_eq!(serialized["action"]["scale"], -64.0);
+        assert_eq!(serialized["action"]["threshold"], 0.75);
+        let decoded: MidiTranslation =
+            serde_json::from_value(serialized).expect("deserialize trigger mouse move");
+        assert_eq!(decoded, translation);
+
+        if let TranslationAction::MouseMove { threshold, .. } = &mut translation.action {
+            *threshold = 1.1;
+        }
+        assert!(translation.validate().unwrap_err().contains("trigger threshold"));
     }
 
     #[test]
@@ -1249,6 +1293,7 @@ mod tests {
             mode: MouseMoveMode::Step,
             axis: MouseAxis::Horizontal,
             scale: -8.0,
+            threshold: 0.5,
         };
 
         let error = translation
