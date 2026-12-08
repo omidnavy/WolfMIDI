@@ -312,7 +312,9 @@ export const editors = [
         await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "new translation rule card rendered");
         const generatedRuleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
         assert.ok(generatedRuleId, "new rule receives an internal stable ID");
-        await app.click(`${card} .translation-rule-settings > summary`);
+        // The rule editor is now a dedicated modal. The Edit action button is
+        // prepended as the first button in the rule's tool row.
+        await app.click(`${card} .translation-rule-tools > button:first-child`);
         await app.eval(`(() => {
           const c = document.querySelector(${JSON.stringify(card)});
           if (!c) throw new Error("New translation rule card was not rendered");
