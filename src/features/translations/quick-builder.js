@@ -1,4 +1,4 @@
-import { ACTION_TYPES, getActionEditorFields } from "./editor-fields.js";
+import { ACTION_TYPES, getActionEditorFields, updateMouseMoveMode } from "./editor-fields.js";
 
 let generatedRuleSequence = 0;
 
@@ -154,8 +154,8 @@ export function initializeQuickBuilder({ invoke, report, makeEditorField, onRule
     actionFields.replaceChildren();
     for (const [key, label, type] of getActionEditorFields(action)) {
       actionFields.append(makeEditorField(label, action[key], type, value => {
-        action[key] = value;
-        if (key === "stroke_type" || key === "hold_mode") renderActionFields();
+        if (key === "mode" && action.type === "mouseMove") updateMouseMoveMode(action, value); else action[key] = value;
+        if (key === "stroke_type" || key === "hold_mode" || key === "mode") renderActionFields();
       }));
     }
   }
