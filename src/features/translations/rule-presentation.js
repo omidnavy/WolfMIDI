@@ -11,7 +11,9 @@ function describeDryRunAction(action, value) {
     case "mouseWheel": return `Mouse wheel ${action.axis || "vertical"}, scale ${action.scale ?? 120}, mapped value ${value.toFixed(4)}`;
     case "mouseMove": return action.mode === "step"
       ? `Mouse move ${action.axis || "horizontal"}, ${action.scale ?? 8} px per matching MIDI event`
-      : `Mouse move ${action.axis || "horizontal"}, ${action.scale ?? 120} px over full fader travel, mapped value ${value.toFixed(4)}`;
+      : action.mode === "trigger"
+        ? `Mouse nudge ${action.axis || "horizontal"}, ${action.scale ?? 40} px when value crosses ${Number(action.threshold ?? 0.5).toFixed(2)}`
+        : `Mouse move ${action.axis || "horizontal"}, ${action.scale ?? 120} px over full fader travel, mapped value ${value.toFixed(4)}`;
     case "mousePosition": return `Absolute mouse ${action.axis || "horizontal"} position: ${(value * 100).toFixed(2)}%`;
     case "mouseButton": return `Mouse ${action.button || "left"} hold, threshold ${Number(action.threshold ?? 0.5).toFixed(3)}`;
     case "mouseClick": return `Mouse ${action.button || "left"} click, threshold ${Number(action.threshold ?? 0.5).toFixed(3)}`;
@@ -57,8 +59,16 @@ export function validateTranslationForEditor(rule) {
   const cooldownMs = Number(rule.cooldown_ms ?? 0);
   if (!Number.isInteger(cooldownMs) || cooldownMs < 0 || cooldownMs > 3_600_000) issues.push("Cooldown must be between 0 and 3600 seconds.");
   if (!rule.input || !rule.action) issues.push("Input and output action are required.");
-  if (rule.action?.type === "mouseMove" && rule.action.mode === "step" && (!rule.value_match || rule.value_match.mode === "any")) {
-    issues.push("Jog / encoder mouse movement needs a raw MIDI value condition (for example, 0, 1 or 126, 127).");
+  if (rule.action?.type === "mouseMove") {
+    const scale = Number(rule.action.scale ?? 120);
+    if (!Number.isFinite(scale) || Math.abs(scale) > 100000) issues.push("Mouse movement distance must be finite and within ±100000 pixels.");
+    if (rule.action.mode === "step" && (!rule.value_match || rule.value_match.mode === "any")) {
+      issues.push("Jog / encoder mouse movement needs a raw MIDI value condition (for example, 0, 1 or 126, 127).");
+    }
+    if (rule.action.mode === "trigger") {
+      const threshold = Number(rule.action.threshold ?? 0.5);
+      if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) issues.push("Mouse movement trigger threshold must be within 0–1.");
+    }
   }
   const min = Number(rule.input_min ?? 0), max = Number(rule.input_max ?? 127);
   if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max > 16383 || min > max) issues.push("Input range must be ordered within 0–16383.");
