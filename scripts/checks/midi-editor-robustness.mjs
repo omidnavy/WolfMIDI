@@ -8,7 +8,7 @@ import { initializeLiveInputBadges } from "../../src/features/translations/live_
 import { initializeMidiOutputTester } from "../../src/features/translations/output_test.js";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [html, editor, quickBuilder, styles, bindingsCss, workspace, persistence, profileLoading, keyActions, keyInput, invariants, build, profilePersistence, autosaveModule, importExport, e2eEditors, activityModule, badgeModule, outputTestModule, examplesModule, backendEvents] = await Promise.all([
+const [html, editor, quickBuilder, styles, bindingsCss, workspace, persistence, profileLoading, keyActions, keyInput, invariants, build, profilePersistence, autosaveModule, importExport, e2eEditors, activityModule, badgeModule, outputTestModule, examplesModule, backendEvents, folderModule, ruleModalModule] = await Promise.all([
   read("../../src/index.html"),
   read("../../src/features/translations/editor.js"),
   read("../../src/features/translations/quick-builder.js"),
@@ -30,6 +30,8 @@ const [html, editor, quickBuilder, styles, bindingsCss, workspace, persistence, 
   read("../../src/features/translations/output_test.js"),
   read("../../src/features/translations/editor_examples.js"),
   read("../../src/app/controllers/backend_events.js"),
+  read("../../src/features/translations/translation_folders.js"),
+  read("../../src/features/translations/translation_rule_modal.js"),
 ]);
 
 // A MIDIMaster settings save must merge only its owned fields into the active
@@ -47,6 +49,11 @@ assert.match(profilePersistence, /profile\.translation_folders = foldersSnapshot
 assert.match(editor, /createTranslationRuleModal/);
 assert.match(editor, /folderManager\.renderGroups/);
 assert.match(editor, /inputMutes\.addFromRule/);
+assert.match(editor, /modal\.destroy\(\)/);
+assert.match(editor, /ruleEditModalControllers\.clear\(\)/);
+assert.match(ruleModalModule, /removeEventListener\("midimaster:locale-changed", applyLocale\)/);
+assert.match(folderModule, /t\("translations\.folders\.unfiled"\)/);
+assert.match(folderModule, /t\("translations\.folders\.nameExists"\)/);
 assert.match(html, /<dialog id="translations-quickstart"/);
 assert.match(html, /id="translations-folder-toolbar"/);
 assert.match(autosaveModule, /function schedule\(\)/);
