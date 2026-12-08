@@ -345,6 +345,12 @@ export const editors = [
         await app.shown(`${card} [data-role="translation-add-sequence-step"]`);
         await app.click(`${card} [data-role="translation-add-sequence-step"]`);
         assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 1);
+        // Close the native modal before interacting with the page-level Save button.
+        await app.click(`${card} .translation-editor-modal-footer button`);
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
+          "translation action modal closed",
+        );
         await app.click("#translations-save");
         let lastEditorStatus = "(status unavailable)";
         try {
