@@ -7,6 +7,29 @@ use crate::run_logger;
 use crate::AppState;
 use tauri::{AppHandle, Emitter};
 
+/// Convert the normalized MIDI event into a signed relative cursor movement.
+pub(super) fn calculate_mouse_move_delta(
+    mode: model::MouseMoveMode,
+    current: f32,
+    previous: Option<f32>,
+    scale: f32,
+) -> Option<i32> {
+    if !scale.is_finite() {
+        return None;
+    }
+    let raw_delta = match mode {
+        model::MouseMoveMode::Continuous => (current - previous?) * scale,
+        model::MouseMoveMode::Step | model::MouseMoveMode::Trigger => scale,
+    };
+    let rounded = raw_delta.round();
+    if !rounded.is_finite() || rounded == 0.0 {
+        None
+    } else {
+        Some(rounded as i32)
+    }
+}
+
+
 fn emit_button_feedback(
     state: &AppState,
     app: &AppHandle,
