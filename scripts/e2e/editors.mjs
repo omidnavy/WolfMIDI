@@ -241,7 +241,7 @@ export const editors = [
         // This is a native HTML select, not one of the app's custom target
         // dropdowns. Set it through the DOM and dispatch the same change event
         // that the quick builder listens for, without looking for a custom menu.
-        const selectedCondition = await app.eval(`() => {
+        const selectedCondition = await app.eval(`(() => {
           const select = document.querySelector("#translations-quick-condition");
           if (!(select instanceof HTMLSelectElement)) {
             throw new Error("The quick-builder condition control is not a native select");
@@ -249,7 +249,7 @@ export const editors = [
           select.value = "oneOf";
           select.dispatchEvent(new Event("change", { bubbles: true }));
           return select.value;
-        }`);
+        })()`);
         assert.equal(selectedCondition, "oneOf", "quick-builder condition should be oneOf");
         // Build the actual CC 48-style behavior: 0/1 -> LEFT and 126/127 ->
         // RIGHT. Each repeated matching message is a hit.
