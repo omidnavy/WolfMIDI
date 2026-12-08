@@ -312,9 +312,12 @@ export const editors = [
         await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "new translation rule card rendered");
         const generatedRuleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
         assert.ok(generatedRuleId, "new rule receives an internal stable ID");
-        // The rule editor is now a dedicated modal. The Edit action button is
-        // prepended as the first button in the rule's tool row.
-        await app.click(`${card} .translation-rule-tools > button:first-child`);
+        // Adding a blank action opens its dedicated modal immediately. Verify
+        // that state instead of trying to click the obscured card toolbar below it.
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open && e.querySelector('.translation-editor-modal-body'))"),
+          "new translation action editor modal opened",
+        );
         await app.eval(`(() => {
           const c = document.querySelector(${JSON.stringify(card)});
           if (!c) throw new Error("New translation rule card was not rendered");
@@ -322,7 +325,7 @@ export const editors = [
             label.querySelector(":scope > span")?.textContent.trim() === "Rule name"
           );
           const nameInput = nameLabel?.querySelector('input[type="text"]');
-          if (!nameInput) throw new Error("Rule name field is missing from expanded rule settings");
+          if (!nameInput) throw new Error("Rule name field is missing from the action editor modal");
           nameInput.value = "E2E sequence rule";
           nameInput.dispatchEvent(new Event("change", { bubbles: true }));
           const actionSelect = c.querySelector('[data-role="translation-action-type"]');
