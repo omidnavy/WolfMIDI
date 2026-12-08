@@ -807,7 +807,11 @@ fn apply_profile_translations(
                 threshold,
             } => {
                 let delta = if *mode == model::MouseMoveMode::Trigger {
-                    let active = trigger_value >= threshold.clamp(0.0, 1.0);
+                    let active = actions::mouse_move_trigger_active(
+                        &translation.value_match,
+                        trigger_value,
+                        *threshold,
+                    );
                     let should_move = state
                         .translation_last_bands
                         .lock()
@@ -2010,6 +2014,8 @@ mod mouse_move_mode_tests {
     #[test]
     fn trigger_mode_uses_activation_edges_for_continuous_inputs_and_each_discrete_event() {
         let any = MidiValueMatch::Any;
+        assert!(actions::mouse_move_trigger_active(&any, 0.8, 0.5));
+        assert!(!actions::mouse_move_trigger_active(&any, 0.2, 0.5));
         assert!(should_trigger_translation_event(&any, true, false));
         assert!(!should_trigger_translation_event(&any, true, true));
         assert!(!should_trigger_translation_event(&any, false, true));
@@ -2017,6 +2023,8 @@ mod mouse_move_mode_tests {
         let discrete = MidiValueMatch::OneOf {
             values: vec![0, 1, 126, 127],
         };
+        assert!(actions::mouse_move_trigger_active(&discrete, 1.0 / 127.0, 0.5),
+            "a discrete low value must trigger regardless of the continuous threshold");
         assert!(should_trigger_translation_event(&discrete, true, false));
         assert!(should_trigger_translation_event(&discrete, true, true));
     }
