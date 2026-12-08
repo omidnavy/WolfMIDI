@@ -193,13 +193,28 @@ The legacy `keyHold` action sends a key-down transition when its normalized inpu
 
 Mouse actions can be driven by any continuous MIDI input, including paired 14-bit CC faders:
 
-- `mousePosition` maps the normalized input directly to the horizontal (`horizontal`) or vertical (`vertical`) coordinate of the Windows virtual desktop. This is an absolute destination (0% to 100% of that virtual-desktop axis), not a pixel distance. Use two rules/faders for independent X and Y control. The virtual desktop includes secondary monitors and monitors positioned left or above the primary display.
-- `mouseMove` provides relative movement in two modes:
-  - **Continuous** (the default, including for older profiles): a fader's change in normalized position moves the cursor proportionally. `scale` is the total number of pixels travelled from the bottom to the top of the fader. A negative scale reverses direction.
-  - **Step**: each incoming MIDI event that matches the rule's raw-value condition emits one fixed pixel nudge. `scale` is the signed number of pixels per event: positive moves right/down; negative moves left/up. This mode requires a discrete raw-value condition such as `exact`, `oneOf`, or `range`, so a continuous fader cannot accidentally move the cursor on every message.
+- `mousePosition` maps the normalized input directly to the horizontal (`horizontal`) or vertical (`vertical`) coordinate of the Windows virtual desktop. This is an absolute destination (0% to 100% of that virtual-desktop axis), not a pixel distance. It is intended for fader-controlled screen positioning. Use two rules/faders for independent X and Y control. The virtual desktop includes secondary monitors and monitors positioned left or above the primary display.
+- `mouseMove` provides relative movement in three modes:
+  - **Continuous** (the default, including for older profiles): a fader's change in normalized position moves the cursor proportionally. `scale` is the total number of pixels travelled across the configured input range. A negative scale reverses direction. Standard 7-bit CC uses 0–127; 14-bit input can use 0–16383.
+  - **Step**: each incoming MIDI event that matches the rule's raw-value condition emits one fixed pixel nudge. `scale` is the signed number of pixels per event: positive moves right/down; negative moves left/up. This mode is intended for jog wheels and encoders. Use a raw-value condition such as `oneOf` with `[0, 1]` for right and `[126, 127]` for left.
+  - **Trigger**: move by a configured fixed pixel offset once when an unfiltered input crosses the activation threshold. Positive `scale` moves right/down; negative moves left/up. The threshold is configurable. With a discrete raw-value condition, every matching message becomes its own trigger. This mode is intended for buttons and one-shot nudges; it does not move on button release when using the default `any` condition.
 - `mouseWheel` provides vertical or horizontal scrolling with a configurable scale.
 - `mouseButton` holds Left, Right, Middle, X1, or X2 while the input remains above its threshold. This can be combined with `mousePosition` rules to drag.
 - `mouseClick` sends a press/release pair on the upward threshold crossing for Left, Right, Middle, X1, or X2.
+
+Button-triggered fixed-offset example (move 48 pixels left when the input activates):
+
+```json
+{
+  "type": "mouseMove",
+  "mode": "trigger",
+  "axis": "horizontal",
+  "scale": -48,
+  "threshold": 0.5
+}
+```
+
+With the default `any` raw-value condition, the nudge occurs once when the value crosses the threshold and rearms when the value falls below it. Use an `exact` or `oneOf` condition when the hardware sends discrete trigger messages; then every matching message nudges the cursor.
 
 Absolute position example:
 
