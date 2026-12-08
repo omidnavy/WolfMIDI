@@ -513,7 +513,14 @@ export const editors = [
           if (!action) throw new Error("Action type selector is missing");
           action.value = "mouseMove";
           action.dispatchEvent(new Event("change", { bubbles: true }));
-          const mode = card.querySelector('[data-role="mouse-move-mode"]');
+        }`);
+        await eventually(
+          () => app.shown(`${card} [data-role="mouse-move-mode"]`),
+          "relative mouse movement mode selector shown",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const mode = card?.querySelector('[data-role="mouse-move-mode"]');
           if (!mode) throw new Error("Mouse movement mode selector is missing");
           mode.value = "trigger";
           mode.dispatchEvent(new Event("change", { bubbles: true }));
