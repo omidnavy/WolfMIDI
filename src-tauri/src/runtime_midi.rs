@@ -305,27 +305,6 @@ fn set_translation_mouse_button_hold(
     }
 }
 
-fn calculate_mouse_move_delta(
-    mode: model::MouseMoveMode,
-    current: f32,
-    previous: Option<f32>,
-    scale: f32,
-) -> Option<i32> {
-    if !scale.is_finite() {
-        return None;
-    }
-    let raw_delta = match mode {
-        model::MouseMoveMode::Continuous => (current - previous?) * scale,
-        model::MouseMoveMode::Step | model::MouseMoveMode::Trigger => scale,
-    };
-    let rounded = raw_delta.round();
-    if !rounded.is_finite() || rounded == 0.0 {
-        None
-    } else {
-        Some(rounded as i32)
-    }
-}
-
 fn release_translation_action_holds(translation: &model::MidiTranslation, state: &AppState) {
     cancel_translation_sequence(&translation.id, state);
     let Some(mut values) = state.translation_last_bands.lock().ok() else {
@@ -845,7 +824,7 @@ fn apply_profile_translations(
                         })
                         .unwrap_or(false);
                     if should_move {
-                        calculate_mouse_move_delta(*mode, value, None, *scale)
+                        actions::calculate_mouse_move_delta(*mode, value, None, *scale)
                     } else {
                         None
                     }
@@ -868,7 +847,7 @@ fn apply_profile_translations(
                         }
                         None
                     };
-                    calculate_mouse_move_delta(*mode, value, previous, *scale)
+                    actions::calculate_mouse_move_delta(*mode, value, previous, *scale)
                 };
                 if let Some(delta) = delta {
                     if translation_cooldown_allows(translation, state) {
@@ -1995,21 +1974,21 @@ mod translation_folder_activation_tests {
 
 #[cfg(test)]
 mod mouse_move_mode_tests {
-    use super::{calculate_mouse_move_delta, should_trigger_translation_event};
+    use super::{actions::calculate_mouse_move_delta, should_trigger_translation_event};
     use crate::model::{MidiValueMatch, MouseMoveMode};
 
     #[test]
     fn continuous_mode_preserves_proportional_fader_motion_in_both_directions() {
         assert_eq!(
-            calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, Some(0.25), 120.0),
+            actions::calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, Some(0.25), 120.0),
             Some(30)
         );
         assert_eq!(
-            calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.25, Some(0.5), 120.0),
+            actions::calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.25, Some(0.5), 120.0),
             Some(-30)
         );
         assert_eq!(
-            calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, None, 120.0),
+            actions::calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, None, 120.0),
             None
         );
     }
@@ -2018,11 +1997,11 @@ mod mouse_move_mode_tests {
     fn step_mode_emits_fixed_signed_pixels_for_each_matching_event() {
         for raw in [0.0, 1.0, 126.0, 127.0] {
             assert_eq!(
-                calculate_mouse_move_delta(MouseMoveMode::Step, raw, None, 8.0),
+                actions::calculate_mouse_move_delta(MouseMoveMode::Step, raw, None, 8.0),
                 Some(8)
             );
             assert_eq!(
-                calculate_mouse_move_delta(MouseMoveMode::Step, raw, Some(0.9), -8.0),
+                actions::calculate_mouse_move_delta(MouseMoveMode::Step, raw, Some(0.9), -8.0),
                 Some(-8)
             );
         }
@@ -2045,11 +2024,11 @@ mod mouse_move_mode_tests {
     #[test]
     fn mouse_move_zero_or_non_finite_scale_emits_no_delta() {
         assert_eq!(
-            calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, 0.0),
+            actions::calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, 0.0),
             None
         );
         assert_eq!(
-            calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, f32::NAN),
+            actions::calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, f32::NAN),
             None
         );
     }
