@@ -1220,4 +1220,49 @@ mod tests {
         assert!(!MidiDirection::Change.matches(Some(64), 64));
         assert!(MidiDirection::Change.matches(Some(64), 63));
     }
+
+    #[test]
+    fn legacy_mouse_move_json_defaults_to_continuous_mode() {
+        let action: TranslationAction = serde_json::from_value(serde_json::json!({
+            "type": "mouseMove",
+            "axis": "horizontal",
+            "scale": 120.0
+        }))
+        .expect("legacy mouseMove action should deserialize");
+        assert_eq!(
+            action,
+            TranslationAction::MouseMove {
+                mode: MouseMoveMode::Continuous,
+                axis: MouseAxis::Horizontal,
+                scale: 120.0
+            }
+        );
+    }
+
+    #[test]
+    fn step_mouse_move_requires_a_raw_value_condition() {
+        let mut translation = MidiTranslation::default();
+        translation.id = "jog-step".into();
+        translation.name = "Jog wheel left nudge".into();
+        translation.action = TranslationAction::MouseMove {
+            mode: MouseMoveMode::Step,
+            axis: MouseAxis::Horizontal,
+            scale: -8.0,
+        };
+
+        let error = translation.validate().expect_err("step mode must not consume every fader event");
+        assert!(error.contains("raw MIDI value condition"));
+
+        translation.value_match = MidiValueMatch::OneOf {
+            values: vec![126, 127],
+        };
+        assert!(translation.validate().is_ok());
+
+        let serialized = serde_json::to_value(&translation).expect("serialize step mouse action");
+        assert_eq!(serialized["action"]["mode"], "step");
+        assert_eq!(serialized["action"]["scale"], -8.0);
+        let decoded: MidiTranslation =
+            serde_json::from_value(serialized).expect("deserialize step mouse action");
+        assert_eq!(decoded, translation);
+    }
 }

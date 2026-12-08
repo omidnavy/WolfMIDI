@@ -8,6 +8,7 @@ import { initializeTranslationExamples } from "./editor_examples.js";
 import { initializeMidiOutputTester } from "./output_test.js";
 import { createTranslationFolders } from "./translation_folders.js";
 import { createTranslationRuleModal } from "./translation_rule_modal.js";
+import { createTranslationModalSession, createTranslationCommit, insertTranslationExample } from "./translation_modal_session.js";
 import { createTranslationInputMutes } from "./input_mutes.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
@@ -26,7 +27,6 @@ const openBuilderButton = document.getElementById("translations-builder-open");
 const modifierVisualList = document.getElementById("midi-modifiers-visual-list");
 const modifierStatus = document.getElementById("modifiers-status");
 let activeEditRuleId = null;
-let modalEditSession = null;
 const ruleEditModalControllers = new Set();
 let editorProfileName = null;
 let liveInputRules = [];
@@ -59,6 +59,15 @@ const folderManager = createTranslationFolders({
   report,
   onChange: () => renderVisualEditor(),
 });
+const modalSession = createTranslationModalSession({
+  autosave,
+  getTranslations: parseCurrentTranslations,
+  setTranslations: translations => {
+    textarea.value = JSON.stringify(translations, null, 2);
+    refreshTranslationSelector();
+  },
+  report,
+});
 
 if (typeof window !== "undefined") {
   window.__wolfmidiFlushMidiEditorAutosave = autosave.flush;
@@ -87,14 +96,7 @@ initializeQuickBuilder({
 
 async function loadProfile({ forceReload = false } = {}) {
   if (typeof invoke !== "function") return report("Tauri API is unavailable.", true);
-  if (modalEditSession) {
-    const activeProfile = await invoke("get_active_profile").catch(() => null);
-    if (activeProfile?.name === editorProfileName) {
-      report("Finish the open MIDI action edit with Save or Cancel before reloading this profile.", true);
-      return false;
-    }
-    discardModalEdit(modalEditSession.ruleId, { render: false });
-  }
+  if (!(await modalSession.prepareProfileReload(editorProfileName, () => invoke("get_active_profile")))) return false;
   // An explicit reload must not discard an edit that has not reached disk yet.
   if (editorProfileName && autosave.hasPendingChanges()) {
     const saved = await autosave.flush();
@@ -173,32 +175,28 @@ async function saveTranslations({ automatic = false, targetRevision = autosave.g
   });
 }
 
-async function appendExample(example, message, { deferSave = false } = {}) {
-  try {
-    if (deferSave) {
-      const flushed = await autosave.flush();
-      if (!flushed) throw new Error("Pending MIDI changes could not be saved first.");
-      if (modalEditSession) throw new Error("Finish the current MIDI action edit before creating another.");
-    }
-    const current = JSON.parse(textarea.value || "[]");
-    if (!Array.isArray(current)) throw new Error("Root must be an array");
-    current.push(example);
-    const ruleId = String(example.id || "");
-    textarea.value = JSON.stringify(current, null, 2);
-    refreshTranslationSelector();
-    if (selectedSelect) selectedSelect.value = String(current.length - 1);
-    activeEditRuleId = ruleId;
-    if (deferSave) modalEditSession = { ruleId, snapshot: null, isNew: true };
-    renderVisualEditor();
-    if (!deferSave) scheduleAutoSave();
-    report(deferSave
-      ? `${message} This new action is not saved until you click Save.`
-      : message);
-  } catch (error) { report(`Cannot insert example: ${error.message}`, true); }
-}
-
 initializeTranslationExamples({
-  invoke, report, appendExample, parseCurrentTranslations, selectedSelect, documentRef: document,
+  invoke,
+  report,
+  appendExample: (example, message, options = {}) => insertTranslationExample({
+    example,
+    message,
+    deferSave: options.deferSave === true,
+    modalSession,
+    getTranslations: parseCurrentTranslations,
+    setTranslations: translations => {
+      textarea.value = JSON.stringify(translations, null, 2);
+      refreshTranslationSelector();
+    },
+    setSelectedIndex: index => { if (selectedSelect) selectedSelect.value = String(index); },
+    setActiveRuleId: value => { activeEditRuleId = value; },
+    render: renderVisualEditor,
+    scheduleAutoSave,
+    report,
+  }),
+  parseCurrentTranslations,
+  selectedSelect,
+  documentRef: document,
 });
 
 initializeMidiOutputTester({ invoke, windowRef: window, documentRef: document });
@@ -235,27 +233,6 @@ function parseCurrentTranslations() {
   const value = JSON.parse(textarea.value || "[]");
   if (!Array.isArray(value)) throw new Error("The root value must be an array.");
   return value;
-}
-
-function discardModalEdit(ruleId = modalEditSession?.ruleId, { render = true } = {}) {
-  const session = modalEditSession;
-  if (!session || session.ruleId !== ruleId) return false;
-  const translations = parseCurrentTranslations();
-  const index = translations.findIndex(item => String(item?.id || "") === session.ruleId);
-  if (session.isNew) {
-    if (index >= 0) translations.splice(index, 1);
-    folderManager.removeRule(session.ruleId);
-  } else if (index >= 0) {
-    translations[index] = structuredClone(session.snapshot);
-  } else if (session.snapshot) {
-    translations.push(structuredClone(session.snapshot));
-  }
-  textarea.value = JSON.stringify(translations, null, 2);
-  modalEditSession = null;
-  refreshTranslationSelector();
-  if (render) renderVisualEditor();
-  report(session.isNew ? "New MIDI action discarded." : "MIDI action changes discarded.");
-  return true;
 }
 
 function refreshTranslationSelector() {
@@ -310,7 +287,7 @@ async function learnMidiInput(indexOverride = null, triggerButton = learnButton)
         refreshTranslationSelector();
         if (selectedSelect) selectedSelect.value = String(index);
         renderVisualEditor();
-        const editingInModal = modalEditSession?.ruleId === String(translations[index]?.id || "");
+        const editingInModal = modalSession.isActive(String(translations[index]?.id || ""));
         if (!editingInModal) scheduleAutoSave();
         report(editingInModal
           ? `Learned ${learned.device_id} · channel ${learned.channel + 1} · ${learned.msg_type} · controller/note ${learned.controller}. Click Save to apply this input.`
@@ -365,27 +342,18 @@ function renderVisualEditor() {
   });
   if (!visibleRules.length) { visualList.textContent = "No rules match the current search/filter."; return; }
 
-  const commit = () => {
-    textarea.value = JSON.stringify(translations, null, 2); refreshTranslationSelector();
-    if (modalEditSession) report("Unsaved MIDI action edits. Use Save to commit them or Cancel to discard them.");
-    else scheduleAutoSave();
-    visualList.querySelectorAll("[data-rule-index]").forEach(card => {
-      const current = translations[Number(card.dataset.ruleIndex)];
-      if (!current) return;
-      const issues = validateTranslationForEditor(current);
-      const validation = card.querySelector(".translation-validation");
-      if (validation) {
-        validation.className = issues.length ? "translation-validation translation-validation-error" : "translation-validation translation-validation-ok";
-        validation.textContent = issues.length
-          ? `Needs attention: ${issues.join(" ")}`
-          : modalEditSession?.ruleId === String(current.id || "")
-            ? "Configuration checks passed. Changes remain unsaved until you click Save."
-            : "Configuration checks passed. Changes are saved automatically.";
-      }
-      const preview = card.querySelector(".translation-output-preview"); if (preview) preview.textContent = getTranslationPreview(current);
-      const summary = card.querySelector(".translation-rule-summary"); if (summary) summary.textContent = getRuleSummary(current);
-    });
-  };
+  const commit = createTranslationCommit({
+    translations,
+    textarea,
+    refreshTranslationSelector,
+    scheduleAutoSave,
+    modalSession,
+    report,
+    visualList,
+    validateRule: validateTranslationForEditor,
+    getPreview: getTranslationPreview,
+    getSummary: getRuleSummary,
+  });
   folderManager.renderGroups(visualList, visibleRules, ({ rule, index, groupBody }) => {
     const card = document.createElement("section");
     card.dataset.ruleIndex = String(index);
@@ -465,32 +433,13 @@ function renderVisualEditor() {
       settingsContent,
       getActiveRuleId: () => activeEditRuleId,
       setActiveRuleId: value => { activeEditRuleId = value; },
-      onBeforeOpen: async () => {
-        const ruleId = String(rule.id || "");
-        if (modalEditSession?.ruleId === ruleId) return true;
-        if (modalEditSession) {
-          report("Finish the current MIDI action edit with Save or Cancel first.", true);
-          return false;
-        }
-        const flushed = await autosave.flush();
-        if (!flushed) {
-          report("The existing MIDI changes could not be saved. This action was not opened for editing.", true);
-          return false;
-        }
-        modalEditSession = { ruleId, snapshot: structuredClone(rule), isNew: false };
-        return true;
-      },
-      onSave: async () => {
-        const issues = validateTranslationForEditor(rule);
-        if (issues.length) {
-          report(`Cannot save MIDI action: ${issues.join(" ")}`, true);
-          return false;
-        }
-        const saved = await saveTranslations({ automatic: false });
-        if (saved) modalEditSession = null;
-        return saved;
-      },
-      onCancel: () => discardModalEdit(String(rule.id || ""), { render: false }),
+      onBeforeOpen: () => modalSession.begin(rule),
+      onSave: () => modalSession.save(
+        rule,
+        validateTranslationForEditor,
+        () => saveTranslations({ automatic: false }),
+      ),
+      onCancel: () => modalSession.discard(String(rule.id || "")),
       onClose: () => renderVisualEditor(),
       onLearnInput: button => learnMidiInput(index, button),
     });
@@ -633,7 +582,7 @@ function renderVisualEditor() {
     validation.setAttribute("role", "status");
     validation.textContent = issues.length
       ? `Needs attention: ${issues.join(" ")}`
-      : modalEditSession?.ruleId === String(rule.id || "")
+      : modalSession.isActive(String(rule.id || ""))
         ? "Configuration checks passed. Changes remain unsaved until you click Save."
         : "Configuration checks passed. Changes are saved automatically.";
     settingsContent.append(validation);
