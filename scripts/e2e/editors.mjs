@@ -444,7 +444,7 @@ export const editors = [
         );
 
         // Assign using the native select's real change event.
-        const folderId = await app.eval(`() => {
+        const folderId = await app.eval(`(() => {
           const select = document.querySelector(${JSON.stringify(card)} + " .translation-rule-folder-select");
           if (!(select instanceof HTMLSelectElement)) throw new Error("Folder selector is not a native select");
           const option = [...select.options].find(item => item.textContent.trim() === "E2E Studio");
@@ -452,7 +452,7 @@ export const editors = [
           select.value = option.value;
           select.dispatchEvent(new Event("change", { bubbles: true }));
           return select.value;
-        }`);
+        })()`);
         assert.ok(folderId, "folder selector accepted the newly created folder");
 
         await eventually(async () => {
