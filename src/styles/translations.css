@@ -821,18 +821,32 @@ body[data-theme] #translations-page button.binding-add-button:hover:not(:disable
   padding: 0 6px; border: 1px solid var(--control-border); border-radius: 10px;
   background: var(--surface-raised); color: var(--text-secondary); font-size: 10px; font-variant-numeric: tabular-nums;
 }
+.translation-folder-state {
+  margin-left: auto; padding: 2px 7px; border: 1px solid var(--control-border); border-radius: 10px;
+  color: var(--text-muted); background: var(--surface-raised); font-size: 10px; font-weight: 600;
+}
+.translation-folder-group.is-disabled { border-style: dashed; }
+.translation-folder-group.is-disabled .translation-folder-group-body { opacity: .62; }
 .translation-folder-group-body { display: grid; gap: 7px; min-width: 0; }
 .translation-folder-empty { margin: 0; padding: 10px; color: var(--text-muted); font-size: 11px; }
 .translation-folders-list { display: grid; gap: 8px; }
 .translation-folder-manager-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px;
   padding: 9px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--surface-muted);
 }
-.translation-folder-manager-row input,
+.translation-folder-manager-row > input[type="text"],
 .translation-folder-create-row input {
   width: 100%; min-width: 0; min-height: 34px; padding: 6px 9px;
   border: 1px solid var(--control-border); border-radius: 4px; background: var(--control-bg);
   color: var(--text-primary); font: inherit; font-size: 12px;
+}
+.translation-folder-enabled-toggle {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  color: var(--text-secondary); font-size: 11px; cursor: pointer;
+}
+.translation-folder-enabled-toggle input {
+  width: 16px; height: 16px; min-height: 16px; margin: 0; padding: 0;
+  accent-color: var(--accent-color, var(--text-primary));
 }
 .translation-folder-create-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px;
@@ -844,8 +858,8 @@ body[data-theme] #translations-page button.binding-add-button:hover:not(:disable
   .translation-editor-modal-shell { max-height: 96vh; }
   .translation-editor-modal-body, .translation-create-modal .translations-quickstart-body { padding: 12px; }
   .translation-editor-modal-footer { align-items: flex-start; flex-direction: column; }
-  .translation-folder-manager-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .translation-folder-manager-row input { grid-column: 1 / -1; }
+  .translation-folder-manager-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .translation-folder-manager-row > input[type="text"] { grid-column: 1 / -1; }
   .translation-folder-create-row { grid-template-columns: minmax(0, 1fr); }
 }
 

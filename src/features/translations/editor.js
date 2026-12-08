@@ -240,9 +240,9 @@ function refreshTranslationSelector() {
   selectedSelect.value = previous && Number(previous) < translations.length ? previous : "0";
 }
 
-async function learnMidiInput() {
+async function learnMidiInput(indexOverride = null, triggerButton = learnButton) {
   if (typeof invoke !== "function") return report("Tauri API is unavailable.", true);
-  let index = Number(selectedSelect?.value);
+  let index = Number(indexOverride == null ? selectedSelect?.value : indexOverride);
   if (!Number.isInteger(index) || index < 0) return report("Select a translation first.", true);
   let translations;
   try { translations = parseCurrentTranslations(); }
@@ -250,9 +250,11 @@ async function learnMidiInput() {
   if (!translations[index]) return report("Selected translation no longer exists. Refresh the selection.", true);
 
   let sessionId;
+  const buttons = [...new Set([learnButton, triggerButton].filter(Boolean))];
+  const previousDisabledStates = buttons.map(button => button.disabled);
   try {
+    buttons.forEach(button => { button.disabled = true; });
     sessionId = await invoke("start_midi_learn");
-    learnButton.disabled = true;
     report("Move a MIDI control now. Waiting up to 15 seconds…");
     const started = Date.now();
     while (Date.now() - started < 15000) {
@@ -282,7 +284,9 @@ async function learnMidiInput() {
     }
     report(`MIDI learn failed: ${error}`, true);
   } finally {
-    learnButton.disabled = false;
+    buttons.forEach((button, buttonIndex) => {
+      button.disabled = previousDisabledStates[buttonIndex];
+    });
   }
 }
 
@@ -412,6 +416,7 @@ function renderVisualEditor() {
       getActiveRuleId: () => activeEditRuleId,
       setActiveRuleId: value => { activeEditRuleId = value; },
       onClose: () => renderVisualEditor(),
+      onLearnInput: button => learnMidiInput(index, button),
     });
     ruleEditModalControllers.add(editModal);
     const editModalTitle = editModal.title;

@@ -1,13 +1,26 @@
 use super::midi_types::{MidiEvent, MidiMessageType};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct MidiTranslationFolder {
     pub id: String,
     pub name: String,
+    /// Folder-level activation is independent of each action's own enabled flag.
+    pub enabled: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub translation_ids: Vec<String>,
+}
+
+impl Default for MidiTranslationFolder {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            enabled: true,
+            translation_ids: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -753,6 +766,29 @@ mod tests {
             msg_type: MidiMessageType::ControlChange,
         }
     }
+    #[test]
+    fn legacy_translation_folders_default_to_enabled_and_preserve_explicit_state() {
+        let legacy: MidiTranslationFolder = serde_json::from_value(serde_json::json!({
+            "id": "legacy-folder",
+            "name": "Legacy"
+        }))
+        .expect("legacy folder should deserialize");
+        assert!(legacy.enabled, "folders from older profiles stay enabled");
+
+        let disabled: MidiTranslationFolder = serde_json::from_value(serde_json::json!({
+            "id": "disabled-folder",
+            "name": "Disabled",
+            "enabled": false,
+            "translation_ids": ["one", "two"]
+        }))
+        .expect("disabled folder should deserialize");
+        assert!(!disabled.enabled);
+        let encoded = serde_json::to_value(&disabled).expect("serialize folder state");
+        let decoded: MidiTranslationFolder =
+            serde_json::from_value(encoded).expect("round-trip folder state");
+        assert_eq!(decoded, disabled);
+    }
+
     #[test]
     fn legacy_translation_json_defaults_cooldown_to_disabled() {
         let mut json = serde_json::to_value(MidiTranslation::default())

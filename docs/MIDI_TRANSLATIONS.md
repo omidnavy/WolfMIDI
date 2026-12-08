@@ -2,7 +2,7 @@
 
 MIDI Translations are profile-owned rules that run alongside WolfMIDI's existing audio bindings. They do not replace or change volume, mute, effect, integration, plugin, or soundboard bindings.
 
-Each profile can also organize its MIDI Actions into **Translation Folders**. Folders are for organization only: they do not enable, disable, reorder, or otherwise change the execution order of translations. Assign an action to a folder from its card, or leave it in **Unfiled**. Deleting a folder moves its actions back to Unfiled; it never deletes the actions. Folder names and assignments are stored inside the profile and are preserved by profile import and export.
+Each profile can also organize its MIDI Actions into **Translation Folders**. Folders provide group-level activation without changing each action's own enabled state: disabling a folder temporarily suppresses every assigned action, while each action keeps its individual enabled/disabled setting. Enabling the folder restores only the actions that are individually enabled. Folder activation never affects Unfiled actions or changes execution order. Assign an action to a folder from its card, or leave it in **Unfiled**. Deleting a folder moves its actions back to Unfiled; it never deletes the actions. Folder names, activation state, and assignments are stored inside the profile and are preserved by profile import and export.
 
 Create and edit use separate dialogs so a new-action form cannot be confused with an existing action's editor. Changes to an existing action continue to autosave to the active profile.
 

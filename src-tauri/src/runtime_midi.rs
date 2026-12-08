@@ -1891,3 +1891,31 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod translation_folder_activation_tests {
+    use super::*;
+
+    #[test]
+    fn disabled_folders_only_filter_their_assigned_actions() {
+        let folders = vec![
+            model::MidiTranslationFolder {
+                id: "disabled".into(),
+                name: "Disabled".into(),
+                enabled: false,
+                translation_ids: vec!["action-a".into(), "action-b".into()],
+            },
+            model::MidiTranslationFolder {
+                id: "enabled".into(),
+                name: "Enabled".into(),
+                enabled: true,
+                translation_ids: vec!["action-c".into()],
+            },
+        ];
+        let disabled = disabled_folder_translation_ids(&folders);
+        assert!(disabled.contains("action-a"));
+        assert!(disabled.contains("action-b"));
+        assert!(!disabled.contains("action-c"));
+        assert!(!disabled.contains("unfiled-action"));
+    }
+}

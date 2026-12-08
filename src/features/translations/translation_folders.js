@@ -8,6 +8,7 @@ function normalizeFolders(rawFolders, translations) {
     .map(folder => ({
       id: String(folder.id),
       name: String(folder.name).trim(),
+      enabled: folder.enabled !== false,
       translation_ids: [...new Set((Array.isArray(folder.translation_ids) ? folder.translation_ids : []).map(String)
         .filter(id => knownIds.has(id) && !assignedIds.has(id) && assignedIds.add(id)))]
     }));
@@ -136,6 +137,18 @@ export function createTranslationFolders({
       name.maxLength = 64;
       name.value = folder.name;
       name.setAttribute("aria-label", t("translations.folders.folderName", { name: folder.name }));
+      const enabledLabel = documentRef.createElement("label");
+      enabledLabel.className = "translation-folder-enabled-toggle";
+      const enabledInput = documentRef.createElement("input");
+      enabledInput.type = "checkbox";
+      enabledInput.className = "translation-folder-enabled-input";
+      enabledInput.checked = folder.enabled !== false;
+      enabledInput.setAttribute("aria-label", t("translations.folders.toggleEnabled", { name: folder.name }));
+      enabledInput.addEventListener("change", () => {
+        folder.enabled = enabledInput.checked;
+        changed(t("translations.folders.updated"));
+      });
+      enabledLabel.append(enabledInput, documentRef.createTextNode(t("translations.folders.enabled")));
       const rename = documentRef.createElement("button");
       rename.type = "button";
       rename.className = "secondary-action";
@@ -164,7 +177,7 @@ export function createTranslationFolders({
         folders = folders.filter(item => item.id !== folder.id);
         changed(t("translations.folders.deleted", { name: folder.name }));
       });
-      row.append(name, rename, remove);
+      row.append(name, enabledLabel, rename, remove);
       list.append(row);
     });
   }
@@ -180,7 +193,7 @@ export function createTranslationFolders({
     groups.forEach(({ folder, rules }) => {
       if (!rules.length && (!folder || !showEmpty)) return;
       const group = documentRef.createElement("details");
-      group.className = "translation-folder-group";
+      group.className = `translation-folder-group${folder?.enabled === false ? " is-disabled" : ""}`;
       group.open = true;
       const summary = documentRef.createElement("summary");
       const title = documentRef.createElement("strong");
@@ -189,6 +202,12 @@ export function createTranslationFolders({
       count.className = "translation-folder-count";
       count.textContent = String(rules.length);
       summary.append(title, count);
+      if (folder) {
+        const state = documentRef.createElement("span");
+        state.className = "translation-folder-state";
+        state.textContent = t(folder.enabled === false ? "translations.folders.disabled" : "translations.folders.enabled");
+        summary.append(state);
+      }
       group.append(summary);
       const body = documentRef.createElement("div");
       body.className = "translation-folder-group-body";
@@ -217,7 +236,7 @@ export function createTranslationFolders({
       return;
     }
     const token = windowRef.crypto?.randomUUID?.() || Date.now().toString(36);
-    folders.push({ id: `translation-folder-${token}`, name, translation_ids: [] });
+    folders.push({ id: `translation-folder-${token}`, name, enabled: true, translation_ids: [] });
     if (nameInput) nameInput.value = "";
     changed(t("translations.folders.created", { name }));
   });

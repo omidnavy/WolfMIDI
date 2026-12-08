@@ -85,6 +85,7 @@ export async function saveTranslationsToProfile({
   const foldersSnapshot = (Array.isArray(translationFolders) ? translationFolders : []).map(folder => ({
     id: String(folder?.id || "").trim(),
     name: String(folder?.name || "").trim(),
+    enabled: folder?.enabled !== false,
     translation_ids: [...new Set((Array.isArray(folder?.translation_ids) ? folder.translation_ids : [])
       .map(String).filter(id => knownTranslationIds.has(id) && !assignedTranslationIds.has(id) && assignedTranslationIds.add(id)))]
   }));

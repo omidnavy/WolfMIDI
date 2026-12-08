@@ -8,6 +8,7 @@ export function createTranslationRuleModal({
   getActiveRuleId,
   setActiveRuleId,
   onClose = () => {},
+  onLearnInput = null,
   documentRef = document,
   windowRef = window,
 } = {}) {
@@ -35,11 +36,19 @@ export function createTranslationRuleModal({
   footer.className = "translation-editor-modal-footer";
   const note = documentRef.createElement("span");
   note.textContent = t("translations.ruleModal.saveNote");
+  const learnInput = documentRef.createElement("button");
+  learnInput.type = "button";
+  learnInput.className = "secondary-action translation-modal-learn-input";
+  learnInput.setAttribute("data-role", "translation-learn-input");
+  learnInput.textContent = t("translations.ruleModal.learnInput");
+  learnInput.addEventListener("click", () => {
+    if (typeof onLearnInput === "function") void onLearnInput(learnInput);
+  });
   const done = documentRef.createElement("button");
   done.type = "button";
   done.className = "binding-add-button";
   done.textContent = t("translations.common.done");
-  footer.append(note, done);
+  footer.append(note, learnInput, done);
   shell.append(header, body, footer);
   dialog.append(shell);
 
@@ -74,6 +83,7 @@ export function createTranslationRuleModal({
     title.textContent = t("translations.ruleModal.title", { name: rule?.name || id || "Untitled" });
     close.setAttribute("aria-label", t("translations.ruleModal.close"));
     note.textContent = t("translations.ruleModal.saveNote");
+    learnInput.textContent = t("translations.ruleModal.learnInput");
     done.textContent = t("translations.common.done");
     edit.textContent = t("translations.ruleModal.edit");
     edit.title = t("translations.ruleModal.editTitle");
