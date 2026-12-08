@@ -166,3 +166,29 @@ export function createTranslationCommit({
     });
   };
 }
+
+
+/** Wire the native quick-action dialog and keep its disclosure state in sync. */
+export function initializeQuickBuilderDialog({
+  details,
+  closeButton,
+  openButton,
+  windowRef = window,
+  documentRef = document,
+} = {}) {
+  const syncDisclosure = () => {
+    openButton?.setAttribute("aria-expanded", String(Boolean(details?.open)));
+  };
+  const openBuilder = () => {
+    if (!details) return;
+    if (!details.open) details.showModal();
+    syncDisclosure();
+    windowRef.requestAnimationFrame(() => {
+      documentRef.getElementById("translations-quick-learn")?.focus({ preventScroll: true });
+    });
+  };
+  details?.addEventListener("close", syncDisclosure);
+  closeButton?.addEventListener("click", () => details?.close());
+  syncDisclosure();
+  openButton?.addEventListener("click", openBuilder);
+}

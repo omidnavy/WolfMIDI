@@ -9,6 +9,7 @@ import { initializeMidiOutputTester } from "./output_test.js";
 import { createTranslationFolders } from "./translation_folders.js";
 import { createTranslationRuleModal } from "./translation_rule_modal.js";
 import { createTranslationModalSession, createTranslationCommit, insertTranslationExample } from "./translation_modal_session.js";
+import { initializeQuickBuilderDialog } from "./translation_modal_session.js";
 import { createTranslationInputMutes } from "./input_mutes.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
@@ -201,21 +202,13 @@ initializeTranslationExamples({
 
 initializeMidiOutputTester({ invoke, windowRef: window, documentRef: document });
 
-function syncBuilderDisclosureState() {
-  openBuilderButton?.setAttribute("aria-expanded", String(Boolean(quickstartDetails?.open)));
-}
-function openQuickBuilder() {
-  if (!quickstartDetails) return;
-  if (!quickstartDetails.open) quickstartDetails.showModal();
-  syncBuilderDisclosureState();
-  window.requestAnimationFrame(() => {
-    document.getElementById("translations-quick-learn")?.focus({ preventScroll: true });
-  });
-}
-quickstartDetails?.addEventListener("close", syncBuilderDisclosureState);
-quickCloseButton?.addEventListener("click", () => quickstartDetails?.close());
-syncBuilderDisclosureState();
-openBuilderButton?.addEventListener("click", openQuickBuilder);
+initializeQuickBuilderDialog({
+  details: quickstartDetails,
+  closeButton: quickCloseButton,
+  openButton: openBuilderButton,
+  windowRef: window,
+  documentRef: document,
+});
 
 loadButton?.addEventListener("click", () => { void loadProfile(); });
 async function saveNow() {
