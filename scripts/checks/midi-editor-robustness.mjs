@@ -43,6 +43,12 @@ assert.match(profilePersistence, /enqueueProfileSave\(async \(\) =>/);
 assert.match(profilePersistence, /profile\.translations = translationsSnapshot/);
 assert.match(profilePersistence, /profile\.midi_modifiers = modifiersSnapshot/);
 assert.match(profilePersistence, /profile\.midi_input_mutes = mutesSnapshot/);
+assert.match(profilePersistence, /profile\.translation_folders = foldersSnapshot/);
+assert.match(editor, /createTranslationRuleModal/);
+assert.match(editor, /folderManager\.renderGroups/);
+assert.match(editor, /inputMutes\.addFromRule/);
+assert.match(html, /<dialog id="translations-quickstart"/);
+assert.match(html, /id="translations-folder-toolbar"/);
 assert.match(autosaveModule, /function schedule\(\)/);
 assert.match(autosaveModule, /async function flush\(\)/);
 assert.match(autosaveModule, /if \(!getProfileName\(\)\) return true/);
@@ -201,6 +207,7 @@ const saveResult = await saveTranslationsToProfile({
   translationsText: JSON.stringify([midiRule]),
   modifiersText: "[]",
   inputMutes: [],
+  translationFolders: [{ id: "studio-folder", name: "Studio", translation_ids: ["new-action"] }],
   targetRevision: 7,
   markSaved: (revision) => { savedRevision = revision; },
   report() {},
@@ -208,6 +215,7 @@ const saveResult = await saveTranslationsToProfile({
 assert.equal(saveResult, true);
 assert.equal(savedRevision, 7);
 assert.deepEqual(translationProfile.translations, [midiRule]);
+assert.deepEqual(translationProfile.translation_folders, [{ id: "studio-folder", name: "Studio", translation_ids: ["new-action"] }]);
 assert.deepEqual(translationProfile.bindings, fullProfile.bindings);
 assert.deepEqual(translationProfile.custom_future_field, fullProfile.custom_future_field);
 

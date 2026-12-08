@@ -7,6 +7,7 @@ export async function saveTranslationsToProfile({
   translationsText,
   modifiersText,
   inputMutes,
+  translationFolders = [],
   automatic = false,
   targetRevision = 0,
   markSaved = () => {},
@@ -79,6 +80,14 @@ export async function saveTranslationsToProfile({
   const translationsSnapshot = structuredClone(translations);
   const modifiersSnapshot = structuredClone(modifiers);
   const mutesSnapshot = structuredClone(inputMutes);
+  const knownTranslationIds = new Set(translationsSnapshot.map(item => String(item?.id || "")));
+  const assignedTranslationIds = new Set();
+  const foldersSnapshot = (Array.isArray(translationFolders) ? translationFolders : []).map(folder => ({
+    id: String(folder?.id || "").trim(),
+    name: String(folder?.name || "").trim(),
+    translation_ids: [...new Set((Array.isArray(folder?.translation_ids) ? folder.translation_ids : [])
+      .map(String).filter(id => knownTranslationIds.has(id) && !assignedTranslationIds.has(id) && assignedTranslationIds.add(id)))]
+  }));
   const savingProfileName = profileName;
   try {
     await enqueueProfileSave(async () => {
@@ -90,13 +99,14 @@ export async function saveTranslationsToProfile({
         throw new Error(`The active profile is now '${profile.name}', not '${savingProfileName}'. No MIDI data was written to the wrong profile.`);
       }
       profile.translations = translationsSnapshot;
+      profile.translation_folders = foldersSnapshot;
       profile.midi_modifiers = modifiersSnapshot;
       profile.midi_input_mutes = mutesSnapshot;
       await invoke("save_profile", { profile, activate: true, createOnly: false });
     });
     markSaved(targetRevision);
     if (modifierStatus) modifierStatus.textContent = `Saved ${modifiersSnapshot.length} modifiers to ${savingProfileName}.`;
-    report(`${automatic ? "Autosaved" : "Saved"} ${translationsSnapshot.length} MIDI actions, ${mutesSnapshot.length} input filters, and ${modifiersSnapshot.length} modifiers to ${savingProfileName}.`);
+    report(`${automatic ? "Autosaved" : "Saved"} ${translationsSnapshot.length} MIDI actions in ${foldersSnapshot.length} folders, ${mutesSnapshot.length} input filters, and ${modifiersSnapshot.length} modifiers to ${savingProfileName}.`);
     return true;
   } catch (error) {
     report(`${automatic ? "Autosave" : "Save"} failed: ${error}`, true);

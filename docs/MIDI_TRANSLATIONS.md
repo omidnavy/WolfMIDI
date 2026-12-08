@@ -2,6 +2,10 @@
 
 MIDI Translations are profile-owned rules that run alongside WolfMIDI's existing audio bindings. They do not replace or change volume, mute, effect, integration, plugin, or soundboard bindings.
 
+Each profile can also organize its MIDI Actions into **Translation Folders**. Folders are for organization only: they do not enable, disable, reorder, or otherwise change the execution order of translations. Assign an action to a folder from its card, or leave it in **Unfiled**. Deleting a folder moves its actions back to Unfiled; it never deletes the actions. Folder names and assignments are stored inside the profile and are preserved by profile import and export.
+
+Create and edit use separate dialogs so a new-action form cannot be confused with an existing action's editor. Changes to an existing action continue to autosave to the active profile.
+
 ## Input matching
 
 Each rule can match a MIDI device, channel, controller, and message type. Leave device/channel/controller unset to match any value for that field. The event's MIDI value is retained and normalized through the configured input range, deadzone, and curve. For paired CC input, configure the translation against the MSB controller number (0–31); its normalized value automatically uses the full 14-bit range once both halves have been observed. Seven-bit CC values cover 0–127; events with a fourteen-bit value retain the 0–16383 range. Standard paired 14-bit CCs are recognized automatically: controllers 0–31 are the MSB and controllers 32–63 are their matching LSB (for example, CC 7 + CC 39). Once both halves have been received on a channel, the MSB controller event carries the combined 14-bit value. An LSB update refreshes that paired MSB event so translations receive the finer movement even when the hardware sends only the low byte. The original LSB event is also emitted unchanged, and the MSB's ordinary 7-bit value is preserved, so existing 7-bit bindings continue to work.

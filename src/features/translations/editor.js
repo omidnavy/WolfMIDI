@@ -6,6 +6,9 @@ import { saveTranslationsToProfile } from "./profile_persistence.js";
 import { initializeLiveInputBadges } from "./live_input_badges.js";
 import { initializeTranslationExamples } from "./editor_examples.js";
 import { initializeMidiOutputTester } from "./output_test.js";
+import { createTranslationFolders } from "./translation_folders.js";
+import { createTranslationRuleModal } from "./translation_rule_modal.js";
+import { createTranslationInputMutes } from "./input_mutes.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
 const textarea = document.getElementById("translations-json");
@@ -18,14 +21,12 @@ const learnButton = document.getElementById("translations-learn");
 const selectedSelect = document.getElementById("translations-selected");
 const visualList = document.getElementById("translations-visual-list");
 const quickstartDetails = document.getElementById("translations-quickstart");
+const quickCloseButton = document.getElementById("translations-quick-close");
 const openBuilderButton = document.getElementById("translations-builder-open");
 const modifierVisualList = document.getElementById("midi-modifiers-visual-list");
 const modifierStatus = document.getElementById("modifiers-status");
-const muteList = document.getElementById("translations-mute-list");
-const addMuteButton = document.getElementById("translations-mute-add");
-let inputMutes = [];
+let activeEditRuleId = null;
 let editorProfileName = null;
-const expandedRuleIds = new Set();
 let liveInputRules = [];
 const liveInputBadges = initializeLiveInputBadges({ windowRef: window, visualList, getRules: () => liveInputRules });
 
@@ -42,6 +43,20 @@ const autosave = createEditorAutosave({
   report,
 });
 const scheduleAutoSave = autosave.schedule;
+
+const inputMutes = createTranslationInputMutes({
+  documentRef: document,
+  scheduleAutoSave,
+  report,
+});
+
+const folderManager = createTranslationFolders({
+  documentRef: document,
+  windowRef: window,
+  scheduleAutoSave,
+  report,
+  onChange: () => renderVisualEditor(),
+});
 
 if (typeof window !== "undefined") {
   window.__wolfmidiFlushMidiEditorAutosave = autosave.flush;
@@ -62,6 +77,7 @@ initializeQuickBuilder({
     renderVisualEditor();
     scheduleAutoSave();
     report(`Added “${rule.name}”. Saving automatically…`);
+    if (quickstartDetails?.open) quickstartDetails.close();
     const card = visualList?.querySelector(`[data-rule-index="${translations.length - 1}"]`);
     card?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -110,16 +126,19 @@ async function loadProfile({ forceReload = false } = {}) {
         // Invalid editor data is handled by the normal validation path below.
       }
     }
+    document.querySelectorAll("#translations-page dialog[open]").forEach(dialog => dialog.close());
+    activeEditRuleId = null;
     editorProfileName = profile.name;
     textarea.value = JSON.stringify(profile.translations ?? [], null, 2);
+    folderManager.load(profile.translation_folders, profile.translations || []);
     if (modifiersTextarea) modifiersTextarea.value = JSON.stringify(profile.midi_modifiers ?? [], null, 2);
-    inputMutes = Array.isArray(profile.midi_input_mutes) ? structuredClone(profile.midi_input_mutes) : [];
+    inputMutes.load(profile.midi_input_mutes);
     autosave.reset();
     refreshTranslationSelector();
+    folderManager.render();
     renderVisualEditor();
-    renderInputMutes();
     renderModifierEditor();
-    report(`Loaded ${profile.translations?.length ?? 0} MIDI actions and ${inputMutes.length} input filters from ${profile.name}.`);
+    report(`Loaded ${profile.translations?.length ?? 0} MIDI actions and ${inputMutes.getAll().length} input filters from ${profile.name}.`);
     if (modifierStatus) modifierStatus.textContent = `Loaded ${profile.midi_modifiers?.length ?? 0} modifiers from ${profile.name}.`;
     return true;
   } catch (error) {
@@ -134,7 +153,8 @@ async function saveTranslations({ automatic = false, targetRevision = autosave.g
     profileName: editorProfileName,
     translationsText: textarea.value,
     modifiersText: modifiersTextarea?.value,
-    inputMutes,
+    inputMutes: inputMutes.getAll(),
+    translationFolders: folderManager.getFolders(),
     automatic,
     targetRevision,
     markSaved: autosave.markSaved,
@@ -151,6 +171,7 @@ function appendExample(example, message) {
     textarea.value = JSON.stringify(current, null, 2);
     refreshTranslationSelector();
     if (selectedSelect) selectedSelect.value = String(current.length - 1);
+    activeEditRuleId = String(example.id || "");
     renderVisualEditor();
     scheduleAutoSave();
     report(message);
@@ -166,18 +187,16 @@ initializeMidiOutputTester({ invoke, windowRef: window, documentRef: document })
 function syncBuilderDisclosureState() {
   openBuilderButton?.setAttribute("aria-expanded", String(Boolean(quickstartDetails?.open)));
 }
-
 function openQuickBuilder() {
   if (!quickstartDetails) return;
-  quickstartDetails.open = true;
+  if (!quickstartDetails.open) quickstartDetails.showModal();
   syncBuilderDisclosureState();
-  quickstartDetails.scrollIntoView({ behavior: "auto", block: "start" });
   window.requestAnimationFrame(() => {
     document.getElementById("translations-quick-learn")?.focus({ preventScroll: true });
   });
 }
-
-quickstartDetails?.addEventListener("toggle", syncBuilderDisclosureState);
+quickstartDetails?.addEventListener("close", syncBuilderDisclosureState);
+quickCloseButton?.addEventListener("click", () => quickstartDetails?.close());
 syncBuilderDisclosureState();
 openBuilderButton?.addEventListener("click", openQuickBuilder);
 
@@ -279,12 +298,6 @@ function renderVisualEditor() {
   try { translations = parseCurrentTranslations(); }
   catch { liveInputRules = []; visualList.textContent = "The JSON contains an error. Fix it in the advanced editor to continue."; return; }
   liveInputRules = translations;
-  visualList.querySelectorAll("[data-rule-index]").forEach(oldCard => {
-    const oldRule = translations[Number(oldCard.dataset.ruleIndex)];
-    const oldDetails = oldCard.querySelector(".translation-rule-settings");
-    if (oldRule && oldDetails?.open) expandedRuleIds.add(String(oldRule.id));
-    else if (oldRule) expandedRuleIds.delete(String(oldRule.id));
-  });
   visualList.replaceChildren();
   if (!translations.length) {
     const empty = document.createElement("div");
@@ -316,7 +329,7 @@ function renderVisualEditor() {
       const summary = card.querySelector(".translation-rule-summary"); if (summary) summary.textContent = getRuleSummary(current);
     });
   };
-  visibleRules.forEach(({ rule, index }) => {
+  folderManager.renderGroups(visualList, visibleRules, ({ rule, index, groupBody }) => {
     const card = document.createElement("section");
     card.dataset.ruleIndex = String(index);
     card.dataset.ruleId = String(rule.id || "");
@@ -362,35 +375,47 @@ function renderVisualEditor() {
     const learnRule = document.createElement("button"); learnRule.type = "button"; learnRule.className = "translation-tool-button secondary-action"; learnRule.textContent = "Learn input"; learnRule.title = "Learn a MIDI signal for this rule";
     learnRule.addEventListener("click", () => { if (selectedSelect) selectedSelect.value = String(index); learnMidiInput(); });
     tools.append(learnRule);
+    tools.append(folderManager.createRuleFolderSelect(rule));
     const muteSignal = document.createElement("button"); muteSignal.type = "button"; muteSignal.className = "translation-tool-button secondary-action"; muteSignal.textContent = "Mute input"; muteSignal.title = "Mute this incoming MIDI signal (also blocks regular audio bindings)";
     muteSignal.addEventListener("click", () => {
-      const id = `mute-${Date.now()}-${inputMutes.length}`;
-      inputMutes.push({ id, name: `Mute ${rule.name || `MIDI ${rule.input.message_type} ${rule.input.controller ?? "signal"}`}`, enabled: true,
-        device_id: rule.input.device_id || null, channel: rule.input.channel ?? null, controller: rule.input.controller ?? null, message_type: rule.input.message_type || null });
-      renderInputMutes();
-      scheduleAutoSave();
-      report("Added an input filter for this rule's MIDI signal. Saving automatically…");
+      inputMutes.addFromRule(rule);
     }); tools.append(muteSignal);
     const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "translation-tool-button secondary-action"; duplicate.textContent = "Duplicate"; duplicate.title = "Duplicate this rule";
-    duplicate.addEventListener("click", () => { const copy = structuredClone(rule); copy.id = `${rule.id || "translation"}-copy-${Date.now()}`; copy.name = `${rule.name || "Translation"} (copy)`; translations.splice(index + 1, 0, copy); commit(); renderVisualEditor(); }); tools.append(duplicate);
+    duplicate.addEventListener("click", () => {
+      const copy = structuredClone(rule);
+      copy.id = `${rule.id || "translation"}-copy-${Date.now()}`;
+      copy.name = `${rule.name || "Translation"} (copy)`;
+      translations.splice(index + 1, 0, copy);
+      folderManager.copyRuleFolder(rule.id, copy.id);
+      commit(); renderVisualEditor();
+    }); tools.append(duplicate);
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "translation-tool-button danger-action is-danger"; remove.textContent = "Delete"; remove.title = "Delete this rule";
-    remove.addEventListener("click", () => { if (!window.confirm(`Delete “${rule.name || rule.id}”?`)) return; translations.splice(index, 1); commit(); renderVisualEditor(); }); tools.append(remove);
+    remove.addEventListener("click", () => {
+      if (!window.confirm(`Delete “${rule.name || rule.id}”?`)) return;
+      translations.splice(index, 1);
+      folderManager.removeRule(rule.id);
+      commit(); renderVisualEditor();
+    }); tools.append(remove);
     toolbar.append(tools);
     card.append(toolbar);
 
-    const settingsDetails = document.createElement("details"); settingsDetails.className = "translation-rule-settings";
-    const settingsSummary = document.createElement("summary"); settingsSummary.textContent = "Edit signal, trigger, action and application settings"; settingsDetails.append(settingsSummary);
-    settingsDetails.open = expandedRuleIds.has(String(rule.id));
-    settingsDetails.addEventListener("toggle", () => {
-      if (settingsDetails.open) expandedRuleIds.add(String(rule.id));
-      else expandedRuleIds.delete(String(rule.id));
+    const settingsContent = document.createElement("div");
+    settingsContent.className = "translation-rule-settings-content";
+    const editModal = createTranslationRuleModal({
+      rule,
+      card,
+      toolbar: tools,
+      settingsContent,
+      getActiveRuleId: () => activeEditRuleId,
+      setActiveRuleId: value => { activeEditRuleId = value; },
+      onClose: () => renderVisualEditor(),
     });
-    const settingsContent = document.createElement("div"); settingsContent.className = "translation-rule-settings-content"; settingsDetails.append(settingsContent); card.append(settingsDetails);
+    const editModalTitle = editModal.title;
     rule.input = rule.input || { device_id: null, channel: null, controller: null, message_type: "ControlChange" };
     rule.action = rule.action || { type: "keyChord", keys: ["SPACE"] };
     rule.scope = rule.scope || { mode: "global" };
     const nameFields = document.createElement("div"); nameFields.style.cssText = "display:grid;grid-template-columns:minmax(0,1fr);gap:10px";
-    nameFields.append(makeEditorField("Rule name", rule.name || "", "text", value => { rule.name = value; title.textContent = value || rule.id || "Untitled MIDI action"; commit(); }));
+    nameFields.append(makeEditorField("Rule name", rule.name || "", "text", value => { rule.name = value; title.textContent = value || rule.id || "Untitled MIDI action"; editModalTitle.textContent = `Edit MIDI action · ${value || rule.id || "Untitled"}`; commit(); }));
     settingsContent.append(nameFields);
     const inputHeading = document.createElement("h3"); inputHeading.textContent = "MIDI input and value mapping"; inputHeading.style.margin = "4px 0 0"; settingsContent.append(inputHeading);
     const fields = document.createElement("div"); fields.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px";
@@ -512,7 +537,9 @@ function renderVisualEditor() {
     const preview = document.createElement("p"); preview.className = "translation-output-preview";
     preview.textContent = getTranslationPreview(rule);
     settingsContent.append(preview);
-    visualList.append(card);
+    groupBody.append(card);
+    editModal.showIfActive();
+    });
   });
 }
 
@@ -524,44 +551,6 @@ modifiersTextarea?.addEventListener("change", () => { renderModifierEditor(); sc
 for (const id of ["translation-sim-raw", "translation-sim-value", "translation-sim-previous", "translation-sim-channel", "translation-sim-controller", "translation-sim-device"]) {
   document.getElementById(id)?.addEventListener("input", renderVisualEditor);
 }
-
-function renderInputMutes() {
-  if (!muteList) return;
-  const muteCount = document.getElementById("translations-mute-count");
-  if (muteCount) muteCount.textContent = String(inputMutes.filter(item => item.enabled !== false).length);
-  muteList.replaceChildren();
-  if (!inputMutes.length) { muteList.textContent = "No input signals are muted."; return; }
-  inputMutes.forEach((mute, index) => {
-    const card = document.createElement("div");
-    card.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;align-items:end;padding:10px;border:1px solid var(--border-color, #8885);border-radius:8px";
-    const field = (labelText, value, type, onChange) => {
-      const label = document.createElement("label"); label.style.cssText = "display:grid;gap:3px;min-width:0"; label.append(labelText);
-      const input = document.createElement("input"); input.type = type; input.value = value ?? ""; input.style.width = "100%";
-      input.addEventListener("change", () => { onChange(input.value); scheduleAutoSave(); }); label.append(input); card.append(label);
-    };
-    field("Mute name", mute.name, "text", value => { mute.name = value; });
-    field("Device ID (blank = any)", mute.device_id ?? "", "text", value => { mute.device_id = value.trim() || null; });
-    field("Channel (blank = any)", mute.channel ?? "", "number", value => { mute.channel = value === "" ? null : Number(value); });
-    field("Controller / note (blank = any)", mute.controller ?? "", "number", value => { mute.controller = value === "" ? null : Number(value); });
-    const typeLabel = document.createElement("label"); typeLabel.style.cssText = "display:grid;gap:3px"; typeLabel.append("Message type");
-    const typeSelect = document.createElement("select");
-    [["", "Any message"], ["ControlChange", "Control Change"], ["Note", "Note"], ["PitchBend", "Pitch Bend"], ["ProgramChange", "Program Change"], ["ChannelPressure", "Channel Pressure"]].forEach(([value, label]) => { const option = document.createElement("option"); option.value = value; option.textContent = label; typeSelect.append(option); });
-    typeSelect.value = mute.message_type || ""; typeSelect.addEventListener("change", () => { mute.message_type = typeSelect.value || null; scheduleAutoSave(); }); typeLabel.append(typeSelect); card.append(typeLabel);
-    const enabledLabel = document.createElement("label"); enabledLabel.style.cssText = "display:flex;align-items:center;gap:6px";
-    const enabled = document.createElement("input"); enabled.type = "checkbox"; enabled.checked = mute.enabled !== false; enabled.addEventListener("change", () => { mute.enabled = enabled.checked; scheduleAutoSave(); });
-    enabledLabel.append(enabled, document.createTextNode("Muted")); card.append(enabledLabel);
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-action"; remove.textContent = "Remove"; remove.addEventListener("click", () => { inputMutes.splice(index, 1); renderInputMutes(); scheduleAutoSave(); }); card.append(remove);
-    muteList.append(card);
-  });
-}
-
-addMuteButton?.addEventListener("click", () => {
-  inputMutes.push({ id: `mute-${Date.now()}-${inputMutes.length}`, name: "New MIDI input mute", enabled: false,
-    device_id: null, channel: null, controller: null, message_type: "ControlChange" });
-  renderInputMutes();
-  scheduleAutoSave();
-  report("Created a disabled input-mute rule. Configure its signal filters and enable it; changes save automatically.");
-});
 
 function parseCurrentModifiers() {
   const value = JSON.parse(modifiersTextarea?.value || "[]");
@@ -625,8 +614,9 @@ document.getElementById("modifiers-load")?.addEventListener("click", () => { voi
 document.getElementById("modifiers-save")?.addEventListener("click", saveModifiersOnly);
 
 refreshTranslationSelector();
+folderManager.render();
 renderVisualEditor();
-renderInputMutes();
+
 renderModifierEditor();
 // App/profile modules initialize asynchronously. Keep the early read as a
 // best-effort fast path, then refresh after the backend confirms activation.
