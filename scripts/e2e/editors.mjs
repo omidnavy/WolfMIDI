@@ -385,6 +385,138 @@ export const editors = [
     },
   ],
   [
+    "translation folders assign, persist, rename and unfile actions without deleting them",
+    async (app) => {
+      const originalProfile = await app.invoke("get_active_profile");
+      const actionName = "E2E folder member";
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click("#bindings-view-actions");
+        await app.invoke("save_profile", {
+          profile: {
+            ...originalProfile,
+            translations: [],
+            translation_folders: [],
+            midi_input_mutes: [],
+          },
+          activate: true,
+          createOnly: false,
+        });
+        await app.click("#translations-load");
+
+        // Create the folder through the actual folder manager dialog.
+        await app.click("#translations-folder-toolbar button");
+        await app.shown("#translations-folders-dialog");
+        await app.fill("#translations-folder-new-name", "E2E Studio");
+        await app.click("#translations-folder-create");
+        await eventually(
+          () => app.query("#translations-folders-list .translation-folder-manager-row", "Boolean(e)"),
+          "new translation folder appears in the manager",
+        );
+        await app.click("#translations-folders-done");
+        await app.hidden("#translations-folders-dialog");
+
+        // Create an action, name it in its own modal, then close the modal.
+        await app.click("#translations-add-empty");
+        const card = "#translations-visual-list .translation-rule-card:last-child";
+        await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "new folder test action rendered");
+        const actionId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
+        assert.ok(actionId, "folder test action receives a stable ID");
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
+          "new action modal opens for folder test",
+        );
+        await app.eval(`() => {
+          const c = document.querySelector(${JSON.stringify(card)});
+          const label = [...c.querySelectorAll("label")].find(item =>
+            item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
+          );
+          const input = label?.querySelector('input[type="text"]');
+          if (!input) throw new Error("Action name input is missing");
+          input.value = ${JSON.stringify(actionName)};
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await app.click(`${card} .translation-editor-modal-footer button`);
+        await eventually(
+          () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"),
+          "new action modal closes",
+        );
+
+        // Assign using the native select's real change event.
+        const folderId = await app.eval(`() => {
+          const select = document.querySelector(${JSON.stringify(card)} + " .translation-rule-folder-select");
+          if (!(select instanceof HTMLSelectElement)) throw new Error("Folder selector is not a native select");
+          const option = [...select.options].find(item => item.textContent.trim() === "E2E Studio");
+          if (!option) throw new Error("Created folder option is missing from the action card");
+          select.value = option.value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return select.value;
+        }`);
+        assert.ok(folderId, "folder selector accepted the newly created folder");
+
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          const folder = profile?.translation_folders?.find(item => item.id === folderId);
+          return Boolean(
+            profile?.translations?.some(item => item.id === actionId && item.name === actionName)
+            && folder?.translation_ids?.includes(actionId)
+          );
+        }, "folder assignment is saved in the active profile");
+
+        // Force a real profile reload to prove the folder and assignment persist.
+        await app.click("#translations-load");
+        await eventually(
+          () => app.query(card, `e?.querySelector(".translation-rule-folder-select")?.value === ${JSON.stringify(folderId)}`),
+          "folder assignment restored after profile reload",
+        );
+
+        // Deleting a folder requires confirmation but must leave its actions intact.
+        await app.eval("window.confirm = () => true");
+        await app.click("#translations-folder-toolbar button");
+        await app.click("#translations-folders-list .translation-folder-manager-row button.danger-action");
+        await eventually(
+          () => app.query("#translations-folders-list", "e.querySelectorAll('.translation-folder-manager-row').length === 0"),
+          "deleted folder disappears from manager",
+        );
+        await app.click("#translations-folders-done");
+        await app.hidden("#translations-folders-dialog");
+
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          return profile?.translation_folders?.length === 0
+            && profile?.translations?.some(item => item.id === actionId && item.name === actionName);
+        }, "deleting a folder unfiles but does not delete its action");
+        await eventually(
+          () => app.query(card, 'e?.querySelector(".translation-rule-folder-select")?.value === ""'),
+          "action card returns to Unfiled",
+        );
+
+        // Reload once more: no folder metadata remains, and the action remains.
+        await app.click("#translations-load");
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          return profile?.translation_folders?.length === 0
+            && profile?.translations?.some(item => item.id === actionId && item.name === actionName);
+        }, "unfiled action survives another profile reload");
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        if (current) {
+          await app.invoke("save_profile", {
+            profile: {
+              ...current,
+              translations: originalProfile.translations ?? [],
+              translation_folders: originalProfile.translation_folders ?? [],
+              midi_input_mutes: originalProfile.midi_input_mutes ?? [],
+            },
+            activate: true,
+            createOnly: false,
+          });
+        }
+        await app.eval("delete window.confirm").catch(() => {});
+      }
+    },
+  ],
+  [
     "invalid profile imports preserve the active profile",
     async (app) => {
       const path = join(app.root, "invalid-profile.json");
