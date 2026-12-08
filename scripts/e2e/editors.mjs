@@ -491,6 +491,76 @@ export const editors = [
     },
   ],
   [
+    "button mouse movement uses a threshold-triggered signed pixel offset",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click("#bindings-view-actions");
+        await app.invoke("save_profile", {
+          profile: { ...original, translations: [], translation_folders: [], midi_input_mutes: [] },
+          activate: true,
+          createOnly: false
+        });
+        await app.click("#translations-load");
+        await app.click("#translations-add-empty");
+        const card = "#translations-visual-list .translation-rule-card:last-child";
+        await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"), "new button mouse action modal opened");
+        const ruleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const action = card?.querySelector('[data-role="translation-action-type"]');
+          if (!action) throw new Error("Action type selector is missing");
+          action.value = "mouseMove";
+          action.dispatchEvent(new Event("change", { bubbles: true }));
+          const mode = card.querySelector('[data-role="mouse-move-mode"]');
+          if (!mode) throw new Error("Mouse movement mode selector is missing");
+          mode.value = "trigger";
+          mode.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await eventually(
+          () => app.query(card, 'Boolean([...e.querySelectorAll("label")].some(label => label.textContent.includes("Pixels per activation")) && [...e.querySelectorAll("label")].some(label => label.textContent.includes("Trigger threshold")))'),
+          "button-trigger pixel and threshold fields shown",
+        );
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const findNumber = text => [...card.querySelectorAll("label")]
+            .find(label => label.textContent.includes(text))
+            ?.querySelector('input[type="number"]');
+          const pixels = findNumber("Pixels per activation");
+          const threshold = findNumber("Trigger threshold");
+          if (!pixels || !threshold) throw new Error("Button-trigger movement fields are missing");
+          pixels.value = "-42";
+          pixels.dispatchEvent(new Event("change", { bubbles: true }));
+          threshold.value = "0.7";
+          threshold.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        await app.click(`${card} [data-role="translation-modal-save"]`);
+        await eventually(async () => {
+          const profile = await app.invoke("get_active_profile");
+          const action = profile?.translations?.find(item => item.id === ruleId)?.action;
+          return action?.type === "mouseMove"
+            && action.mode === "trigger"
+            && action.axis === "horizontal"
+            && action.scale === -42
+            && action.threshold === 0.7;
+        }, "button-trigger mouse offset persisted");
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", {
+          profile: {
+            ...current,
+            translations: original.translations ?? [],
+            translation_folders: original.translation_folders ?? [],
+            midi_input_mutes: original.midi_input_mutes ?? []
+          },
+          activate: true,
+          createOnly: false
+        });
+      }
+    },
+  ],
+  [
     "translation visual editor edits rule name and structured key sequences",
     async (app) => {
       const original = await app.invoke("get_active_profile");
@@ -580,6 +650,89 @@ export const editors = [
       } finally {
         const current = await app.invoke("get_active_profile");
         await app.invoke("save_profile", { profile: { ...current, translations: original.translations ?? [] }, activate: true, createOnly: false });
+      }
+    },
+  ],
+  [
+    "translation modal Cancel discards existing action edits without autosaving",
+    async (app) => {
+      const original = await app.invoke("get_active_profile");
+      const originalRule = {
+        id: "e2e-modal-cancel",
+        name: "Original action name",
+        enabled: true,
+        input: { device_id: null, channel: null, controller: 12, message_type: "ControlChange", direction: "any" },
+        scope: { mode: "global" },
+        action: { type: "keyChord", keys: ["SPACE"], stroke_type: "stroke", hold_mode: "match", hold_duration_ms: 100 },
+        input_min: 0,
+        input_max: 127,
+        output_min: 0,
+        output_max: 1,
+        curve: "linear",
+        deadzone: 0,
+        value_match: { mode: "any" },
+        consume_event: false,
+        cooldown_ms: 0,
+      };
+      try {
+        await app.click('[data-page="bindings"]');
+        await app.click("#bindings-view-actions");
+        await app.invoke("save_profile", {
+          profile: {
+            ...original,
+            translations: [originalRule],
+            translation_folders: [],
+            midi_input_mutes: [],
+          },
+          activate: true,
+          createOnly: false,
+        });
+        await app.click("#translations-load");
+        const card = "#translations-visual-list .translation-rule-card:first-child";
+        await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "existing action card rendered");
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const edit = [...card.querySelectorAll("button")].find(button => button.textContent.trim() === "Edit");
+          if (!edit) throw new Error("Edit button is missing");
+          edit.click();
+        }`);
+        await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"), "existing action modal opened");
+        await app.eval(`() => {
+          const card = document.querySelector(${JSON.stringify(card)});
+          const label = [...card.querySelectorAll("label")].find(item =>
+            item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
+          );
+          const input = label?.querySelector('input[type="text"]');
+          if (!input) throw new Error("Rule name field is missing");
+          input.value = "This edit must be discarded";
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }`);
+        const beforeCancel = await app.invoke("get_active_profile");
+        assert.equal(beforeCancel?.translations?.[0]?.name, "Original action name",
+          "modal edits must not reach the active profile before Save");
+        await app.click(`${card} [data-role="translation-modal-cancel"]`);
+        await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(!e || !e.open)"), "modal closed after Cancel");
+        await new Promise(resolve => setTimeout(resolve, 750));
+        const afterCancel = await app.invoke("get_active_profile");
+        assert.equal(afterCancel?.translations?.[0]?.name, "Original action name",
+          "Cancel must discard edits instead of allowing a delayed autosave");
+        assert.equal(
+          await app.query("#translations-json", "JSON.parse(e.value)[0].name"),
+          "Original action name",
+          "editor draft must be restored after Cancel",
+        );
+      } finally {
+        const current = await app.invoke("get_active_profile");
+        await app.invoke("save_profile", {
+          profile: {
+            ...current,
+            translations: original.translations ?? [],
+            translation_folders: original.translation_folders ?? [],
+            midi_input_mutes: original.midi_input_mutes ?? [],
+          },
+          activate: true,
+          createOnly: false,
+        });
       }
     },
   ],
