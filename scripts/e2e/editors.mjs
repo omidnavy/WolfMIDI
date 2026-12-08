@@ -519,7 +519,7 @@ export const editors = [
 
         await eventually(async () => {
           const profile = await app.invoke("get_active_profile");
-          return profile?.translation_folders?.length === 0
+          return (profile?.translation_folders || []).length === 0
             && profile?.translations?.some(item => item.id === actionId && item.name === actionName);
         }, "deleting a folder unfiles but does not delete its action");
         await eventually(
@@ -531,7 +531,7 @@ export const editors = [
         await app.click("#translations-load");
         await eventually(async () => {
           const profile = await app.invoke("get_active_profile");
-          return profile?.translation_folders?.length === 0
+          return (profile?.translation_folders || []).length === 0
             && profile?.translations?.some(item => item.id === actionId && item.name === actionName);
         }, "unfiled action survives another profile reload");
       } finally {
