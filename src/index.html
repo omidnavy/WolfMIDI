@@ -214,11 +214,11 @@
               <div id="translations-visual-list" class="translation-rule-list"></div>
             </section>
 
-            <dialog id="translations-quickstart" class="translations-quickstart translation-editor-modal translation-create-modal" aria-label="Create a MIDI action">
+            <dialog id="translations-quickstart" class="translations-quickstart translation-editor-modal translation-create-modal" aria-label="Create a MIDI action" data-i18n-aria-label="translations.createDialog.label">
               <div class="translation-editor-modal-shell">
                 <div class="translation-editor-modal-header">
-                  <div><h2>Create a MIDI action</h2><p>Configure a new rule. Existing actions remain untouched until you add it.</p></div>
-                  <button id="translations-quick-close" type="button" class="translation-modal-close" aria-label="Close">×</button>
+                  <div><h2 data-i18n="translations.createDialog.title">Create a MIDI action</h2><p data-i18n="translations.createDialog.description">Configure a new rule. Existing actions remain untouched until you add it.</p></div>
+                  <button id="translations-quick-close" type="button" class="translation-modal-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
                 </div>
                 <div class="translations-quickstart-body">
               <div class="translations-section-heading">
@@ -287,22 +287,22 @@
               </div>
             </dialog>
 
-            <dialog id="translations-folders-dialog" class="translation-editor-modal translation-folders-modal" aria-label="Manage translation folders">
+            <dialog id="translations-folders-dialog" class="translation-editor-modal translation-folders-modal" aria-label="Manage translation folders" data-i18n-aria-label="translations.folders.dialogTitle">
               <div class="translation-editor-modal-shell">
                 <div class="translation-editor-modal-header">
-                  <div><h2>Manage translation folders</h2><p>Folders organize actions within this profile. Deleting a folder keeps its actions and moves them to Unfiled.</p></div>
+                  <div><h2 data-i18n="translations.folders.dialogTitle">Manage translation folders</h2><p data-i18n="translations.folders.dialogDescription">Folders organize actions within this profile. Deleting a folder keeps its actions and moves them to Unfiled.</p></div>
                   <button id="translations-folders-close" type="button" class="translation-modal-close" aria-label="Close">×</button>
                 </div>
                 <div class="translation-editor-modal-body">
                   <div id="translations-folders-list" class="translation-folders-list"></div>
                   <div class="translation-folder-create-row">
-                    <label for="translations-folder-new-name">New folder name<input id="translations-folder-new-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. Cubase"></label>
-                    <button id="translations-folder-create" type="button" class="binding-add-button">Create folder</button>
+                    <label for="translations-folder-new-name"><span data-i18n="translations.folders.newFolderName">New folder name</span><input id="translations-folder-new-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. Cubase" data-i18n-placeholder="translations.folders.folderNamePlaceholder"></label>
+                    <button id="translations-folder-create" type="button" class="binding-add-button" data-i18n="translations.folders.create">Create folder</button>
                   </div>
                 </div>
                 <div class="translation-editor-modal-footer">
-                  <span>Folder changes are saved automatically with this profile.</span>
-                  <button id="translations-folders-done" type="button" class="binding-add-button">Done</button>
+                  <span data-i18n="translations.folders.saveNote">Folder changes are saved automatically with this profile.</span>
+                  <button id="translations-folders-done" type="button" class="binding-add-button" data-i18n="translations.common.done">Done</button>
                 </div>
               </div>
             </dialog>

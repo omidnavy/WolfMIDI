@@ -1,7 +1,10 @@
+import { t } from "../../app/i18n.js";
+
 export function createTranslationInputMutes({
   documentRef = document,
   scheduleAutoSave = () => {},
   report = () => {},
+  windowRef = window,
 } = {}) {
   const list = documentRef.getElementById("translations-mute-list");
   const addButton = documentRef.getElementById("translations-mute-add");
@@ -37,7 +40,7 @@ export function createTranslationInputMutes({
     if (count) count.textContent = String(mutes.filter(item => item.enabled !== false).length);
     list.replaceChildren();
     if (!mutes.length) {
-      list.textContent = "No input signals are muted.";
+      list.textContent = t("translations.inputMutes.empty");
       return;
     }
     mutes.forEach((mute, index) => {
@@ -110,5 +113,6 @@ export function createTranslationInputMutes({
     report("Created a disabled input-mute rule. Configure its signal filters and enable it; changes save automatically.");
   });
 
+  windowRef.addEventListener("midimaster:locale-changed", render);
   return { load, getAll, addFromRule, render };
 }

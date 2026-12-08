@@ -1,3 +1,5 @@
+import { t } from "../../app/i18n.js";
+
 export function createTranslationRuleModal({
   rule,
   card,
@@ -7,22 +9,23 @@ export function createTranslationRuleModal({
   setActiveRuleId,
   onClose = () => {},
   documentRef = document,
+  windowRef = window,
 } = {}) {
   const id = String(rule?.id || "");
   const dialog = documentRef.createElement("dialog");
   dialog.className = "translation-editor-modal translation-edit-modal";
-  dialog.setAttribute("aria-label", `Edit MIDI action ${rule?.name || id || "Untitled"}`);
+  dialog.setAttribute("aria-label", t("translations.ruleModal.ariaLabel", { name: rule?.name || id || "Untitled" }));
   const shell = documentRef.createElement("div");
   shell.className = "translation-editor-modal-shell";
   const header = documentRef.createElement("div");
   header.className = "translation-editor-modal-header";
   const title = documentRef.createElement("h2");
-  title.textContent = `Edit MIDI action · ${rule?.name || id || "Untitled"}`;
+  title.textContent = t("translations.ruleModal.title", { name: rule?.name || id || "Untitled" });
   const close = documentRef.createElement("button");
   close.type = "button";
   close.className = "translation-modal-close";
   close.textContent = "×";
-  close.setAttribute("aria-label", "Close editor");
+  close.setAttribute("aria-label", t("translations.ruleModal.close"));
   header.append(title, close);
 
   const body = documentRef.createElement("div");
@@ -31,11 +34,11 @@ export function createTranslationRuleModal({
   const footer = documentRef.createElement("div");
   footer.className = "translation-editor-modal-footer";
   const note = documentRef.createElement("span");
-  note.textContent = "Changes are saved automatically to the active profile.";
+  note.textContent = t("translations.ruleModal.saveNote");
   const done = documentRef.createElement("button");
   done.type = "button";
   done.className = "binding-add-button";
-  done.textContent = "Done";
+  done.textContent = t("translations.common.done");
   footer.append(note, done);
   shell.append(header, body, footer);
   dialog.append(shell);
@@ -43,8 +46,8 @@ export function createTranslationRuleModal({
   const edit = documentRef.createElement("button");
   edit.type = "button";
   edit.className = "translation-tool-button secondary-action";
-  edit.textContent = "Edit action";
-  edit.title = "Open this MIDI action in its own editor";
+  edit.textContent = t("translations.ruleModal.edit");
+  edit.title = t("translations.ruleModal.editTitle");
   edit.addEventListener("click", () => {
     setActiveRuleId(id);
     if (!dialog.open) dialog.showModal();
@@ -65,6 +68,16 @@ export function createTranslationRuleModal({
     if (dialog.isConnected && getActiveRuleId() === id) setActiveRuleId(null);
   });
   card.append(dialog);
+  const applyLocale = () => {
+    dialog.setAttribute("aria-label", t("translations.ruleModal.ariaLabel", { name: rule?.name || id || "Untitled" }));
+    title.textContent = t("translations.ruleModal.title", { name: rule?.name || id || "Untitled" });
+    close.setAttribute("aria-label", t("translations.ruleModal.close"));
+    note.textContent = t("translations.ruleModal.saveNote");
+    done.textContent = t("translations.common.done");
+    edit.textContent = t("translations.ruleModal.edit");
+    edit.title = t("translations.ruleModal.editTitle");
+  };
+  windowRef.addEventListener("midimaster:locale-changed", applyLocale);
 
   return {
     title,

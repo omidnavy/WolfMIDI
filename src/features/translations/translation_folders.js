@@ -1,3 +1,5 @@
+import { t } from "../../app/i18n.js";
+
 function normalizeFolders(rawFolders, translations) {
   const knownIds = new Set((Array.isArray(translations) ? translations : []).map(rule => String(rule?.id || "")));
   const assignedIds = new Set();
@@ -58,16 +60,16 @@ export function createTranslationFolders({
       const folder = folders.find(item => item.id === folderId);
       if (folder && !folder.translation_ids.includes(id)) folder.translation_ids.push(id);
     }
-    changed("Translation folder updated. Saving automatically…");
+    changed(t("translations.folders.updated"));
   }
 
   function createRuleFolderSelect(rule) {
     const select = documentRef.createElement("select");
     select.className = "translation-rule-folder-select";
-    select.setAttribute("aria-label", `Folder for ${rule.name || rule.id}`);
+    select.setAttribute("aria-label", t("translations.folders.folderFor", { name: rule.name || rule.id }));
     const unfiled = documentRef.createElement("option");
     unfiled.value = "";
-    unfiled.textContent = "Unfiled";
+    unfiled.textContent = t("translations.folders.unfiled");
     select.append(unfiled);
     folders.forEach(folder => {
       const option = documentRef.createElement("option");
@@ -103,12 +105,12 @@ export function createTranslationFolders({
     const summary = documentRef.createElement("span");
     summary.className = "translation-folder-summary";
     summary.textContent = folders.length
-      ? `${folders.length} folder${folders.length === 1 ? "" : "s"} · ${total} organized actions`
-      : "No folders yet";
+      ? t(folders.length === 1 ? "translations.folders.summaryOne" : "translations.folders.summaryMany", { count: folders.length, actions: total })
+      : t("translations.folders.noFolders");
     const manage = documentRef.createElement("button");
     manage.type = "button";
     manage.className = "secondary-action";
-    manage.textContent = folders.length ? "Manage folders" : "＋ Create folder";
+    manage.textContent = folders.length ? t("translations.folders.manage") : `＋ ${t("translations.folders.create")}`;
     manage.addEventListener("click", () => {
       renderManager();
       if (dialog && !dialog.open) dialog.showModal();
@@ -123,7 +125,7 @@ export function createTranslationFolders({
     if (!folders.length) {
       const empty = documentRef.createElement("p");
       empty.className = "translation-folder-empty";
-      empty.textContent = "No folders created yet. Actions will remain in Unfiled until you move them.";
+      empty.textContent = t("translations.folders.emptyManager");
       list.append(empty);
     }
     folders.forEach(folder => {
@@ -133,34 +135,34 @@ export function createTranslationFolders({
       name.type = "text";
       name.maxLength = 64;
       name.value = folder.name;
-      name.setAttribute("aria-label", `Folder name: ${folder.name}`);
+      name.setAttribute("aria-label", t("translations.folders.folderName", { name: folder.name }));
       const rename = documentRef.createElement("button");
       rename.type = "button";
       rename.className = "secondary-action";
-      rename.textContent = "Rename";
+      rename.textContent = t("translations.folders.rename");
       rename.addEventListener("click", () => {
         const nextName = name.value.trim();
         if (!nextName) {
-          report("Folder name cannot be empty.", true);
+          report(t("translations.folders.nameEmpty"), true);
           name.focus();
           return;
         }
         if (folders.some(item => item.id !== folder.id && item.name.toLowerCase() === nextName.toLowerCase())) {
-          report("A folder with that name already exists.", true);
+          report(t("translations.folders.nameExists"), true);
           name.focus();
           return;
         }
         folder.name = nextName;
-        changed(`Renamed folder to “${nextName}”. Saving automatically…`);
+        changed(t("translations.folders.renamed", { name: nextName }));
       });
       const remove = documentRef.createElement("button");
       remove.type = "button";
       remove.className = "translation-tool-button danger-action is-danger";
-      remove.textContent = "Delete";
+      remove.textContent = t("translations.folders.delete");
       remove.addEventListener("click", () => {
-        if (!windowRef.confirm(`Delete folder “${folder.name}”? Its actions will be moved to Unfiled.`)) return;
+        if (!windowRef.confirm(t("translations.folders.deleteConfirm", { name: folder.name }))) return;
         folders = folders.filter(item => item.id !== folder.id);
-        changed(`Deleted folder “${folder.name}”. Its actions were kept in Unfiled.`);
+        changed(t("translations.folders.deleted", { name: folder.name }));
       });
       row.append(name, rename, remove);
       list.append(row);
@@ -193,7 +195,7 @@ export function createTranslationFolders({
       if (!rules.length) {
         const empty = documentRef.createElement("p");
         empty.className = "translation-folder-empty";
-        empty.textContent = "This folder is empty. Choose a folder from an action card to move an action here.";
+        empty.textContent = t("translations.folders.empty");
         body.append(empty);
       }
       group.append(body);
@@ -205,7 +207,7 @@ export function createTranslationFolders({
   createButton?.addEventListener("click", () => {
     const name = String(nameInput?.value || "").trim();
     if (!name) {
-      report("Enter a folder name first.", true);
+      report(t("translations.folders.enterName"), true);
       nameInput?.focus();
       return;
     }
@@ -217,7 +219,7 @@ export function createTranslationFolders({
     const token = windowRef.crypto?.randomUUID?.() || Date.now().toString(36);
     folders.push({ id: `translation-folder-${token}`, name, translation_ids: [] });
     if (nameInput) nameInput.value = "";
-    changed(`Created folder “${name}”. Saving automatically…`);
+    changed(t("translations.folders.created", { name }));
   });
   nameInput?.addEventListener("keydown", event => {
     if (event.key === "Enter") {
@@ -228,6 +230,7 @@ export function createTranslationFolders({
   closeButton?.addEventListener("click", () => dialog?.close());
   doneButton?.addEventListener("click", () => dialog?.close());
   dialog?.addEventListener("close", () => { if (nameInput) nameInput.value = ""; });
+  windowRef.addEventListener("midimaster:locale-changed", () => { renderToolbar(); renderManager(); });
 
   return {
     load,
