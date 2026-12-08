@@ -238,12 +238,15 @@ export const editors = [
           "e.open && document.querySelector('#translations-builder-open')?.getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('#translations-quick-add')?.getClientRects().length)",
         ), "quick MIDI action builder opened");
 
-        // The current builder defaults to a visible value-list field, not the
-        // single-value input. Build the actual CC 48-style behavior: 0/1 ->
-        // LEFT and 126/127 -> RIGHT. Each repeated matching message is a hit.
+        // Select the condition this scenario is testing explicitly. Desktop
+        // E2E scenarios share one WebView, so do not depend on form state left
+        // by an earlier scenario or on the browser's restored select state.
+        await app.select("#translations-quick-condition", "oneOf");
+        // Build the actual CC 48-style behavior: 0/1 -> LEFT and 126/127 ->
+        // RIGHT. Each repeated matching message is a hit.
         await eventually(
           () => app.visible("#translations-quick-values"),
-          "repeated-value list field visible",
+          "repeated-value list field visible after selecting oneOf",
         );
         assert.equal(await app.visible("#translations-quick-value"), false,
           "single-value input should stay hidden for a value-list condition");
