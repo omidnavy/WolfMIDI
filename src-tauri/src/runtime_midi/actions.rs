@@ -39,7 +39,6 @@ pub(super) fn calculate_mouse_move_delta(
     }
 }
 
-
 fn emit_button_feedback(
     state: &AppState,
     app: &AppHandle,
