@@ -93,7 +93,7 @@ export function createEditorFieldFactory({ invoke, report }) {
       help.textContent = control.value === "step"
         ? "Jog / encoder: move a fixed number of pixels for every matching MIDI message. Use raw values 0, 1 for right and 126, 127 for left."
         : control.value === "trigger"
-          ? "Button / trigger: move once when the mapped value crosses the threshold. It rearms when the value drops below it; raw-value conditions can make each matching message a separate nudge."
+          ? "Button / trigger: with Any value, move once when the normalized value crosses the threshold and rearm below it. With an exact/list/range filter, the threshold is ignored and every matching MIDI message nudges the cursor."
           : "Fader: follow changes in normalized value. Sensitivity is the total distance across the configured input range, not a 0–127 pixel limit.";
       wrapper.append(control, help);
     } else if (type === "keyStrokeType" || type === "keyHoldMode") {
