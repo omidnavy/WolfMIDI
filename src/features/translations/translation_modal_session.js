@@ -191,6 +191,7 @@ export function initializeQuickBuilderDialog({
   closeButton?.addEventListener("click", () => details?.close());
   syncDisclosure();
   openButton?.addEventListener("click", openBuilder);
+  return openBuilder;
 }
 
 

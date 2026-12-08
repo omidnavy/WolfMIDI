@@ -203,7 +203,7 @@ initializeTranslationExamples({
 
 initializeMidiOutputTester({ invoke, windowRef: window, documentRef: document });
 
-initializeQuickBuilderDialog({
+const openQuickBuilder = initializeQuickBuilderDialog({
   details: quickstartDetails,
   closeButton: quickCloseButton,
   openButton: openBuilderButton,
