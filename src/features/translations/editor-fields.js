@@ -26,11 +26,17 @@ export const ACTION_TYPES = Object.keys(ACTION_FIELDS);
 export function getActionEditorFields(action) {
   const fields = ACTION_FIELDS[action?.type] || [];
   if (action?.type === "mouseMove") {
-    return fields.map(([key, label, type]) => key === "scale"
+    const visible = fields.map(([key, label, type]) => key === "scale"
       ? [key, action.mode === "step"
         ? "Pixels per matching MIDI event (+ right/down, − left/up)"
-        : "Sensitivity (pixels over full fader travel)", type]
+        : action.mode === "trigger"
+          ? "Pixels per activation (+ right/down, − left/up)"
+          : "Sensitivity (pixels over full fader travel)", type]
       : [key, label, type]);
+    if (action.mode === "trigger") {
+      visible.push(["threshold", "Trigger threshold (0–1)", "number"]);
+    }
+    return visible;
   }
   if (action?.type !== "keyChord") return fields;
   const visible = fields.slice(0, 2);
@@ -62,7 +68,8 @@ export function createEditorFieldFactory({ invoke, report }) {
       control.dataset.role = "mouse-move-mode";
       for (const [optionValue, optionLabel] of [
         ["continuous", "Fader — proportional movement"],
-        ["step", "Jog wheel / encoder — fixed pixel step"]
+        ["step", "Jog wheel / encoder — pixels per matching MIDI event"],
+        ["trigger", "Button / trigger — one nudge on activation"]
       ]) {
         const option = document.createElement("option");
         option.value = optionValue;
@@ -73,7 +80,11 @@ export function createEditorFieldFactory({ invoke, report }) {
       control.addEventListener("change", () => onValue(control.value));
       const help = document.createElement("small");
       help.className = "translation-field-help";
-      help.textContent = "Fader mode moves proportionally as the value changes. Jog / encoder mode moves a fixed number of pixels for every matching raw MIDI event; use a raw-value condition such as 0, 1 or 126, 127.";
+      help.textContent = control.value === "step"
+        ? "Jog / encoder: move a fixed number of pixels for every matching MIDI message. Use raw values 0, 1 for right and 126, 127 for left."
+        : control.value === "trigger"
+          ? "Button / trigger: move once when the mapped value crosses the threshold. It rearms when the value drops below it; raw-value conditions can make each matching message a separate nudge."
+          : "Fader: follow changes in normalized value. Sensitivity is the total distance across the configured input range, not a 0–127 pixel limit.";
       wrapper.append(control, help);
     } else if (type === "keyStrokeType" || type === "keyHoldMode") {
       control = document.createElement("select");
@@ -232,7 +243,7 @@ export function createEditorFieldFactory({ invoke, report }) {
     }
     if (control instanceof HTMLInputElement && control.type === "number") {
       const label = labelText.toLowerCase();
-      if (label.includes("pixels per matching midi event") || label.includes("sensitivity (pixels over full fader travel)")) { control.min = "-100000"; control.max = "100000"; control.step = "1"; }
+      if (label.includes("pixels per matching midi event") || label.includes("pixels per activation") || label.includes("sensitivity (pixels over full fader travel)")) { control.min = "-100000"; control.max = "100000"; control.step = "1"; }
       else if (label.includes("input min") || label.includes("input max")) { control.min = "0"; control.max = "16383"; control.step = "1"; }
       else if (label.includes("channel")) { control.min = "0"; control.max = "15"; control.step = "1"; }
       else if (label.includes("controller") || label.includes("program") || label.includes("note number") || label.includes("output cc")) { control.min = "0"; control.max = "127"; control.step = "1"; }
