@@ -1,4 +1,4 @@
-import { ACTION_TYPES, getActionEditorFields, createEditorFieldFactory } from "./editor-fields.js";
+import { ACTION_TYPES, getActionEditorFields, createEditorFieldFactory, updateMouseMoveMode } from "./editor-fields.js";
 import { initializeQuickBuilder, QUICK_ACTION_LABELS } from "./quick-builder.js";
 import { getTranslationPreview, validateTranslationForEditor, getRuleSummary } from "./rule-presentation.js";
 import { createEditorAutosave } from "./editor_autosave.js";
@@ -547,9 +547,8 @@ function renderVisualEditor() {
     actionSelect.addEventListener("change", () => { const defaults = { keyChord: { keys: ["SPACE"], stroke_type: "stroke", hold_mode: "match", hold_duration_ms: 100 }, keyHold: { keys: ["SPACE"], threshold: 0.5 }, keySequence: { steps: [] }, valueKeyBands: { bands: [] }, mouseWheel: { axis: "vertical", scale: 120 }, mouseMove: { mode: "continuous", axis: "horizontal", scale: 120, threshold: 0.5 }, mousePosition: { axis: "horizontal" }, mouseButton: { button: "left", threshold: 0.5 }, mouseClick: { button: "left", threshold: 0.5 }, oscFloat: { host: "127.0.0.1", port: 9000, address: "/wolfmidi/value" }, midiControlChange: { device_id: "", channel: 0, controller: 1 }, midiPitchBend: { device_id: "", channel: 0 }, midiProgramChange: { device_id: "", channel: 0, program: 0, threshold: 0.5 }, midiSysEx: { device_id: "", bytes: [240, 125, 1, 247], threshold: 0.5 }, midiNote: { device_id: "", channel: 0, note: 60, threshold: 0.5 }, macro: { binding_id: "", threshold: 0.5 }, autoHotkey: { path: "" }, script: { source: "if has_previous && value > 0.75 && previous_value <= 0.75 {\n  key_tap(\"CTRL+SHIFT+S\");\n}\n" }, scriptCommand: { executable: "", arguments: [], pass_value: true, pass_raw_value: true } }; rule.action = { type: actionSelect.value, ...defaults[actionSelect.value] }; commit(); renderVisualEditor(); });
     const actionLabel = document.createElement("label"); actionLabel.style.cssText = "display:grid;gap:4px;min-width:190px"; actionLabel.append("Action", actionSelect); actionRow.append(actionLabel);
     for (const [key, label, type] of getActionEditorFields(rule.action)) actionRow.append(makeEditorField(label, rule.action?.[key], type, value => {
-      rule.action[key] = value;
-      commit();
-      if (key === "stroke_type" || key === "hold_mode" || key === "mode") renderVisualEditor();
+      if (key === "mode" && rule.action.type === "mouseMove") updateMouseMoveMode(rule.action, value); else rule.action[key] = value;
+      commit(); if (key === "stroke_type" || key === "hold_mode" || key === "mode") renderVisualEditor();
     }));
     settingsContent.append(actionRow);
     if (rule.action?.type === "mouseMove") {
