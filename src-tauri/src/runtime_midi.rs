@@ -305,6 +305,27 @@ fn set_translation_mouse_button_hold(
     }
 }
 
+fn calculate_mouse_move_delta(
+    mode: model::MouseMoveMode,
+    current: f32,
+    previous: Option<f32>,
+    scale: f32,
+) -> Option<i32> {
+    if !scale.is_finite() {
+        return None;
+    }
+    let raw_delta = match mode {
+        model::MouseMoveMode::Continuous => (current - previous?) * scale,
+        model::MouseMoveMode::Step => scale,
+    };
+    let rounded = raw_delta.round();
+    if !rounded.is_finite() || rounded == 0.0 {
+        None
+    } else {
+        Some(rounded as i32)
+    }
+}
+
 fn release_translation_action_holds(translation: &model::MidiTranslation, state: &AppState) {
     cancel_translation_sequence(&translation.id, state);
     let Some(mut values) = state.translation_last_bands.lock().ok() else {
@@ -799,21 +820,24 @@ fn apply_profile_translations(
                     }
                 }
             }
-            TranslationAction::MouseMove { axis, scale } => {
-                let previous = state
-                    .translation_last_bands
-                    .lock()
-                    .ok()
-                    .and_then(|mut map| {
-                        map.insert(
-                            format!("{}:move", translation.id),
-                            (value * 1_000_000.0) as usize,
-                        )
-                        .map(|v| v as f32 / 1_000_000.0)
-                    });
-                if let Some(previous) = previous {
-                    let delta = ((value - previous) * *scale).round() as i32;
-                    if delta != 0 && translation_cooldown_allows(translation, state) {
+            TranslationAction::MouseMove { mode, axis, scale } => {
+                let previous = if *mode == model::MouseMoveMode::Continuous {
+                    state
+                        .translation_last_bands
+                        .lock()
+                        .ok()
+                        .and_then(|mut map| {
+                            map.insert(
+                                format!("{}:move", translation.id),
+                                (value * 1_000_000.0) as usize,
+                            )
+                            .map(|v| v as f32 / 1_000_000.0)
+                        })
+                } else {
+                    None
+                };
+                if let Some(delta) = calculate_mouse_move_delta(*mode, value, previous, *scale) {
+                    if translation_cooldown_allows(translation, state) {
                         crate::runtime_helpers::send_mouse_move(*axis, delta);
                     }
                 }
@@ -1932,5 +1956,54 @@ mod translation_folder_activation_tests {
         assert!(disabled.contains("action-b"));
         assert!(!disabled.contains("action-c"));
         assert!(!disabled.contains("unfiled-action"));
+    }
+}
+
+
+#[cfg(test)]
+mod mouse_move_mode_tests {
+    use super::calculate_mouse_move_delta;
+    use crate::model::MouseMoveMode;
+
+    #[test]
+    fn continuous_mode_preserves_proportional_fader_motion_in_both_directions() {
+        assert_eq!(
+            calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, Some(0.25), 120.0),
+            Some(30)
+        );
+        assert_eq!(
+            calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.25, Some(0.5), 120.0),
+            Some(-30)
+        );
+        assert_eq!(
+            calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, None, 120.0),
+            None
+        );
+    }
+
+    #[test]
+    fn step_mode_emits_fixed_signed_pixels_for_each_matching_event() {
+        for raw in [0.0, 1.0, 126.0, 127.0] {
+            assert_eq!(
+                calculate_mouse_move_delta(MouseMoveMode::Step, raw, None, 8.0),
+                Some(8)
+            );
+            assert_eq!(
+                calculate_mouse_move_delta(MouseMoveMode::Step, raw, Some(0.9), -8.0),
+                Some(-8)
+            );
+        }
+    }
+
+    #[test]
+    fn mouse_move_zero_or_non_finite_scale_emits_no_delta() {
+        assert_eq!(
+            calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, 0.0),
+            None
+        );
+        assert_eq!(
+            calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, f32::NAN),
+            None
+        );
     }
 }

@@ -25,12 +25,14 @@ export function initializeTranslationExamples({
   const appButton = documentRef.getElementById("translations-add-app");
   const keyHoldButton = documentRef.getElementById("translations-add-keyhold");
 
-  emptyButton?.addEventListener("click", () => appendExample({
-    id: `translation-${Date.now()}`, name: "New translation", enabled: true,
-    input: { device_id: null, channel: null, controller: null, message_type: "ControlChange", direction: "any" },
-    scope: { mode: "global" }, action: { type: "keyChord", keys: ["SPACE"] },
-    input_min: 0, input_max: 127, output_min: 0, output_max: 1, curve: "linear", deadzone: 0
-  }, "Created a new translation. Configure its input, activation scope, and action, then save."));
+  emptyButton?.addEventListener("click", () => {
+    void appendExample({
+      id: `translation-${Date.now()}`, name: "New translation", enabled: true,
+      input: { device_id: null, channel: null, controller: null, message_type: "ControlChange", direction: "any" },
+      scope: { mode: "global" }, action: { type: "keyChord", keys: ["SPACE"] },
+      input_min: 0, input_max: 127, output_min: 0, output_max: 1, curve: "linear", deadzone: 0
+    }, "Created a new translation. Configure its input, activation scope, and action.", { deferSave: true });
+  });
   exampleButton?.addEventListener("click", () => appendExample({
     id: `fader-${Date.now()}`, name: "Fader → keyboard bands", enabled: true,
     input: { device_id: null, channel: null, controller: 7, message_type: "ControlChange", direction: "any" },

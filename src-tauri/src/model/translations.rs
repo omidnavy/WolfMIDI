@@ -344,6 +344,9 @@ pub enum TranslationAction {
         scale: f32,
     },
     MouseMove {
+        /// Continuous preserves proportional fader motion; Step emits a fixed pixel nudge per matching event.
+        #[serde(default)]
+        mode: MouseMoveMode,
         axis: MouseAxis,
         scale: f32,
     },
@@ -478,6 +481,14 @@ pub enum MouseAxis {
     Vertical,
     Horizontal,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MouseMoveMode {
+    #[default]
+    Continuous,
+    Step,
+}
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum MouseButton {
@@ -586,6 +597,11 @@ impl MidiTranslation {
                 {
                     return fail("value bands must contain 1–128 valid ranges within 0–1 and non-empty key lists.");
                 }
+            }
+            TranslationAction::MouseMove { mode: MouseMoveMode::Step, .. }
+                if self.value_match.is_any() =>
+            {
+                return fail("step mouse movement requires a raw MIDI value condition such as exact, oneOf, or range.");
             }
             TranslationAction::MouseWheel { scale, .. }
             | TranslationAction::MouseMove { scale, .. }

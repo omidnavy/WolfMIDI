@@ -9,7 +9,9 @@ function describeDryRunAction(action, value) {
     case "keySequence": return `Key sequence: ${(action.steps || []).length} step(s)`;
     case "valueKeyBands": return `Value bands: ${(action.bands || []).length} band(s), mapped value ${value.toFixed(4)}`;
     case "mouseWheel": return `Mouse wheel ${action.axis || "vertical"}, scale ${action.scale ?? 120}, mapped value ${value.toFixed(4)}`;
-    case "mouseMove": return `Mouse move ${action.axis || "horizontal"}, scale ${action.scale ?? 120}, mapped value ${value.toFixed(4)}`;
+    case "mouseMove": return action.mode === "step"
+      ? `Mouse move ${action.axis || "horizontal"}, ${action.scale ?? 8} px per matching MIDI event`
+      : `Mouse move ${action.axis || "horizontal"}, ${action.scale ?? 120} px over full fader travel, mapped value ${value.toFixed(4)}`;
     case "mousePosition": return `Absolute mouse ${action.axis || "horizontal"} position: ${(value * 100).toFixed(2)}%`;
     case "mouseButton": return `Mouse ${action.button || "left"} hold, threshold ${Number(action.threshold ?? 0.5).toFixed(3)}`;
     case "mouseClick": return `Mouse ${action.button || "left"} click, threshold ${Number(action.threshold ?? 0.5).toFixed(3)}`;
@@ -55,6 +57,9 @@ export function validateTranslationForEditor(rule) {
   const cooldownMs = Number(rule.cooldown_ms ?? 0);
   if (!Number.isInteger(cooldownMs) || cooldownMs < 0 || cooldownMs > 3_600_000) issues.push("Cooldown must be between 0 and 3600 seconds.");
   if (!rule.input || !rule.action) issues.push("Input and output action are required.");
+  if (rule.action?.type === "mouseMove" && rule.action.mode === "step" && (!rule.value_match || rule.value_match.mode === "any")) {
+    issues.push("Jog / encoder mouse movement needs a raw MIDI value condition (for example, 0, 1 or 126, 127).");
+  }
   const min = Number(rule.input_min ?? 0), max = Number(rule.input_max ?? 127);
   if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max > 16383 || min > max) issues.push("Input range must be ordered within 0–16383.");
   const outMin = Number(rule.output_min ?? 0), outMax = Number(rule.output_max ?? 1);

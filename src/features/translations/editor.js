@@ -26,6 +26,7 @@ const openBuilderButton = document.getElementById("translations-builder-open");
 const modifierVisualList = document.getElementById("midi-modifiers-visual-list");
 const modifierStatus = document.getElementById("modifiers-status");
 let activeEditRuleId = null;
+let modalEditSession = null;
 const ruleEditModalControllers = new Set();
 let editorProfileName = null;
 let liveInputRules = [];
@@ -86,6 +87,14 @@ initializeQuickBuilder({
 
 async function loadProfile({ forceReload = false } = {}) {
   if (typeof invoke !== "function") return report("Tauri API is unavailable.", true);
+  if (modalEditSession) {
+    const activeProfile = await invoke("get_active_profile").catch(() => null);
+    if (activeProfile?.name === editorProfileName) {
+      report("Finish the open MIDI action edit with Save or Cancel before reloading this profile.", true);
+      return false;
+    }
+    discardModalEdit(modalEditSession.ruleId, { render: false });
+  }
   // An explicit reload must not discard an edit that has not reached disk yet.
   if (editorProfileName && autosave.hasPendingChanges()) {
     const saved = await autosave.flush();
@@ -164,18 +173,27 @@ async function saveTranslations({ automatic = false, targetRevision = autosave.g
   });
 }
 
-function appendExample(example, message) {
+async function appendExample(example, message, { deferSave = false } = {}) {
   try {
+    if (deferSave) {
+      const flushed = await autosave.flush();
+      if (!flushed) throw new Error("Pending MIDI changes could not be saved first.");
+      if (modalEditSession) throw new Error("Finish the current MIDI action edit before creating another.");
+    }
     const current = JSON.parse(textarea.value || "[]");
     if (!Array.isArray(current)) throw new Error("Root must be an array");
     current.push(example);
+    const ruleId = String(example.id || "");
     textarea.value = JSON.stringify(current, null, 2);
     refreshTranslationSelector();
     if (selectedSelect) selectedSelect.value = String(current.length - 1);
-    activeEditRuleId = String(example.id || "");
+    activeEditRuleId = ruleId;
+    if (deferSave) modalEditSession = { ruleId, snapshot: null, isNew: true };
     renderVisualEditor();
-    scheduleAutoSave();
-    report(message);
+    if (!deferSave) scheduleAutoSave();
+    report(deferSave
+      ? `${message} This new action is not saved until you click Save.`
+      : message);
   } catch (error) { report(`Cannot insert example: ${error.message}`, true); }
 }
 
@@ -217,6 +235,27 @@ function parseCurrentTranslations() {
   const value = JSON.parse(textarea.value || "[]");
   if (!Array.isArray(value)) throw new Error("The root value must be an array.");
   return value;
+}
+
+function discardModalEdit(ruleId = modalEditSession?.ruleId, { render = true } = {}) {
+  const session = modalEditSession;
+  if (!session || session.ruleId !== ruleId) return false;
+  const translations = parseCurrentTranslations();
+  const index = translations.findIndex(item => String(item?.id || "") === session.ruleId);
+  if (session.isNew) {
+    if (index >= 0) translations.splice(index, 1);
+    folderManager.removeRule(session.ruleId);
+  } else if (index >= 0) {
+    translations[index] = structuredClone(session.snapshot);
+  } else if (session.snapshot) {
+    translations.push(structuredClone(session.snapshot));
+  }
+  textarea.value = JSON.stringify(translations, null, 2);
+  modalEditSession = null;
+  refreshTranslationSelector();
+  if (render) renderVisualEditor();
+  report(session.isNew ? "New MIDI action discarded." : "MIDI action changes discarded.");
+  return true;
 }
 
 function refreshTranslationSelector() {
@@ -271,8 +310,11 @@ async function learnMidiInput(indexOverride = null, triggerButton = learnButton)
         refreshTranslationSelector();
         if (selectedSelect) selectedSelect.value = String(index);
         renderVisualEditor();
-        scheduleAutoSave();
-        report(`Learned ${learned.device_id} · channel ${learned.channel + 1} · ${learned.msg_type} · controller/note ${learned.controller}. Saving automatically…`);
+        const editingInModal = modalEditSession?.ruleId === String(translations[index]?.id || "");
+        if (!editingInModal) scheduleAutoSave();
+        report(editingInModal
+          ? `Learned ${learned.device_id} · channel ${learned.channel + 1} · ${learned.msg_type} · controller/note ${learned.controller}. Click Save to apply this input.`
+          : `Learned ${learned.device_id} · channel ${learned.channel + 1} · ${learned.msg_type} · controller/note ${learned.controller}. Saving automatically…`);
         return;
       }
     }
@@ -325,13 +367,21 @@ function renderVisualEditor() {
 
   const commit = () => {
     textarea.value = JSON.stringify(translations, null, 2); refreshTranslationSelector();
-    scheduleAutoSave();
+    if (modalEditSession) report("Unsaved MIDI action edits. Use Save to commit them or Cancel to discard them.");
+    else scheduleAutoSave();
     visualList.querySelectorAll("[data-rule-index]").forEach(card => {
       const current = translations[Number(card.dataset.ruleIndex)];
       if (!current) return;
       const issues = validateTranslationForEditor(current);
       const validation = card.querySelector(".translation-validation");
-      if (validation) { validation.className = issues.length ? "translation-validation translation-validation-error" : "translation-validation translation-validation-ok"; validation.textContent = issues.length ? `Needs attention: ${issues.join(" ")}` : "Configuration checks passed. Changes are saved automatically."; }
+      if (validation) {
+        validation.className = issues.length ? "translation-validation translation-validation-error" : "translation-validation translation-validation-ok";
+        validation.textContent = issues.length
+          ? `Needs attention: ${issues.join(" ")}`
+          : modalEditSession?.ruleId === String(current.id || "")
+            ? "Configuration checks passed. Changes remain unsaved until you click Save."
+            : "Configuration checks passed. Changes are saved automatically.";
+      }
       const preview = card.querySelector(".translation-output-preview"); if (preview) preview.textContent = getTranslationPreview(current);
       const summary = card.querySelector(".translation-rule-summary"); if (summary) summary.textContent = getRuleSummary(current);
     });
@@ -415,6 +465,32 @@ function renderVisualEditor() {
       settingsContent,
       getActiveRuleId: () => activeEditRuleId,
       setActiveRuleId: value => { activeEditRuleId = value; },
+      onBeforeOpen: async () => {
+        const ruleId = String(rule.id || "");
+        if (modalEditSession?.ruleId === ruleId) return true;
+        if (modalEditSession) {
+          report("Finish the current MIDI action edit with Save or Cancel first.", true);
+          return false;
+        }
+        const flushed = await autosave.flush();
+        if (!flushed) {
+          report("The existing MIDI changes could not be saved. This action was not opened for editing.", true);
+          return false;
+        }
+        modalEditSession = { ruleId, snapshot: structuredClone(rule), isNew: false };
+        return true;
+      },
+      onSave: async () => {
+        const issues = validateTranslationForEditor(rule);
+        if (issues.length) {
+          report(`Cannot save MIDI action: ${issues.join(" ")}`, true);
+          return false;
+        }
+        const saved = await saveTranslations({ automatic: false });
+        if (saved) modalEditSession = null;
+        return saved;
+      },
+      onCancel: () => discardModalEdit(String(rule.id || ""), { render: false }),
       onClose: () => renderVisualEditor(),
       onLearnInput: button => learnMidiInput(index, button),
     });
@@ -536,12 +612,30 @@ function renderVisualEditor() {
     for (const [key, label, type] of getActionEditorFields(rule.action)) actionRow.append(makeEditorField(label, rule.action?.[key], type, value => {
       rule.action[key] = value;
       commit();
-      if (key === "stroke_type" || key === "hold_mode") renderVisualEditor();
+      if (key === "stroke_type" || key === "hold_mode" || key === "mode") renderVisualEditor();
     }));
     settingsContent.append(actionRow);
+    if (rule.action?.type === "mouseMove") {
+      const help = document.createElement("small");
+      help.className = "translation-condition-help";
+      help.textContent = rule.action.mode === "step"
+        ? "Jog / encoder mode: every incoming MIDI event that matches the raw-value condition above moves the pointer by the configured pixel amount. Positive moves right/down; negative moves left/up. Example: one rule for values 0, 1 at +8 px and another for 126, 127 at −8 px."
+        : "Fader mode: movement is proportional to the change in normalized fader position. Sensitivity is the total number of pixels travelled from the bottom to the top of the fader; use a negative value to reverse direction.";
+      settingsContent.append(help);
+    } else if (rule.action?.type === "mousePosition") {
+      const help = document.createElement("small");
+      help.className = "translation-condition-help";
+      help.textContent = "Absolute position: the normalized value selects a destination along the virtual desktop axis (0% to 100%). This is a screen position, not a relative pixel distance.";
+      settingsContent.append(help);
+    }
     const issues = validateTranslationForEditor(rule);
     const validation = document.createElement("p"); validation.className = `translation-validation ${issues.length ? "translation-validation-error" : "translation-validation-ok"}`;
-    validation.setAttribute("role", "status"); validation.textContent = issues.length ? `Needs attention: ${issues.join(" ")}` : "Configuration checks passed. Changes are saved automatically.";
+    validation.setAttribute("role", "status");
+    validation.textContent = issues.length
+      ? `Needs attention: ${issues.join(" ")}`
+      : modalEditSession?.ruleId === String(rule.id || "")
+        ? "Configuration checks passed. Changes remain unsaved until you click Save."
+        : "Configuration checks passed. Changes are saved automatically.";
     settingsContent.append(validation);
     const preview = document.createElement("p"); preview.className = "translation-output-preview";
     preview.textContent = getTranslationPreview(rule);

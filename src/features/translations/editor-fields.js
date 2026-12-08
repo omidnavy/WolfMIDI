@@ -6,7 +6,7 @@ export const ACTION_FIELDS = {
   keySequence: [["steps", "Sequence steps", "keySequence"]],
   valueKeyBands: [["bands", "Value bands", "valueBands"]],
   mouseWheel: [["axis", "Axis", "axis"], ["scale", "Sensitivity", "number"]],
-  mouseMove: [["axis", "Axis", "axis"], ["scale", "Sensitivity", "number"]],
+  mouseMove: [["mode", "Movement mode", "mouseMoveMode"], ["axis", "Axis", "axis"], ["scale", "Sensitivity", "number"]],
   mousePosition: [["axis", "Axis", "axis"]],
   mouseButton: [["button", "Mouse button", "mouseButton"], ["threshold", "Hold threshold (0–1)", "number"]],
   mouseClick: [["button", "Mouse button", "mouseButton"], ["threshold", "Click threshold (0–1)", "number"]],
@@ -25,6 +25,13 @@ export const ACTION_TYPES = Object.keys(ACTION_FIELDS);
 
 export function getActionEditorFields(action) {
   const fields = ACTION_FIELDS[action?.type] || [];
+  if (action?.type === "mouseMove") {
+    return fields.map(([key, label, type]) => key === "scale"
+      ? [key, action.mode === "step"
+        ? "Pixels per matching MIDI event (+ right/down, − left/up)"
+        : "Sensitivity (pixels over full fader travel)", type]
+      : [key, label, type]);
+  }
   if (action?.type !== "keyChord") return fields;
   const visible = fields.slice(0, 2);
   if (action.stroke_type === "hold") {
@@ -50,7 +57,25 @@ export function createEditorFieldFactory({ invoke, report }) {
     wrapper.style.cssText = "display:grid;gap:4px;min-width:150px;flex:1";
     const caption = document.createElement("span"); caption.textContent = labelText; wrapper.append(caption);
     let control;
-    if (type === "keyStrokeType" || type === "keyHoldMode") {
+    if (type === "mouseMoveMode") {
+      control = document.createElement("select");
+      control.dataset.role = "mouse-move-mode";
+      for (const [optionValue, optionLabel] of [
+        ["continuous", "Fader — proportional movement"],
+        ["step", "Jog wheel / encoder — fixed pixel step"]
+      ]) {
+        const option = document.createElement("option");
+        option.value = optionValue;
+        option.textContent = optionLabel;
+        control.append(option);
+      }
+      control.value = value || "continuous";
+      control.addEventListener("change", () => onValue(control.value));
+      const help = document.createElement("small");
+      help.className = "translation-field-help";
+      help.textContent = "Fader mode moves proportionally as the value changes. Jog / encoder mode moves a fixed number of pixels for every matching raw MIDI event; use a raw-value condition such as 0, 1 or 126, 127.";
+      wrapper.append(control, help);
+    } else if (type === "keyStrokeType" || type === "keyHoldMode") {
       control = document.createElement("select");
       const options = type === "keyStrokeType"
         ? [["stroke", "Stroke — press and release"], ["down", "Down — press and keep held"], ["up", "Up — release the key"], ["hold", "Hold — choose a release mode"]]
