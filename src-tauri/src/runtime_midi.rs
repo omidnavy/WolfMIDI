@@ -402,9 +402,9 @@ fn release_translation_holds(translation: &model::MidiTranslation, state: &AppSt
     release_translation_action_holds(translation, state);
 }
 
-fn disabled_folder_translation_ids<'a>(
-    folders: &'a [model::MidiTranslationFolder],
-) -> std::collections::HashSet<&'a str> {
+fn disabled_folder_translation_ids(
+    folders: &[model::MidiTranslationFolder],
+) -> std::collections::HashSet<&str> {
     folders
         .iter()
         .filter(|folder| !folder.enabled)
