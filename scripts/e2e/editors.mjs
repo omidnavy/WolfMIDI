@@ -238,10 +238,19 @@ export const editors = [
           "e.open && document.querySelector('#translations-builder-open')?.getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('#translations-quick-add')?.getClientRects().length)",
         ), "quick MIDI action builder opened");
 
-        // Select the condition this scenario is testing explicitly. Desktop
-        // E2E scenarios share one WebView, so do not depend on form state left
-        // by an earlier scenario or on the browser's restored select state.
-        await app.select("#translations-quick-condition", "oneOf");
+        // This is a native HTML select, not one of the app's custom target
+        // dropdowns. Set it through the DOM and dispatch the same change event
+        // that the quick builder listens for, without looking for a custom menu.
+        const selectedCondition = await app.eval(`() => {
+          const select = document.querySelector("#translations-quick-condition");
+          if (!(select instanceof HTMLSelectElement)) {
+            throw new Error("The quick-builder condition control is not a native select");
+          }
+          select.value = "oneOf";
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return select.value;
+        }`);
+        assert.equal(selectedCondition, "oneOf", "quick-builder condition should be oneOf");
         // Build the actual CC 48-style behavior: 0/1 -> LEFT and 126/127 ->
         // RIGHT. Each repeated matching message is a hit.
         await eventually(
