@@ -1974,7 +1974,7 @@ mod translation_folder_activation_tests {
 
 #[cfg(test)]
 mod mouse_move_mode_tests {
-    use super::{actions::calculate_mouse_move_delta, should_trigger_translation_event};
+    use super::{actions, should_trigger_translation_event};
     use crate::model::{MidiValueMatch, MouseMoveMode};
 
     #[test]
