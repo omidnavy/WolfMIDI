@@ -192,3 +192,15 @@ export function initializeQuickBuilderDialog({
   syncDisclosure();
   openButton?.addEventListener("click", openBuilder);
 }
+
+
+/** Keep the page-level Save button serialized behind any pending autosave. */
+export function initializeManualMidiSave({ button, autosave, save } = {}) {
+  async function saveNow() {
+    const hadPendingChanges = autosave.hasPendingChanges();
+    const flushed = await autosave.flush();
+    if (!flushed || hadPendingChanges) return;
+    await save();
+  }
+  button?.addEventListener("click", () => { void saveNow(); });
+}

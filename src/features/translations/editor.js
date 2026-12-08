@@ -10,6 +10,7 @@ import { createTranslationFolders } from "./translation_folders.js";
 import { createTranslationRuleModal } from "./translation_rule_modal.js";
 import { createTranslationModalSession, createTranslationCommit, insertTranslationExample } from "./translation_modal_session.js";
 import { initializeQuickBuilderDialog } from "./translation_modal_session.js";
+import { initializeManualMidiSave } from "./translation_modal_session.js";
 import { createTranslationInputMutes } from "./input_mutes.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
@@ -211,17 +212,11 @@ initializeQuickBuilderDialog({
 });
 
 loadButton?.addEventListener("click", () => { void loadProfile(); });
-async function saveNow() {
-  // Always join an in-flight autosave first, even if it has just acknowledged
-  // its revision but has not quite settled. This prevents a second save from
-  // racing the autosave's completion/status update.
-  const hadPendingChanges = autosave.hasPendingChanges();
-  const flushed = await autosave.flush();
-  if (!flushed || hadPendingChanges) return;
-  await saveTranslations({ automatic: false });
-}
-
-saveButton?.addEventListener("click", () => { void saveNow(); });
+initializeManualMidiSave({
+  button: saveButton,
+  autosave,
+  save: () => saveTranslations({ automatic: false }),
+});
 function parseCurrentTranslations() {
   const value = JSON.parse(textarea.value || "[]");
   if (!Array.isArray(value)) throw new Error("The root value must be an array.");
