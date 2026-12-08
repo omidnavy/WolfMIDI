@@ -316,7 +316,7 @@ fn calculate_mouse_move_delta(
     }
     let raw_delta = match mode {
         model::MouseMoveMode::Continuous => (current - previous?) * scale,
-        model::MouseMoveMode::Step => scale,
+        model::MouseMoveMode::Step | model::MouseMoveMode::Trigger => scale,
     };
     let rounded = raw_delta.round();
     if !rounded.is_finite() || rounded == 0.0 {
@@ -391,6 +391,7 @@ fn release_translation_action_holds(translation: &model::MidiTranslation, state:
         "sysex",
         "wheel",
         "move",
+        "move-trigger",
         "mouse-click",
     ] {
         values.remove(&format!("{}:{}", translation.id, suffix));
@@ -820,26 +821,56 @@ fn apply_profile_translations(
                     }
                 }
             }
-            TranslationAction::MouseMove { mode, axis, scale } => {
-                let previous = if *mode == model::MouseMoveMode::Continuous {
-                    state
+            TranslationAction::MouseMove {
+                mode,
+                axis,
+                scale,
+                threshold,
+            } => {
+                let delta = if *mode == model::MouseMoveMode::Trigger {
+                    let active = trigger_value >= threshold.clamp(0.0, 1.0);
+                    let should_move = state
                         .translation_last_bands
                         .lock()
                         .ok()
-                        .and_then(|mut map| {
-                            map.insert(
-                                format!("{}:move", translation.id),
-                                (value * 1_000_000.0) as usize,
+                        .map(|mut map| {
+                            let key = format!("{}:move-trigger", translation.id);
+                            let was_active = map.get(&key).copied().unwrap_or(0) != 0;
+                            map.insert(key, if active { 1 } else { 0 });
+                            should_trigger_translation_event(
+                                &translation.value_match,
+                                active,
+                                was_active,
                             )
-                            .map(|v| v as f32 / 1_000_000.0)
                         })
-                } else {
-                    if let Ok(mut map) = state.translation_last_bands.lock() {
-                        map.remove(&format!("{}:move", translation.id));
+                        .unwrap_or(false);
+                    if should_move {
+                        calculate_mouse_move_delta(*mode, value, None, *scale)
+                    } else {
+                        None
                     }
-                    None
+                } else {
+                    let previous = if *mode == model::MouseMoveMode::Continuous {
+                        state
+                            .translation_last_bands
+                            .lock()
+                            .ok()
+                            .and_then(|mut map| {
+                                map.insert(
+                                    format!("{}:move", translation.id),
+                                    (value * 1_000_000.0) as usize,
+                                )
+                                .map(|v| v as f32 / 1_000_000.0)
+                            })
+                    } else {
+                        if let Ok(mut map) = state.translation_last_bands.lock() {
+                            map.remove(&format!("{}:move", translation.id));
+                        }
+                        None
+                    };
+                    calculate_mouse_move_delta(*mode, value, previous, *scale)
                 };
-                if let Some(delta) = calculate_mouse_move_delta(*mode, value, previous, *scale) {
+                if let Some(delta) = delta {
                     if translation_cooldown_allows(translation, state) {
                         crate::runtime_helpers::send_mouse_move(*axis, delta);
                     }
@@ -1964,8 +1995,8 @@ mod translation_folder_activation_tests {
 
 #[cfg(test)]
 mod mouse_move_mode_tests {
-    use super::calculate_mouse_move_delta;
-    use crate::model::MouseMoveMode;
+    use super::{calculate_mouse_move_delta, should_trigger_translation_event};
+    use crate::model::{MidiValueMatch, MouseMoveMode};
 
     #[test]
     fn continuous_mode_preserves_proportional_fader_motion_in_both_directions() {
@@ -1995,6 +2026,20 @@ mod mouse_move_mode_tests {
                 Some(-8)
             );
         }
+    }
+
+    #[test]
+    fn trigger_mode_uses_activation_edges_for_continuous_inputs_and_each_discrete_event() {
+        let any = MidiValueMatch::Any;
+        assert!(should_trigger_translation_event(&any, true, false));
+        assert!(!should_trigger_translation_event(&any, true, true));
+        assert!(!should_trigger_translation_event(&any, false, true));
+
+        let discrete = MidiValueMatch::OneOf {
+            values: vec![0, 1, 126, 127],
+        };
+        assert!(should_trigger_translation_event(&discrete, true, false));
+        assert!(should_trigger_translation_event(&discrete, true, true));
     }
 
     #[test]
