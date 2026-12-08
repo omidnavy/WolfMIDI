@@ -261,6 +261,19 @@ export const editors = [
           "single-value input should stay hidden for a value-list condition");
         await app.fill("#translations-quick-values", "0, 1");
         await app.click("#translations-quick-add");
+
+        // Adding an action closes the create dialog by design. Reopen it for
+        // the second independent action instead of interacting with a closed
+        // dialog left over from the first save.
+        await app.click("#translations-builder-open");
+        await eventually(async () => app.query(
+          "#translations-quickstart",
+          "e.open && document.querySelector('#translations-builder-open')?.getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('#translations-quick-add')?.getClientRects().length)",
+        ), "quick MIDI action builder reopened for the second action");
+        await eventually(
+          () => app.visible("#translations-quick-values"),
+          "repeated-value list field visible in reopened builder",
+        );
         await app.fill("#translations-quick-values", "126, 127");
         await app.fill("#translations-quick-action-fields input[type='text']", "RIGHT");
         await app.click("#translations-quick-add");
