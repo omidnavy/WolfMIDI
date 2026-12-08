@@ -539,7 +539,6 @@ function renderVisualEditor() {
     settingsContent.append(preview);
     groupBody.append(card);
     editModal.showIfActive();
-    });
   });
 }
 
