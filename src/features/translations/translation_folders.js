@@ -41,7 +41,8 @@ export function createTranslationFolders({
   }
 
   function changed(message) {
-    render();
+    renderToolbar();
+    renderManager();
     scheduleAutoSave();
     onChange();
     if (message) report(message);
