@@ -499,7 +499,16 @@ export const editors = [
           action.value = "mouseMove";
           action.dispatchEvent(new Event("change", { bubbles: true }));
         })()`);
-        await eventually(() => app.shown(`${card} [data-role="mouse-move-mode"]`), "mouse movement mode selector shown");
+        const modeSelector = `${card} [data-role="mouse-move-mode"]`;
+        await eventually(
+          () => app.query(card, 'Boolean(e.querySelector("[data-role=mouse-move-mode]"))'),
+          "mouse movement mode selector mounted",
+        );
+        await app.query(
+          modeSelector,
+          "e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' })",
+        );
+        await app.shown(modeSelector);
         await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const mode = card?.querySelector('[data-role="mouse-move-mode"]');
@@ -614,10 +623,16 @@ export const editors = [
           action.value = "mouseMove";
           action.dispatchEvent(new Event("change", { bubbles: true }));
         })()`);
+        const modeSelector = `${card} [data-role="mouse-move-mode"]`;
         await eventually(
-          () => app.shown(`${card} [data-role="mouse-move-mode"]`),
-          "relative mouse movement mode selector shown",
+          () => app.query(card, 'Boolean(e.querySelector("[data-role=mouse-move-mode]"))'),
+          "relative mouse movement mode selector mounted",
         );
+        await app.query(
+          modeSelector,
+          "e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' })",
+        );
+        await app.shown(modeSelector);
         await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const mode = card?.querySelector('[data-role="mouse-move-mode"]');
