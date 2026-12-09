@@ -101,6 +101,7 @@ export function createTranslationRuleModal({
   const edit = documentRef.createElement("button");
   edit.type = "button";
   edit.className = "translation-tool-button secondary-action";
+  edit.dataset.role = "translation-edit-action";
   edit.textContent = t("translations.ruleModal.edit");
   edit.title = t("translations.ruleModal.editTitle");
   edit.addEventListener("click", () => {
