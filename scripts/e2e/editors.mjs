@@ -311,6 +311,15 @@ export const editors = [
           createOnly: false
         });
         await app.click("#translations-load");
+        await eventually(
+          () => app.eval(`() => {
+            const editor = document.querySelector("#translations-json");
+            const list = document.querySelector("#translations-visual-list");
+            return Boolean(editor && list && JSON.parse(editor.value).length === 0
+              && list.querySelectorAll(".translation-rule-card").length === 0);
+          }`),
+          "empty MIDI action profile loaded before seeding the modal test",
+        );
 
         // Seed the existing action through the same Quick Add flow a user
         // would use. This verifies modal editing against a real persisted rule.
