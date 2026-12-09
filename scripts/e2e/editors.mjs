@@ -824,12 +824,7 @@ export const editors = [
         );
         const card = "#translations-visual-list .translation-rule-card:first-child";
         await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "existing action card rendered");
-        await app.eval(`(() => {
-          const card = document.querySelector(${JSON.stringify(card)});
-          const edit = [...card.querySelectorAll("button")].find(button => button.textContent.trim() === "Edit");
-          if (!edit) throw new Error("Edit button is missing");
-          edit.click();
-        })()`);
+        await app.click(`${card} [data-role="translation-edit-action"]`);
         await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"), "existing action modal opened");
         await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
