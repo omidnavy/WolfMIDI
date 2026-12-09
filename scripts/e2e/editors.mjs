@@ -5,6 +5,28 @@ import { eventually } from "./desktop.mjs";
 import { targetDetails } from "./details.mjs";
 import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
+async function reloadTranslations(app, matches, message) {
+  await app.click("#translations-load");
+  await eventually(async () => {
+    const state = await app.eval(`(() => {
+      const editor = document.querySelector("#translations-json");
+      const list = document.querySelector("#translations-visual-list");
+      if (!editor || !list) return null;
+      return {
+        translations: JSON.parse(editor.value),
+        cardCount: list.querySelectorAll(".translation-rule-card").length,
+        disabledFolderCount: list.querySelectorAll(".translation-folder-group.is-disabled").length,
+        ruleCards: [...list.querySelectorAll(".translation-rule-card")].map(card => ({
+          enabled: card.querySelector(".translation-rule-enabled-toggle input")?.checked ?? null,
+          disabledFolder: Boolean(card.closest(".translation-folder-group")?.classList.contains("is-disabled")),
+          text: card.textContent
+        }))
+      };
+    })()`);
+    return Boolean(state && matches(state));
+  }, message);
+}
+
 function silenceWav() {
   const data = Buffer.alloc(44100 * 2 * 2),
     header = Buffer.alloc(44);
@@ -228,7 +250,11 @@ export const editors = [
         await app.click('[data-page="bindings"]');
         await app.click('#bindings-view-actions');
         await app.invoke("save_profile", { profile: { ...original, translations: [], midi_input_mutes: [] }, activate: true, createOnly: false });
-        await app.click("#translations-load");
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 0 && state.cardCount === 0,
+          "empty MIDI action profile loaded before Quick Add",
+        );
 
         // Follow the same entry point as a user: open the quick builder from
         // the MIDI Actions toolbar before interacting with its inner controls.
@@ -310,14 +336,9 @@ export const editors = [
           activate: true,
           createOnly: false
         });
-        await app.click("#translations-load");
-        await eventually(
-          () => app.eval(`() => {
-            const editor = document.querySelector("#translations-json");
-            const list = document.querySelector("#translations-visual-list");
-            return Boolean(editor && list && JSON.parse(editor.value).length === 0
-              && list.querySelectorAll(".translation-rule-card").length === 0);
-          }`),
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 0 && state.cardCount === 0,
           "empty MIDI action profile loaded before seeding the modal test",
         );
 
@@ -449,7 +470,11 @@ export const editors = [
           activate: true,
           createOnly: false
         });
-        await app.click("#translations-load");
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 0 && state.cardCount === 0,
+          "empty MIDI action profile loaded before adding an advanced action",
+        );
         await app.click("#translations-add-empty");
         const card = "#translations-visual-list .translation-rule-card:last-child";
         await eventually(
@@ -759,7 +784,11 @@ export const editors = [
           activate: true,
           createOnly: false,
         });
-        await app.click("#translations-load");
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 1 && state.translations[0]?.id === originalRule.id && state.cardCount === 1,
+          "saved existing action profile reloaded",
+        );
         const card = "#translations-visual-list .translation-rule-card:first-child";
         await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "existing action card rendered");
         await app.eval(`() => {
