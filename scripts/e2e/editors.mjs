@@ -588,7 +588,11 @@ export const editors = [
           activate: true,
           createOnly: false
         });
-        await app.click("#translations-load");
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 0 && state.cardCount === 0,
+          "empty MIDI action profile loaded before button mouse movement setup",
+        );
         await app.click("#translations-add-empty");
         const card = "#translations-visual-list .translation-rule-card:last-child";
         await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"), "new button mouse action modal opened");
@@ -665,7 +669,11 @@ export const editors = [
         await app.click('[data-page="bindings"]');
         await app.click('#bindings-view-actions');
         await app.invoke("save_profile", { profile: { ...original, translations: [], midi_input_mutes: [] }, activate: true, createOnly: false });
-        await app.click("#translations-load");
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 0 && state.cardCount === 0,
+          "empty MIDI action profile loaded before structured editor setup",
+        );
         await app.click("#translations-add-empty");
         // The current editor renders .translation-rule-card (not the legacy
         // .bindings-card class) and intentionally generates rule IDs itself.
@@ -855,7 +863,11 @@ export const editors = [
           activate: true,
           createOnly: false,
         });
-        await app.click("#translations-load");
+        await reloadTranslations(
+          app,
+          state => state.translations.length === 0 && state.cardCount === 0,
+          "empty MIDI action profile loaded before folder setup",
+        );
 
         // Create the folder through the actual folder manager dialog.
         await app.click("#translations-folder-toolbar button");
