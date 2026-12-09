@@ -759,3 +759,109 @@ body[data-theme] #translations-page button.binding-add-button:hover:not(:disable
   font: inherit;
   font-size: 12px;
 }
+
+
+/* Dedicated MIDI Action dialogs mirror the device-binding configuration modal. */
+.translation-editor-modal {
+  width: min(980px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(92vh, 1040px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--control-border-strong, var(--control-border));
+  border-radius: 7px;
+  background: var(--surface-raised, var(--surface));
+  color: var(--text-primary);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .38);
+}
+.translation-editor-modal::backdrop { background: rgba(8, 14, 24, .62); backdrop-filter: blur(2px); }
+.translation-editor-modal-shell { display: flex; flex-direction: column; max-height: min(92vh, 1040px); min-height: 0; }
+.translation-editor-modal-header,
+.translation-editor-modal-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 14px 18px; border-bottom: 1px solid var(--control-border); background: var(--surface-raised, var(--surface));
+}
+.translation-editor-modal-header h2 { margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 750; }
+.translation-editor-modal-header p { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; }
+.translation-modal-close {
+  display: inline-flex; flex: 0 0 30px; width: 30px; height: 30px; align-items: center; justify-content: center;
+  border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-muted);
+  color: var(--text-secondary); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.translation-editor-modal-body { min-height: 0; overflow: auto; padding: 16px 18px; }
+.translation-editor-modal-footer {
+  justify-content: flex-end; border-top: 1px solid var(--control-border); border-bottom: 0;
+  color: var(--text-muted); font-size: 11px;
+}
+.translation-edit-modal .translation-rule-settings-content { gap: 13px; padding: 0; }
+.translation-edit-modal .translation-rule-settings-content h3 { padding-top: 4px; border-top: 1px solid var(--control-border); }
+.translation-create-modal .translations-quickstart-body { max-height: calc(92vh - 84px); overflow: auto; padding: 16px 18px; }
+.translation-create-modal .translation-editor-modal-header { align-items: flex-start; }
+.translation-rule-folder-select {
+  min-width: 118px; max-width: 170px; min-height: 27px; padding: 3px 6px;
+  border: 1px solid var(--control-border); border-radius: 4px; background: var(--control-bg);
+  color: var(--text-secondary); font: inherit; font-size: 10px;
+}
+.translation-folder-toolbar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 38px;
+  padding: 5px 12px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--surface-raised);
+}
+.translation-folder-summary { margin-right: auto; color: var(--text-muted); font-size: 11px; }
+.translation-folder-group {
+  display: grid; gap: 8px; margin-bottom: 10px; padding: 10px;
+  border: 1px solid var(--control-border); border-radius: 5px; background: var(--surface-muted, var(--surface));
+}
+.translation-folder-group > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 27px; cursor: pointer;
+  color: var(--text-primary); font-size: 12px; font-weight: 750; list-style-position: inside;
+}
+.translation-folder-count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 19px;
+  padding: 0 6px; border: 1px solid var(--control-border); border-radius: 10px;
+  background: var(--surface-raised); color: var(--text-secondary); font-size: 10px; font-variant-numeric: tabular-nums;
+}
+.translation-folder-state {
+  margin-left: auto; padding: 2px 7px; border: 1px solid var(--control-border); border-radius: 10px;
+  color: var(--text-muted); background: var(--surface-raised); font-size: 10px; font-weight: 600;
+}
+.translation-folder-group.is-disabled { border-style: dashed; }
+.translation-folder-group.is-disabled .translation-folder-group-body { opacity: .62; }
+.translation-folder-group-body { display: grid; gap: 7px; min-width: 0; }
+.translation-folder-empty { margin: 0; padding: 10px; color: var(--text-muted); font-size: 11px; }
+.translation-folders-list { display: grid; gap: 8px; }
+.translation-folder-manager-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px;
+  padding: 9px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--surface-muted);
+}
+.translation-folder-manager-row > input[type="text"],
+.translation-folder-create-row input {
+  width: 100%; min-width: 0; min-height: 34px; padding: 6px 9px;
+  border: 1px solid var(--control-border); border-radius: 4px; background: var(--control-bg);
+  color: var(--text-primary); font: inherit; font-size: 12px;
+}
+.translation-folder-enabled-toggle {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  color: var(--text-secondary); font-size: 11px; cursor: pointer;
+}
+.translation-folder-enabled-toggle input {
+  width: 16px; height: 16px; min-height: 16px; margin: 0; padding: 0;
+  accent-color: var(--accent-color, var(--text-primary));
+}
+.translation-folder-create-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px;
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--control-border);
+}
+.translation-folder-create-row label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 11px; }
+@media (max-width: 640px) {
+  .translation-editor-modal { width: calc(100vw - 16px); max-height: 96vh; }
+  .translation-editor-modal-shell { max-height: 96vh; }
+  .translation-editor-modal-body, .translation-create-modal .translations-quickstart-body { padding: 12px; }
+  .translation-editor-modal-footer { align-items: flex-start; flex-direction: column; }
+  .translation-folder-manager-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .translation-folder-manager-row > input[type="text"] { grid-column: 1 / -1; }
+  .translation-folder-create-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+.translation-editor-modal:not([open]) { display: none; }
+.translation-editor-modal[open] { display: block; }

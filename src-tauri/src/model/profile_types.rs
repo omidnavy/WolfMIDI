@@ -135,6 +135,9 @@ pub struct Profile {
     pub bindings: Vec<Binding>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub translations: Vec<super::MidiTranslation>,
+    /// Profile-owned folders that organize MIDI translation rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub translation_folders: Vec<super::MidiTranslationFolder>,
     /// Ordered MIDI preprocessing rules for the translation engine only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub midi_modifiers: Vec<super::MidiModifier>,

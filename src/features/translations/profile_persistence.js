@@ -7,6 +7,7 @@ export async function saveTranslationsToProfile({
   translationsText,
   modifiersText,
   inputMutes,
+  translationFolders = [],
   automatic = false,
   targetRevision = 0,
   markSaved = () => {},
@@ -50,6 +51,19 @@ export async function saveTranslationsToProfile({
       if (!Array.isArray(conditionValues) || conditionValues.some(value => !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 16383)) throw new Error(`${item.name}: raw MIDI value condition must use integers from 0 to 16383.`);
       if (condition.mode === "oneOf" && (conditionValues.length < 1 || conditionValues.length > 256 || new Set(conditionValues.map(Number)).size !== conditionValues.length)) throw new Error(`${item.name}: value list must contain 1–256 unique values.`);
       if (condition.mode === "range" && Number(condition.min) > Number(condition.max)) throw new Error(`${item.name}: raw MIDI value range minimum cannot exceed maximum.`);
+      if (item.action?.type === "mouseMove") {
+        const moveMode = item.action.mode ?? "continuous";
+        if (!["continuous", "step", "trigger"].includes(moveMode)) throw new Error(`${item.name}: mouse movement mode must be continuous, step, or trigger.`);
+        if (moveMode === "step" && condition.mode === "any") {
+          throw new Error(`${item.name}: jog / encoder mouse movement needs an exact, oneOf, or range raw MIDI value condition.`);
+        }
+        if (moveMode === "trigger") {
+          const threshold = Number(item.action.threshold ?? 0.5);
+          if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+            throw new Error(`${item.name}: mouse movement trigger threshold must be between 0 and 1.`);
+          }
+        }
+      }
     }
     if (!Array.isArray(inputMutes)) throw new Error("MIDI input filters must be an array.");
     if (inputMutes.length > 256) throw new Error("A profile can contain at most 256 MIDI input mutes.");
@@ -79,6 +93,15 @@ export async function saveTranslationsToProfile({
   const translationsSnapshot = structuredClone(translations);
   const modifiersSnapshot = structuredClone(modifiers);
   const mutesSnapshot = structuredClone(inputMutes);
+  const knownTranslationIds = new Set(translationsSnapshot.map(item => String(item?.id || "")));
+  const assignedTranslationIds = new Set();
+  const foldersSnapshot = (Array.isArray(translationFolders) ? translationFolders : []).map(folder => ({
+    id: String(folder?.id || "").trim(),
+    name: String(folder?.name || "").trim(),
+    enabled: folder?.enabled !== false,
+    translation_ids: [...new Set((Array.isArray(folder?.translation_ids) ? folder.translation_ids : [])
+      .map(String).filter(id => knownTranslationIds.has(id) && !assignedTranslationIds.has(id) && assignedTranslationIds.add(id)))]
+  }));
   const savingProfileName = profileName;
   try {
     await enqueueProfileSave(async () => {
@@ -90,13 +113,14 @@ export async function saveTranslationsToProfile({
         throw new Error(`The active profile is now '${profile.name}', not '${savingProfileName}'. No MIDI data was written to the wrong profile.`);
       }
       profile.translations = translationsSnapshot;
+      profile.translation_folders = foldersSnapshot;
       profile.midi_modifiers = modifiersSnapshot;
       profile.midi_input_mutes = mutesSnapshot;
       await invoke("save_profile", { profile, activate: true, createOnly: false });
     });
     markSaved(targetRevision);
     if (modifierStatus) modifierStatus.textContent = `Saved ${modifiersSnapshot.length} modifiers to ${savingProfileName}.`;
-    report(`${automatic ? "Autosaved" : "Saved"} ${translationsSnapshot.length} MIDI actions, ${mutesSnapshot.length} input filters, and ${modifiersSnapshot.length} modifiers to ${savingProfileName}.`);
+    report(`${automatic ? "Autosaved" : "Saved"} ${translationsSnapshot.length} MIDI actions in ${foldersSnapshot.length} folders, ${mutesSnapshot.length} input filters, and ${modifiersSnapshot.length} modifiers to ${savingProfileName}.`);
     return true;
   } catch (error) {
     report(`${automatic ? "Autosave" : "Save"} failed: ${error}`, true);

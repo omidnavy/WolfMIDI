@@ -97,6 +97,7 @@ pub(crate) fn commit_binding_edits(
             name: "Default".into(),
             bindings: vec![],
             translations: vec![],
+            translation_folders: vec![],
             midi_modifiers: vec![],
             midi_input_mutes: vec![],
             osd_settings: Default::default(),

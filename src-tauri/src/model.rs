@@ -35,6 +35,6 @@ pub use profile_types::{
 };
 pub use translations::{
     AppCondition, KeyHoldMode, KeySequenceStep, KeyStrokeType, MidiDirection, MidiInputMute,
-    MidiTranslation, MidiValueMatch, MouseAxis, MouseButton, TranslationAction, TranslationCurve,
-    TranslationInput, TranslationScope, ValueKeyBand,
+    MidiTranslation, MidiTranslationFolder, MidiValueMatch, MouseAxis, MouseButton, MouseMoveMode,
+    TranslationAction, TranslationCurve, TranslationInput, TranslationScope, ValueKeyBand,
 };

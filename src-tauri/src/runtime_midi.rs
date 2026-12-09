@@ -370,6 +370,7 @@ fn release_translation_action_holds(translation: &model::MidiTranslation, state:
         "sysex",
         "wheel",
         "move",
+        "move-trigger",
         "mouse-click",
     ] {
         values.remove(&format!("{}:{}", translation.id, suffix));
@@ -402,6 +403,16 @@ fn release_translation_holds(translation: &model::MidiTranslation, state: &AppSt
     release_translation_action_holds(translation, state);
 }
 
+fn disabled_folder_translation_ids(
+    folders: &[model::MidiTranslationFolder],
+) -> std::collections::HashSet<&str> {
+    folders
+        .iter()
+        .filter(|folder| !folder.enabled)
+        .flat_map(|folder| folder.translation_ids.iter().map(String::as_str))
+        .collect()
+}
+
 pub(crate) fn release_profile_translation_holds(profile: &model::Profile, state: &AppState) {
     for translation in &profile.translations {
         release_translation_holds(translation, state);
@@ -422,6 +433,7 @@ pub(crate) fn refresh_translation_scope_holds(state: &AppState) {
         return;
     };
     let profile = snapshot.profile();
+    let disabled_translation_ids = disabled_folder_translation_ids(&profile.translation_folders);
 
     let focused = {
         let cached = state
@@ -492,7 +504,10 @@ pub(crate) fn refresh_translation_scope_holds(state: &AppState) {
                 }
             }
         };
-        if !translation.enabled || !matches_scope {
+        if !translation.enabled
+            || disabled_translation_ids.contains(translation.id.as_str())
+            || !matches_scope
+        {
             release_translation_holds(translation, state);
         }
     }
@@ -548,8 +563,9 @@ fn apply_profile_translations(
 ) -> bool {
     use model::{AppCondition, TranslationAction, TranslationScope};
     let focused = translation_focused_application(state);
+    let disabled_translation_ids = disabled_folder_translation_ids(&profile.translation_folders);
     for translation in &profile.translations {
-        if !translation.enabled {
+        if !translation.enabled || disabled_translation_ids.contains(translation.id.as_str()) {
             release_translation_holds(translation, state);
             continue;
         }
@@ -784,21 +800,61 @@ fn apply_profile_translations(
                     }
                 }
             }
-            TranslationAction::MouseMove { axis, scale } => {
-                let previous = state
-                    .translation_last_bands
-                    .lock()
-                    .ok()
-                    .and_then(|mut map| {
-                        map.insert(
-                            format!("{}:move", translation.id),
-                            (value * 1_000_000.0) as usize,
-                        )
-                        .map(|v| v as f32 / 1_000_000.0)
-                    });
-                if let Some(previous) = previous {
-                    let delta = ((value - previous) * *scale).round() as i32;
-                    if delta != 0 && translation_cooldown_allows(translation, state) {
+            TranslationAction::MouseMove {
+                mode,
+                axis,
+                scale,
+                threshold,
+            } => {
+                let delta = if *mode == model::MouseMoveMode::Trigger {
+                    let active = actions::mouse_move_trigger_active(
+                        &translation.value_match,
+                        trigger_value,
+                        *threshold,
+                    );
+                    let should_move = state
+                        .translation_last_bands
+                        .lock()
+                        .ok()
+                        .map(|mut map| {
+                            let key = format!("{}:move-trigger", translation.id);
+                            let was_active = map.get(&key).copied().unwrap_or(0) != 0;
+                            map.insert(key, if active { 1 } else { 0 });
+                            should_trigger_translation_event(
+                                &translation.value_match,
+                                active,
+                                was_active,
+                            )
+                        })
+                        .unwrap_or(false);
+                    if should_move {
+                        actions::calculate_mouse_move_delta(*mode, value, None, *scale)
+                    } else {
+                        None
+                    }
+                } else {
+                    let previous = if *mode == model::MouseMoveMode::Continuous {
+                        state
+                            .translation_last_bands
+                            .lock()
+                            .ok()
+                            .and_then(|mut map| {
+                                map.insert(
+                                    format!("{}:move", translation.id),
+                                    (value * 1_000_000.0) as usize,
+                                )
+                                .map(|v| v as f32 / 1_000_000.0)
+                            })
+                    } else {
+                        if let Ok(mut map) = state.translation_last_bands.lock() {
+                            map.remove(&format!("{}:move", translation.id));
+                        }
+                        None
+                    };
+                    actions::calculate_mouse_move_delta(*mode, value, previous, *scale)
+                };
+                if let Some(delta) = delta {
+                    if translation_cooldown_allows(translation, state) {
                         crate::runtime_helpers::send_mouse_move(*axis, delta);
                     }
                 }
@@ -1889,5 +1945,101 @@ mod tests {
             assert!(!should_trigger_translation_event(&filter, false, true));
             assert!(should_trigger_translation_event(&filter, true, false));
         }
+    }
+}
+
+#[cfg(test)]
+mod translation_folder_activation_tests {
+    use super::*;
+
+    #[test]
+    fn disabled_folders_only_filter_their_assigned_actions() {
+        let folders = vec![
+            model::MidiTranslationFolder {
+                id: "disabled".into(),
+                name: "Disabled".into(),
+                enabled: false,
+                translation_ids: vec!["action-a".into(), "action-b".into()],
+            },
+            model::MidiTranslationFolder {
+                id: "enabled".into(),
+                name: "Enabled".into(),
+                enabled: true,
+                translation_ids: vec!["action-c".into()],
+            },
+        ];
+        let disabled = disabled_folder_translation_ids(&folders);
+        assert!(disabled.contains("action-a"));
+        assert!(disabled.contains("action-b"));
+        assert!(!disabled.contains("action-c"));
+        assert!(!disabled.contains("unfiled-action"));
+    }
+}
+
+#[cfg(test)]
+mod mouse_move_mode_tests {
+    use super::{actions, should_trigger_translation_event};
+    use crate::model::{MidiValueMatch, MouseMoveMode};
+
+    #[test]
+    fn continuous_mode_preserves_proportional_fader_motion_in_both_directions() {
+        assert_eq!(
+            actions::calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, Some(0.25), 120.0),
+            Some(30)
+        );
+        assert_eq!(
+            actions::calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.25, Some(0.5), 120.0),
+            Some(-30)
+        );
+        assert_eq!(
+            actions::calculate_mouse_move_delta(MouseMoveMode::Continuous, 0.5, None, 120.0),
+            None
+        );
+    }
+
+    #[test]
+    fn step_mode_emits_fixed_signed_pixels_for_each_matching_event() {
+        for raw in [0.0, 1.0, 126.0, 127.0] {
+            assert_eq!(
+                actions::calculate_mouse_move_delta(MouseMoveMode::Step, raw, None, 8.0),
+                Some(8)
+            );
+            assert_eq!(
+                actions::calculate_mouse_move_delta(MouseMoveMode::Step, raw, Some(0.9), -8.0),
+                Some(-8)
+            );
+        }
+    }
+
+    #[test]
+    fn trigger_mode_uses_activation_edges_for_continuous_inputs_and_each_discrete_event() {
+        let any = MidiValueMatch::Any;
+        assert!(actions::mouse_move_trigger_active(&any, 0.8, 0.5));
+        assert!(!actions::mouse_move_trigger_active(&any, 0.2, 0.5));
+        assert!(should_trigger_translation_event(&any, true, false));
+        assert!(!should_trigger_translation_event(&any, true, true));
+        assert!(!should_trigger_translation_event(&any, false, true));
+
+        let discrete = MidiValueMatch::OneOf {
+            values: vec![0, 1, 126, 127],
+        };
+        assert!(
+            actions::mouse_move_trigger_active(&discrete, 1.0 / 127.0, 0.5),
+            "a discrete low value must trigger regardless of the continuous threshold"
+        );
+        assert!(should_trigger_translation_event(&discrete, true, false));
+        assert!(should_trigger_translation_event(&discrete, true, true));
+    }
+
+    #[test]
+    fn mouse_move_zero_or_non_finite_scale_emits_no_delta() {
+        assert_eq!(
+            actions::calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, 0.0),
+            None
+        );
+        assert_eq!(
+            actions::calculate_mouse_move_delta(MouseMoveMode::Step, 0.0, None, f32::NAN),
+            None
+        );
     }
 }

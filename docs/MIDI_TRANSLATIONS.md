@@ -2,6 +2,10 @@
 
 MIDI Translations are profile-owned rules that run alongside WolfMIDI's existing audio bindings. They do not replace or change volume, mute, effect, integration, plugin, or soundboard bindings.
 
+Each profile can also organize its MIDI Actions into **Translation Folders**. Folders provide group-level activation without changing each action's own enabled state: disabling a folder temporarily suppresses every assigned action, while each action keeps its individual enabled/disabled setting. Enabling the folder restores only the actions that are individually enabled. Folder activation never affects Unfiled actions or changes execution order. Assign an action to a folder from its card, or leave it in **Unfiled**. Deleting a folder moves its actions back to Unfiled; it never deletes the actions. Folder names, activation state, and assignments are stored inside the profile and are preserved by profile import and export.
+
+Create and edit use separate dialogs so a new-action form cannot be confused with an existing action's editor. Changes to an existing action continue to autosave to the active profile.
+
 ## Input matching
 
 Each rule can match a MIDI device, channel, controller, and message type. Leave device/channel/controller unset to match any value for that field. The event's MIDI value is retained and normalized through the configured input range, deadzone, and curve. For paired CC input, configure the translation against the MSB controller number (0–31); its normalized value automatically uses the full 14-bit range once both halves have been observed. Seven-bit CC values cover 0–127; events with a fourteen-bit value retain the 0–16383 range. Standard paired 14-bit CCs are recognized automatically: controllers 0–31 are the MSB and controllers 32–63 are their matching LSB (for example, CC 7 + CC 39). Once both halves have been received on a channel, the MSB controller event carries the combined 14-bit value. An LSB update refreshes that paired MSB event so translations receive the finer movement even when the hardware sends only the low byte. The original LSB event is also emitted unchanged, and the MSB's ordinary 7-bit value is preserved, so existing 7-bit bindings continue to work.
@@ -189,11 +193,28 @@ The legacy `keyHold` action sends a key-down transition when its normalized inpu
 
 Mouse actions can be driven by any continuous MIDI input, including paired 14-bit CC faders:
 
-- `mousePosition` maps the normalized input directly to the horizontal (`horizontal`) or vertical (`vertical`) coordinate of the Windows virtual desktop. Use two rules/faders for independent X and Y control. The virtual desktop includes secondary monitors and monitors positioned left or above the primary display.
-- `mouseMove` provides relative movement with a configurable scale.
+- `mousePosition` maps the normalized input directly to the horizontal (`horizontal`) or vertical (`vertical`) coordinate of the Windows virtual desktop. This is an absolute destination (0% to 100% of that virtual-desktop axis), not a pixel distance. It is intended for fader-controlled screen positioning. Use two rules/faders for independent X and Y control. The virtual desktop includes secondary monitors and monitors positioned left or above the primary display.
+- `mouseMove` provides relative movement in three modes:
+  - **Continuous** (the default, including for older profiles): a fader's change in normalized position moves the cursor proportionally. `scale` is the total number of pixels travelled across the configured input range. A negative scale reverses direction. Standard 7-bit CC uses 0–127; 14-bit input can use 0–16383.
+  - **Step**: each incoming MIDI event that matches the rule's raw-value condition emits one fixed pixel nudge. `scale` is the signed number of pixels per event: positive moves right/down; negative moves left/up. This mode is intended for jog wheels and encoders. Use a raw-value condition such as `oneOf` with `[0, 1]` for right and `[126, 127]` for left.
+  - **Trigger**: move by a configured fixed pixel offset once when an unfiltered input crosses the activation threshold. Positive `scale` moves right/down; negative moves left/up. The threshold is configurable. With a discrete raw-value condition, every matching message becomes its own trigger. This mode is intended for buttons and one-shot nudges; it does not move on button release when using the default `any` condition.
 - `mouseWheel` provides vertical or horizontal scrolling with a configurable scale.
 - `mouseButton` holds Left, Right, Middle, X1, or X2 while the input remains above its threshold. This can be combined with `mousePosition` rules to drag.
 - `mouseClick` sends a press/release pair on the upward threshold crossing for Left, Right, Middle, X1, or X2.
+
+Button-triggered fixed-offset example (move 48 pixels left when the input activates):
+
+```json
+{
+  "type": "mouseMove",
+  "mode": "trigger",
+  "axis": "horizontal",
+  "scale": -48,
+  "threshold": 0.5
+}
+```
+
+With the default `any` raw-value condition, the nudge occurs once when the value crosses the threshold and rearms when the value falls below it. Use an `exact` or `oneOf` condition when the hardware sends discrete trigger messages; then every matching message nudges the cursor.
 
 Absolute position example:
 
@@ -205,6 +226,33 @@ Absolute position example:
 ```
 
 For a complete X/Y setup, create two translations using different MIDI controllers: one with `axis: "horizontal"`, the other with `axis: "vertical"`. Set each translation's input and output ranges/curves to control the usable screen region. A separate `mouseButton` translation can hold a button during the drag.
+
+Jog-wheel example (for a controller that emits `0` or `1` when turning right and `126` or `127` when turning left):
+
+```json
+[
+  {
+    "id": "jog-right",
+    "name": "Jog right · nudge mouse right",
+    "enabled": true,
+    "input": { "device_id": null, "channel": null, "controller": 48, "message_type": "ControlChange", "direction": "any" },
+    "value_match": { "mode": "oneOf", "values": [0, 1] },
+    "scope": { "mode": "global" },
+    "action": { "type": "mouseMove", "mode": "step", "axis": "horizontal", "scale": 8 }
+  },
+  {
+    "id": "jog-left",
+    "name": "Jog left · nudge mouse left",
+    "enabled": true,
+    "input": { "device_id": null, "channel": null, "controller": 48, "message_type": "ControlChange", "direction": "any" },
+    "value_match": { "mode": "oneOf", "values": [126, 127] },
+    "scope": { "mode": "global" },
+    "action": { "type": "mouseMove", "mode": "step", "axis": "horizontal", "scale": -8 }
+  }
+]
+```
+
+Change controller `48` to the CC number your jog wheel uses. Adjust `8` to set the number of pixels moved by each jog event. These are two separate rules: the raw-value condition chooses direction, and the signed scale chooses the distance.
 
 
 ### Shared mouse-button holds

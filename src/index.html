@@ -203,27 +203,28 @@
                   <p>Each row is one action for an incoming MIDI signal. Matching rules run in order; one signal can trigger several actions.</p>
                 </div>
                 <div class="translations-rules-actions">
-                  <button id="translations-builder-open" type="button" class="binding-add-button" aria-controls="translations-quickstart" aria-expanded="false">＋ Add MIDI action</button><button id="translations-add-empty" type="button" class="secondary-action">Advanced rule</button>
+                  <button id="translations-builder-open" type="button" class="binding-add-button" aria-controls="translations-quickstart" aria-haspopup="dialog" aria-expanded="false">＋ Add MIDI action</button><button id="translations-add-empty" type="button" class="secondary-action">Advanced rule</button>
                 </div>
                 <div class="translation-list-filters">
                   <label for="translations-filter">Search rules<input id="translations-filter" type="search" placeholder="Name, device, action, application…" autocomplete="off"></label>
                   <label for="translations-enabled-filter">Show<select id="translations-enabled-filter"><option value="all">All rules</option><option value="enabled">Enabled only</option><option value="disabled">Disabled only</option></select></label>
                 </div>
               </div>
+              <div id="translations-folder-toolbar" class="translation-folder-toolbar" aria-label="Translation folders"></div>
               <div id="translations-visual-list" class="translation-rule-list"></div>
             </section>
 
-            <details id="translations-quickstart" class="translations-quickstart">
-              <summary class="translations-quickstart-summary">
-                <span class="translations-quickstart-summary-icon" aria-hidden="true">＋</span>
-                <span><strong>Create a MIDI action</strong><small>Learn a control, choose matching values, then select an action.</small></span>
-                <span class="translations-quickstart-summary-caret" aria-hidden="true">⌄</span>
-              </summary>
-              <div class="translations-quickstart-body">
+            <dialog id="translations-quickstart" class="translations-quickstart translation-editor-modal translation-create-modal" aria-label="Create a MIDI action" data-i18n-aria-label="translations.createDialog.label">
+              <div class="translation-editor-modal-shell">
+                <div class="translation-editor-modal-header">
+                  <div><h2 data-i18n="translations.createDialog.title">Create a MIDI action</h2><p data-i18n="translations.createDialog.description">Configure a new rule. Existing actions remain untouched until you add it.</p></div>
+                  <button id="translations-quick-close" type="button" class="translation-modal-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
+                </div>
+                <div class="translations-quickstart-body">
               <div class="translations-section-heading">
                 <div>
                   <span class="translations-eyebrow">QUICK SETUP</span>
-                  <h2 id="translations-quickstart-title">Create a MIDI action</h2>
+                  <h2 id="translations-quickstart-title">Configure the signal and action</h2>
                   <p>Choose the signal, decide which value should trigger it, then choose what WolfMIDI should do. Example: learn CC 48, add values <strong>0, 1 → LEFT</strong>, then <strong>126, 127 → RIGHT</strong>. Every matching MIDI message triggers, even when its value repeats. Without MIDI Learn, the rule listens to that signal from any input device.</p>
                 </div>
                 
@@ -282,8 +283,29 @@
                   <button id="translations-quick-add" type="button" class="binding-add-button translations-primary-button">Add MIDI action</button>
                 </div>
               </div>
-            </div>
-            </details>
+              </div>
+              </div>
+            </dialog>
+
+            <dialog id="translations-folders-dialog" class="translation-editor-modal translation-folders-modal" aria-label="Manage translation folders" data-i18n-aria-label="translations.folders.dialogTitle">
+              <div class="translation-editor-modal-shell">
+                <div class="translation-editor-modal-header">
+                  <div><h2 data-i18n="translations.folders.dialogTitle">Manage translation folders</h2><p data-i18n="translations.folders.dialogDescription">Folders organize actions within this profile. Deleting a folder keeps its actions and moves them to Unfiled.</p></div>
+                  <button id="translations-folders-close" type="button" class="translation-modal-close" aria-label="Close">×</button>
+                </div>
+                <div class="translation-editor-modal-body">
+                  <div id="translations-folders-list" class="translation-folders-list"></div>
+                  <div class="translation-folder-create-row">
+                    <label for="translations-folder-new-name"><span data-i18n="translations.folders.newFolderName">New folder name</span><input id="translations-folder-new-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. Cubase" data-i18n-placeholder="translations.folders.folderNamePlaceholder"></label>
+                    <button id="translations-folder-create" type="button" class="binding-add-button" data-i18n="translations.folders.create">Create folder</button>
+                  </div>
+                </div>
+                <div class="translation-editor-modal-footer">
+                  <span data-i18n="translations.folders.saveNote">Folder changes are saved automatically with this profile.</span>
+                  <button id="translations-folders-done" type="button" class="binding-add-button" data-i18n="translations.common.done">Done</button>
+                </div>
+              </div>
+            </dialog>
 
             <details class="translations-secondary-section">
               <summary>Examples and advanced tools</summary>

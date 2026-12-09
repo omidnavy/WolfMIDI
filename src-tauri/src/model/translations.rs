@@ -1,6 +1,28 @@
 use super::midi_types::{MidiEvent, MidiMessageType};
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct MidiTranslationFolder {
+    pub id: String,
+    pub name: String,
+    /// Folder-level activation is independent of each action's own enabled flag.
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub translation_ids: Vec<String>,
+}
+
+impl Default for MidiTranslationFolder {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            enabled: true,
+            translation_ids: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct MidiTranslation {
@@ -322,8 +344,15 @@ pub enum TranslationAction {
         scale: f32,
     },
     MouseMove {
+        /// Continuous follows fader deltas; Step nudges on every matching MIDI event;
+        /// Trigger nudges once when an unfiltered input crosses its activation threshold.
+        #[serde(default)]
+        mode: MouseMoveMode,
         axis: MouseAxis,
         scale: f32,
+        /// Used only by Trigger mode. Older profiles retain the 0.5 default.
+        #[serde(default = "default_mouse_move_trigger_threshold")]
+        threshold: f32,
     },
     /// Maps the normalized input directly to the virtual desktop X/Y coordinate.
     MousePosition {
@@ -456,6 +485,19 @@ pub enum MouseAxis {
     Vertical,
     Horizontal,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MouseMoveMode {
+    #[default]
+    Continuous,
+    Step,
+    Trigger,
+}
+
+const fn default_mouse_move_trigger_threshold() -> f32 {
+    0.5
+}
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum MouseButton {
@@ -564,6 +606,19 @@ impl MidiTranslation {
                 {
                     return fail("value bands must contain 1–128 valid ranges within 0–1 and non-empty key lists.");
                 }
+            }
+            TranslationAction::MouseMove {
+                mode: MouseMoveMode::Step,
+                ..
+            } if self.value_match.is_any() => {
+                return fail("step mouse movement requires a raw MIDI value condition such as exact, oneOf, or range.");
+            }
+            TranslationAction::MouseMove {
+                mode: MouseMoveMode::Trigger,
+                threshold,
+                ..
+            } if !valid_threshold(*threshold) => {
+                return fail("mouse movement trigger threshold must be between 0 and 1.");
             }
             TranslationAction::MouseWheel { scale, .. }
             | TranslationAction::MouseMove { scale, .. }
@@ -744,6 +799,29 @@ mod tests {
             msg_type: MidiMessageType::ControlChange,
         }
     }
+    #[test]
+    fn legacy_translation_folders_default_to_enabled_and_preserve_explicit_state() {
+        let legacy: MidiTranslationFolder = serde_json::from_value(serde_json::json!({
+            "id": "legacy-folder",
+            "name": "Legacy"
+        }))
+        .expect("legacy folder should deserialize");
+        assert!(legacy.enabled, "folders from older profiles stay enabled");
+
+        let disabled: MidiTranslationFolder = serde_json::from_value(serde_json::json!({
+            "id": "disabled-folder",
+            "name": "Disabled",
+            "enabled": false,
+            "translation_ids": ["one", "two"]
+        }))
+        .expect("disabled folder should deserialize");
+        assert!(!disabled.enabled);
+        let encoded = serde_json::to_value(&disabled).expect("serialize folder state");
+        let decoded: MidiTranslationFolder =
+            serde_json::from_value(encoded).expect("round-trip folder state");
+        assert_eq!(decoded, disabled);
+    }
+
     #[test]
     fn legacy_translation_json_defaults_cooldown_to_disabled() {
         let mut json = serde_json::to_value(MidiTranslation::default())
@@ -1158,5 +1236,84 @@ mod tests {
         assert!(!MidiDirection::Decrease.matches(Some(64), 64));
         assert!(!MidiDirection::Change.matches(Some(64), 64));
         assert!(MidiDirection::Change.matches(Some(64), 63));
+    }
+
+    #[test]
+    fn legacy_mouse_move_json_defaults_to_continuous_mode() {
+        let action: TranslationAction = serde_json::from_value(serde_json::json!({
+            "type": "mouseMove",
+            "axis": "horizontal",
+            "scale": 120.0
+        }))
+        .expect("legacy mouseMove action should deserialize");
+        assert_eq!(
+            action,
+            TranslationAction::MouseMove {
+                mode: MouseMoveMode::Continuous,
+                axis: MouseAxis::Horizontal,
+                scale: 120.0,
+                threshold: 0.5
+            }
+        );
+    }
+
+    #[test]
+    fn trigger_mouse_move_uses_a_valid_threshold_and_round_trips() {
+        let mut translation = MidiTranslation::default();
+        translation.id = "button-nudge".into();
+        translation.name = "Button mouse nudge".into();
+        translation.action = TranslationAction::MouseMove {
+            mode: MouseMoveMode::Trigger,
+            axis: MouseAxis::Horizontal,
+            scale: -64.0,
+            threshold: 0.75,
+        };
+        assert!(translation.validate().is_ok());
+
+        let serialized = serde_json::to_value(&translation).expect("serialize trigger mouse move");
+        assert_eq!(serialized["action"]["mode"], "trigger");
+        assert_eq!(serialized["action"]["scale"], -64.0);
+        assert_eq!(serialized["action"]["threshold"], 0.75);
+        let decoded: MidiTranslation =
+            serde_json::from_value(serialized).expect("deserialize trigger mouse move");
+        assert_eq!(decoded, translation);
+
+        if let TranslationAction::MouseMove { threshold, .. } = &mut translation.action {
+            *threshold = 1.1;
+        }
+        assert!(translation
+            .validate()
+            .unwrap_err()
+            .contains("trigger threshold"));
+    }
+
+    #[test]
+    fn step_mouse_move_requires_a_raw_value_condition() {
+        let mut translation = MidiTranslation::default();
+        translation.id = "jog-step".into();
+        translation.name = "Jog wheel left nudge".into();
+        translation.action = TranslationAction::MouseMove {
+            mode: MouseMoveMode::Step,
+            axis: MouseAxis::Horizontal,
+            scale: -8.0,
+            threshold: 0.5,
+        };
+
+        let error = translation
+            .validate()
+            .expect_err("step mode must not consume every fader event");
+        assert!(error.contains("raw MIDI value condition"));
+
+        translation.value_match = MidiValueMatch::OneOf {
+            values: vec![126, 127],
+        };
+        assert!(translation.validate().is_ok());
+
+        let serialized = serde_json::to_value(&translation).expect("serialize step mouse action");
+        assert_eq!(serialized["action"]["mode"], "step");
+        assert_eq!(serialized["action"]["scale"], -8.0);
+        let decoded: MidiTranslation =
+            serde_json::from_value(serialized).expect("deserialize step mouse action");
+        assert_eq!(decoded, translation);
     }
 }

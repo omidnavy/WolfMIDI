@@ -7,6 +7,38 @@ use crate::run_logger;
 use crate::AppState;
 use tauri::{AppHandle, Emitter};
 
+/// Convert the normalized MIDI event into a signed relative cursor movement.
+/// A discrete raw-value filter triggers on every matching message. For unfiltered
+/// inputs, require the normalized value to cross the configured activation threshold.
+pub(super) fn mouse_move_trigger_active(
+    value_match: &model::MidiValueMatch,
+    trigger_value: f32,
+    threshold: f32,
+) -> bool {
+    !value_match.is_any() || trigger_value >= threshold.clamp(0.0, 1.0)
+}
+
+pub(super) fn calculate_mouse_move_delta(
+    mode: model::MouseMoveMode,
+    current: f32,
+    previous: Option<f32>,
+    scale: f32,
+) -> Option<i32> {
+    if !scale.is_finite() {
+        return None;
+    }
+    let raw_delta = match mode {
+        model::MouseMoveMode::Continuous => (current - previous?) * scale,
+        model::MouseMoveMode::Step | model::MouseMoveMode::Trigger => scale,
+    };
+    let rounded = raw_delta.round();
+    if !rounded.is_finite() || rounded == 0.0 {
+        None
+    } else {
+        Some(rounded as i32)
+    }
+}
+
 fn emit_button_feedback(
     state: &AppState,
     app: &AppHandle,

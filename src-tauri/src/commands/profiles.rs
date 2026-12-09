@@ -133,6 +133,49 @@ fn set_active_profile_state(
     Ok(())
 }
 
+fn validate_translation_folders(profile: &Profile) -> Result<(), String> {
+    if profile.translation_folders.len() > 128 {
+        return Err("A profile can contain at most 128 translation folders.".into());
+    }
+    let translation_ids: std::collections::HashSet<&str> = profile
+        .translations
+        .iter()
+        .map(|translation| translation.id.trim())
+        .collect();
+    let mut folder_ids = std::collections::HashSet::new();
+    let mut folder_names = std::collections::HashSet::new();
+    let mut assigned_translation_ids = std::collections::HashSet::new();
+    for folder in &profile.translation_folders {
+        let id = folder.id.trim();
+        let name = folder.name.trim();
+        if id.is_empty() || name.is_empty() {
+            return Err("Every translation folder needs a non-empty ID and name.".into());
+        }
+        if !folder_ids.insert(id) {
+            return Err(format!("Duplicate translation folder ID '{}'.", id));
+        }
+        if !folder_names.insert(name.to_lowercase()) {
+            return Err(format!("Duplicate translation folder name '{}'.", name));
+        }
+        for translation_id in &folder.translation_ids {
+            let translation_id = translation_id.trim();
+            if !translation_ids.contains(translation_id) {
+                return Err(format!(
+                    "Translation folder '{}' references missing action '{}'.",
+                    name, translation_id
+                ));
+            }
+            if !assigned_translation_ids.insert(translation_id) {
+                return Err(format!(
+                    "MIDI action '{}' cannot belong to more than one folder.",
+                    translation_id
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn list_profiles(state: State<AppState>) -> Result<Vec<ProfileSummary>, String> {
     state
@@ -194,6 +237,7 @@ pub fn save_profile(
     create_only: Option<bool>,
 ) -> Result<(), String> {
     profile.normalize_bindings();
+    validate_translation_folders(&profile)?;
     let mut translation_ids = std::collections::HashSet::with_capacity(profile.translations.len());
     for translation in &profile.translations {
         translation.validate()?;
@@ -402,6 +446,7 @@ pub fn import_profile_from_file() -> Result<Option<Profile>, String> {
     }
 
     profile.normalize_bindings();
+    validate_translation_folders(&profile)?;
     let mut translation_ids = std::collections::HashSet::with_capacity(profile.translations.len());
     for translation in &profile.translations {
         translation.validate()?;

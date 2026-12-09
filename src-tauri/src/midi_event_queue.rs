@@ -332,6 +332,7 @@ mod tests {
         let profile = crate::model::Profile {
             name: "test".into(),
             bindings: Vec::new(),
+            translation_folders: Vec::new(),
             translations: vec![crate::model::MidiTranslation {
                 id: "cc48-left-values".into(),
                 name: "CC 48 low values".into(),

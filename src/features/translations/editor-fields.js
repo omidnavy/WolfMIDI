@@ -6,7 +6,7 @@ export const ACTION_FIELDS = {
   keySequence: [["steps", "Sequence steps", "keySequence"]],
   valueKeyBands: [["bands", "Value bands", "valueBands"]],
   mouseWheel: [["axis", "Axis", "axis"], ["scale", "Sensitivity", "number"]],
-  mouseMove: [["axis", "Axis", "axis"], ["scale", "Sensitivity", "number"]],
+  mouseMove: [["mode", "Movement mode", "mouseMoveMode"], ["axis", "Axis", "axis"], ["scale", "Sensitivity", "number"]],
   mousePosition: [["axis", "Axis", "axis"]],
   mouseButton: [["button", "Mouse button", "mouseButton"], ["threshold", "Hold threshold (0–1)", "number"]],
   mouseClick: [["button", "Mouse button", "mouseButton"], ["threshold", "Click threshold (0–1)", "number"]],
@@ -23,8 +23,31 @@ export const ACTION_FIELDS = {
 };
 export const ACTION_TYPES = Object.keys(ACTION_FIELDS);
 
+const MOUSE_MOVE_SCALE_DEFAULTS = { continuous: 120, step: 8, trigger: 40 };
+
+export function updateMouseMoveMode(action, mode) {
+  const previousMode = action.mode || "continuous";
+  if (action.scale == null || Number(action.scale) === MOUSE_MOVE_SCALE_DEFAULTS[previousMode]) {
+    action.scale = MOUSE_MOVE_SCALE_DEFAULTS[mode] ?? MOUSE_MOVE_SCALE_DEFAULTS.continuous;
+  }
+  action.mode = mode;
+}
+
 export function getActionEditorFields(action) {
   const fields = ACTION_FIELDS[action?.type] || [];
+  if (action?.type === "mouseMove") {
+    const visible = fields.map(([key, label, type]) => key === "scale"
+      ? [key, action.mode === "step"
+        ? "Pixels per matching MIDI event (+ right/down, − left/up)"
+        : action.mode === "trigger"
+          ? "Pixels per activation (+ right/down, − left/up)"
+          : "Sensitivity (pixels over full fader travel)", type]
+      : [key, label, type]);
+    if (action.mode === "trigger") {
+      visible.push(["threshold", "Trigger threshold (0–1)", "number"]);
+    }
+    return visible;
+  }
   if (action?.type !== "keyChord") return fields;
   const visible = fields.slice(0, 2);
   if (action.stroke_type === "hold") {
@@ -50,7 +73,30 @@ export function createEditorFieldFactory({ invoke, report }) {
     wrapper.style.cssText = "display:grid;gap:4px;min-width:150px;flex:1";
     const caption = document.createElement("span"); caption.textContent = labelText; wrapper.append(caption);
     let control;
-    if (type === "keyStrokeType" || type === "keyHoldMode") {
+    if (type === "mouseMoveMode") {
+      control = document.createElement("select");
+      control.dataset.role = "mouse-move-mode";
+      for (const [optionValue, optionLabel] of [
+        ["continuous", "Fader — proportional movement"],
+        ["step", "Jog wheel / encoder — pixels per matching MIDI event"],
+        ["trigger", "Button / trigger — one nudge on activation"]
+      ]) {
+        const option = document.createElement("option");
+        option.value = optionValue;
+        option.textContent = optionLabel;
+        control.append(option);
+      }
+      control.value = value || "continuous";
+      control.addEventListener("change", () => onValue(control.value));
+      const help = document.createElement("small");
+      help.className = "translation-field-help";
+      help.textContent = control.value === "step"
+        ? "Jog / encoder: move a fixed number of pixels for every matching MIDI message. Use raw values 0, 1 for right and 126, 127 for left."
+        : control.value === "trigger"
+          ? "Button / trigger: with Any value, move once when the normalized value crosses the threshold and rearm below it. With an exact/list/range filter, the threshold is ignored and every matching MIDI message nudges the cursor."
+          : "Fader: follow changes in normalized value. Sensitivity is the total distance across the configured input range, not a 0–127 pixel limit.";
+      wrapper.append(control, help);
+    } else if (type === "keyStrokeType" || type === "keyHoldMode") {
       control = document.createElement("select");
       const options = type === "keyStrokeType"
         ? [["stroke", "Stroke — press and release"], ["down", "Down — press and keep held"], ["up", "Up — release the key"], ["hold", "Hold — choose a release mode"]]
@@ -207,7 +253,8 @@ export function createEditorFieldFactory({ invoke, report }) {
     }
     if (control instanceof HTMLInputElement && control.type === "number") {
       const label = labelText.toLowerCase();
-      if (label.includes("input min") || label.includes("input max")) { control.min = "0"; control.max = "16383"; control.step = "1"; }
+      if (label.includes("pixels per matching midi event") || label.includes("pixels per activation") || label.includes("sensitivity (pixels over full fader travel)")) { control.min = "-100000"; control.max = "100000"; control.step = "1"; }
+      else if (label.includes("input min") || label.includes("input max")) { control.min = "0"; control.max = "16383"; control.step = "1"; }
       else if (label.includes("channel")) { control.min = "0"; control.max = "15"; control.step = "1"; }
       else if (label.includes("controller") || label.includes("program") || label.includes("note number") || label.includes("output cc")) { control.min = "0"; control.max = "127"; control.step = "1"; }
       else if (label.includes("threshold") || label.includes("output min") || label.includes("output max") || label.includes("deadzone") || label.includes("minimum (0–1)") || label.includes("maximum (0–1)")) { control.min = "0"; control.max = "1"; control.step = "0.01"; }
