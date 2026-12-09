@@ -742,7 +742,7 @@ export const editors = [
         assert.equal(await app.eval("document.querySelectorAll('.translation-structured-row').length"), 1);
         const profileBeforeModalSave = await app.invoke("get_active_profile");
         assert.equal(
-          profileBeforeModalSave?.translations?.some(t => t.id === generatedRuleId),
+          (profileBeforeModalSave?.translations ?? []).some(t => t.id === generatedRuleId),
           false,
           "editing a new action in its modal must not autosave it",
         );
