@@ -53,9 +53,15 @@ export async function saveTranslationsToProfile({
       if (condition.mode === "range" && Number(condition.min) > Number(condition.max)) throw new Error(`${item.name}: raw MIDI value range minimum cannot exceed maximum.`);
       if (item.action?.type === "mouseMove") {
         const moveMode = item.action.mode ?? "continuous";
-        if (!["continuous", "step"].includes(moveMode)) throw new Error(`${item.name}: mouse movement mode must be continuous or step.`);
+        if (!["continuous", "step", "trigger"].includes(moveMode)) throw new Error(`${item.name}: mouse movement mode must be continuous, step, or trigger.`);
         if (moveMode === "step" && condition.mode === "any") {
           throw new Error(`${item.name}: jog / encoder mouse movement needs an exact, oneOf, or range raw MIDI value condition.`);
+        }
+        if (moveMode === "trigger") {
+          const threshold = Number(item.action.threshold ?? 0.5);
+          if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+            throw new Error(`${item.name}: mouse movement trigger threshold must be between 0 and 1.`);
+          }
         }
       }
     }
