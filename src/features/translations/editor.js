@@ -211,7 +211,7 @@ const openQuickBuilder = initializeQuickBuilderDialog({
   documentRef: document,
 });
 
-loadButton?.addEventListener("click", () => { void loadProfile(); });
+loadButton?.addEventListener("click", () => { void loadProfile({ forceReload: true }); });
 initializeManualMidiSave({
   button: saveButton,
   autosave,
