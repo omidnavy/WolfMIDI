@@ -367,7 +367,7 @@ export const editors = [
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
           "existing action edit modal opened",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const label = [...card.querySelectorAll("label")].find(item =>
             item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
@@ -376,7 +376,12 @@ export const editors = [
           if (!input) throw new Error("Existing action name field is missing");
           input.value = "Unsaved replacement name";
           input.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
+        assert.equal(
+          await app.query("#translations-json", `JSON.parse(e.value).find(item => item.id === ${JSON.stringify(existingRule.id)})?.name`),
+          "Unsaved replacement name",
+          "the edited name must reach the in-memory draft before Cancel",
+        );
         const beforeCancel = await app.invoke("get_active_profile");
         assert.equal(
           beforeCancel?.translations?.find(item => item.id === existingRule.id)?.name,
@@ -402,7 +407,7 @@ export const editors = [
           () => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"),
           "existing action reopened for explicit Save",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const label = [...card.querySelectorAll("label")].find(item =>
             item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
@@ -411,7 +416,12 @@ export const editors = [
           if (!input) throw new Error("Existing action name field is missing");
           input.value = "Saved action name";
           input.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
+        assert.equal(
+          await app.query("#translations-json", `JSON.parse(e.value).find(item => item.id === ${JSON.stringify(existingRule.id)})?.name`),
+          "Saved action name",
+          "the edited name must reach the in-memory draft before Save",
+        );
         await app.click(`${card} [data-role="translation-modal-save"]`);
         await eventually(async () => {
           const profile = await app.invoke("get_active_profile");
@@ -482,25 +492,25 @@ export const editors = [
           "new jog wheel action modal opened",
         );
         const ruleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const action = card?.querySelector('[data-role="translation-action-type"]');
           if (!action) throw new Error("Action type selector is missing");
           action.value = "mouseMove";
           action.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(() => app.shown(`${card} [data-role="mouse-move-mode"]`), "mouse movement mode selector shown");
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const mode = card?.querySelector('[data-role="mouse-move-mode"]');
           mode.value = "step";
           mode.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(
           () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per matching MIDI event"))?.querySelector("input")?.value) === 8'),
           "step mode uses a safe 8-pixel default",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const conditionLabel = [...card.querySelectorAll("label")].find(label =>
             label.textContent.includes("Match incoming raw MIDI value")
@@ -509,12 +519,12 @@ export const editors = [
           if (!condition) throw new Error("Raw MIDI value condition selector is missing");
           condition.value = "oneOf";
           condition.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(
           () => app.query(card, 'Boolean([...e.querySelectorAll("input")].some(input => input.placeholder === "0, 1, 126, 127"))'),
           "raw MIDI value list field shown",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const values = [...card.querySelectorAll("input")].find(input => input.placeholder === "0, 1, 126, 127");
           if (!values) throw new Error("Raw MIDI value list field is missing");
@@ -527,25 +537,25 @@ export const editors = [
           if (!scale) throw new Error("Step pixel amount field is missing");
           scale.value = "-8";
           scale.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
-        await app.eval(`() => {
+        })()`);
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const mode = card?.querySelector('[data-role="mouse-move-mode"]');
           if (!mode) throw new Error("Mouse movement mode selector is missing");
           mode.value = "trigger";
           mode.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(
           () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per activation"))?.querySelector("input")?.value) === -8'),
           "custom signed movement amount is preserved when switching modes",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const mode = card?.querySelector('[data-role="mouse-move-mode"]');
           if (!mode) throw new Error("Mouse movement mode selector is missing");
           mode.value = "step";
           mode.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(
           () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per matching MIDI event"))?.querySelector("input")?.value) === -8'),
           "custom signed movement amount remains unchanged when returning to jog mode",
@@ -597,24 +607,24 @@ export const editors = [
         const card = "#translations-visual-list .translation-rule-card:last-child";
         await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"), "new button mouse action modal opened");
         const ruleId = await app.query("#translations-json", "JSON.parse(e.value).at(-1).id");
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const action = card?.querySelector('[data-role="translation-action-type"]');
           if (!action) throw new Error("Action type selector is missing");
           action.value = "mouseMove";
           action.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(
           () => app.shown(`${card} [data-role="mouse-move-mode"]`),
           "relative mouse movement mode selector shown",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const mode = card?.querySelector('[data-role="mouse-move-mode"]');
           if (!mode) throw new Error("Mouse movement mode selector is missing");
           mode.value = "trigger";
           mode.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await eventually(
           () => app.query(card, 'Boolean([...e.querySelectorAll("label")].some(label => label.textContent.includes("Pixels per activation")) && [...e.querySelectorAll("label")].some(label => label.textContent.includes("Trigger threshold")))'),
           "button-trigger pixel and threshold fields shown",
@@ -623,7 +633,7 @@ export const editors = [
           () => app.query(card, 'Number([...e.querySelectorAll("label")].find(label => label.textContent.includes("Pixels per activation"))?.querySelector("input")?.value) === 40'),
           "trigger mode uses a safe 40-pixel default",
         );
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const findNumber = text => [...card.querySelectorAll("label")]
             .find(label => label.textContent.includes(text))
@@ -635,7 +645,7 @@ export const editors = [
           pixels.dispatchEvent(new Event("change", { bubbles: true }));
           threshold.value = "0.7";
           threshold.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         await app.click(`${card} [data-role="translation-modal-save"]`);
         await eventually(async () => {
           const profile = await app.invoke("get_active_profile");
@@ -799,14 +809,14 @@ export const editors = [
         );
         const card = "#translations-visual-list .translation-rule-card:first-child";
         await eventually(() => app.query(card, "Boolean(e && e.isConnected)"), "existing action card rendered");
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const edit = [...card.querySelectorAll("button")].find(button => button.textContent.trim() === "Edit");
           if (!edit) throw new Error("Edit button is missing");
           edit.click();
-        }`);
+        })()`);
         await eventually(() => app.query(`${card} dialog.translation-edit-modal`, "Boolean(e && e.open)"), "existing action modal opened");
-        await app.eval(`() => {
+        await app.eval(`(() => {
           const card = document.querySelector(${JSON.stringify(card)});
           const label = [...card.querySelectorAll("label")].find(item =>
             item.querySelector(":scope > span")?.textContent.trim() === "Rule name"
@@ -815,7 +825,7 @@ export const editors = [
           if (!input) throw new Error("Rule name field is missing");
           input.value = "This edit must be discarded";
           input.dispatchEvent(new Event("change", { bubbles: true }));
-        }`);
+        })()`);
         const beforeCancel = await app.invoke("get_active_profile");
         assert.equal(beforeCancel?.translations?.[0]?.name, "Original action name",
           "modal edits must not reach the active profile before Save");
