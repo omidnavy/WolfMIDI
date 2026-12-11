@@ -618,9 +618,11 @@ pub fn start_midi_device_routes(
     if let Ok(mut queue) = state.midi_event_queue.lock() {
         queue.discard_devices(&affected);
     }
+    // A retry for a busy port must not clear state on already connected routes.
+    let connections_changed = force.unwrap_or(false) || before != connected_routes;
     drop(midi);
     drop(profile_guard);
-    if let Some(profile) = candidate.as_ref() {
+    if let Some(profile) = candidate.as_ref().filter(|_| connections_changed) {
         if let Ok(mut values) = state.binding_state.lock() {
             values.clear();
         }

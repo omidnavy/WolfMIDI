@@ -331,8 +331,7 @@ export function createConnect({
       const first = routes.find((route) => route.enabled !== false) || routes[0] || {};
       if (elements.midiSelect) elements.midiSelect.value = first.inputDeviceId || "";
       if (elements.midiOutputSelect) elements.midiOutputSelect.value = first.outputDeviceId || "";
-      await applyRoutes(routes, { source: "auto", auto: true });
-      return { connected: true };
+      return await applyRoutes(routes, { source: "auto", auto: true });
     } catch (error) {
       setConnectedState("", "", "", "");
       if (elements.midiStatus) {
@@ -416,8 +415,8 @@ export function createConnect({
 
     try {
       const routes = routesFromResolvedPreferences(resolvedRoutes);
-      await applyRoutes(routes, { source: "profile", auto: true, fromProfile: true });
-      return { handled: true, connected: true };
+      const result = await applyRoutes(routes, { source: "profile", auto: true, fromProfile: true });
+      return { ...result, handled: true };
     } catch (error) {
       if (elements.midiStatus) elements.midiStatus.textContent = t("midi.connectFailed", { message: error });
       renderDeviceDropdowns();
