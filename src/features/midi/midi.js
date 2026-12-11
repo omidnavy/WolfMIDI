@@ -104,6 +104,7 @@ export function createMidiFeature({
 
   const connection = {
     suspendProfileAutoReconnect: false,
+    waitingForStartupDevice: false,
     applyInFlight: false,
     queuedApply: null,
     connectedInputId: "",
@@ -296,6 +297,7 @@ export function createMidiFeature({
       MIDI_AVAILABILITY_CONNECTED_INTERVAL_MS,
       MIDI_AVAILABILITY_DISCONNECTED_INTERVAL_MS,
       applyRoutes,
+      autoSelectStartupDevice: (snapshot) => midiActions.autoSelectStartupDevice(snapshot),
       connection,
       elements,
       canReconcileMidi: () => canReconcileMidi() && !learning.session?.active,
@@ -337,6 +339,7 @@ export function createMidiFeature({
     startLearnBinding,
     loadMidiDevicesWithRetry,
     attemptAutoConnect,
+    autoSelectStartupDevice,
     syncToProfileDevice,
   } = createConnect({
     LEARN_POLL_MS,
