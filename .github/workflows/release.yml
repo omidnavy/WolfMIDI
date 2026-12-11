@@ -87,7 +87,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Tauri CLI is unavailable." }
 
       - name: Build Windows NSIS installer
-        working-directory: src-tauri
+        # Run from the repository root, matching CI and the configured build-command paths.
         run: cargo tauri build --bundles nsis
 
       - name: Prepare release installer and checksum
