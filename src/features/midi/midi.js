@@ -291,6 +291,8 @@ export function createMidiFeature({
     t,
   });
 
+  let midiActions;
+
   const { checkAvailabilityLoop, startAvailabilityMonitor, startAutoRefresh, stopAutoRefresh } =
     createAvailability({
       MIDI_AUTO_REFRESH_INTERVAL_MS,
@@ -332,7 +334,7 @@ export function createMidiFeature({
       t,
     });
 
-  const {
+  midiActions = createConnect({
     refreshMidiDevices,
     connectSelected,
     disconnect,
