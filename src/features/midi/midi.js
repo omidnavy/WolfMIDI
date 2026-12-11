@@ -335,15 +335,6 @@ export function createMidiFeature({
     });
 
   midiActions = createConnect({
-    refreshMidiDevices,
-    connectSelected,
-    disconnect,
-    startLearnBinding,
-    loadMidiDevicesWithRetry,
-    attemptAutoConnect,
-    autoSelectStartupDevice,
-    syncToProfileDevice,
-  } = createConnect({
     LEARN_POLL_MS,
     addBindingFromLearn,
     applyRoutes,
@@ -377,6 +368,17 @@ export function createMidiFeature({
     t,
     unresolvedRouteStatus,
   });
+
+  const {
+    refreshMidiDevices,
+    connectSelected,
+    disconnect,
+    startLearnBinding,
+    loadMidiDevicesWithRetry,
+    attemptAutoConnect,
+    autoSelectStartupDevice,
+    syncToProfileDevice,
+  } = midiActions;
 
   function dispose() {
     discovery.disposed = true;
