@@ -6,7 +6,7 @@ impl MidiManager {
         routes: &[MidiDeviceRoute],
         on_event: Arc<dyn Fn(MidiEvent) + Send + Sync + 'static>,
         force_reconnect: bool,
-    ) -> Result<()> {
+    ) -> Result<HashMap<String, String>> {
         let mut next_routes = Vec::new();
         let mut seen_inputs = std::collections::HashSet::new();
         for route in routes {
