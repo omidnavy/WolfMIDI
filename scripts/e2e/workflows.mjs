@@ -39,6 +39,7 @@ export const workflows = [
           },
         });
         try {
+          await feature.refreshMidiDevices({ force: true, reason: "e2e_initial_inventory" });
           await feature.attemptAutoConnect({ inputs: [input], outputs });
           await feature.checkAvailabilityNow();
           const beforeReady = opened.length;
