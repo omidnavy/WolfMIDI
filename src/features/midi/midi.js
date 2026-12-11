@@ -103,6 +103,7 @@ export function createMidiFeature({
   let uiBound = false;
 
   const connection = {
+    waitingForStartupDevice: false,
     suspendProfileAutoReconnect: false,
     applyInFlight: false,
     queuedApply: null,
@@ -290,12 +291,15 @@ export function createMidiFeature({
     t,
   });
 
+  let autoSelectStartupDevice;
+
   const { checkAvailabilityLoop, startAvailabilityMonitor, startAutoRefresh, stopAutoRefresh } =
     createAvailability({
       MIDI_AUTO_REFRESH_INTERVAL_MS,
       MIDI_AVAILABILITY_CONNECTED_INTERVAL_MS,
       MIDI_AVAILABILITY_DISCONNECTED_INTERVAL_MS,
       applyRoutes,
+      autoSelectStartupDevice: (...args) => autoSelectStartupDevice?.(...args),
       connection,
       elements,
       canReconcileMidi: () => canReconcileMidi() && !learning.session?.active,
@@ -330,15 +334,7 @@ export function createMidiFeature({
       t,
     });
 
-  const {
-    refreshMidiDevices,
-    connectSelected,
-    disconnect,
-    startLearnBinding,
-    loadMidiDevicesWithRetry,
-    attemptAutoConnect,
-    syncToProfileDevice,
-  } = createConnect({
+  const connectActions = createConnect({
     LEARN_POLL_MS,
     addBindingFromLearn,
     applyRoutes,
@@ -372,6 +368,16 @@ export function createMidiFeature({
     t,
     unresolvedRouteStatus,
   });
+  const {
+    refreshMidiDevices,
+    connectSelected,
+    disconnect,
+    startLearnBinding,
+    loadMidiDevicesWithRetry,
+    attemptAutoConnect,
+    syncToProfileDevice,
+  } = connectActions;
+  autoSelectStartupDevice = connectActions.autoSelectStartupDevice;
 
   function dispose() {
     discovery.disposed = true;
