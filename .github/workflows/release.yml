@@ -1,14 +1,138 @@
-name: WolfMIDI Release (disabled pending WolfMIDI infrastructure)
+name: WolfMIDI Windows Release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (must match src-tauri/Cargo.toml)"
+        required: true
+        default: "4.9.16"
+        type: string
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: wolfmidi-release-${{ inputs.version }}
+  cancel-in-progress: false
 
 jobs:
   release:
-    if: false
+    # Releases must be dispatched from main. This intentionally publishes
+    # a manual-download installer only; the in-app updater remains disabled.
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
-      - run: echo "Release publishing is disabled until WolfMIDI has its own repository, signing key, updater feed, and release metadata."
+      - name: Check out the selected main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Validate release version and ensure tag is unused
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $cargo = Get-Content src-tauri/Cargo.toml -Raw
+          if ($cargo -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw "Could not read the application version from src-tauri/Cargo.toml."
+          }
+          $appVersion = $Matches[1]
+          if ($env:RELEASE_VERSION -ne $appVersion) {
+            throw "Requested release $($env:RELEASE_VERSION) does not match app version $appVersion."
+          }
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Release version must use MAJOR.MINOR.PATCH."
+          }
+          $existingTag = git ls-remote --tags origin "refs/tags/$($env:RELEASE_VERSION)"
+          if ($LASTEXITCODE -ne 0) { throw "Could not check remote tags." }
+          if ($existingTag) { throw "Tag $($env:RELEASE_VERSION) already exists; refusing to publish over it." }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install development tools
+        run: npm.cmd ci
+
+      - name: Verify generated bundled plugins
+        run: npm.cmd run check:plugins
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            virtual-audio -> target
+          shared-key: windows-release-rust-v1
+          cache-on-failure: true
+
+      - name: Build and stage virtual audio resources
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/virtual-audio/Build-VirtualAudio.ps1 -Configuration Release
+
+      - name: Ensure Tauri CLI is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command cargo-tauri -ErrorAction SilentlyContinue)) {
+            cargo install tauri-cli --version "^2" --locked
+            if ($LASTEXITCODE -ne 0) { throw "Tauri CLI installation failed." }
+          }
+          cargo tauri --version
+          if ($LASTEXITCODE -ne 0) { throw "Tauri CLI is unavailable." }
+
+      - name: Build Windows NSIS installer
+        working-directory: src-tauri
+        run: cargo tauri build --bundles nsis
+
+      - name: Prepare release installer and checksum
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $installerDir = "src-tauri/target/release/bundle/nsis"
+          $installers = @(Get-ChildItem $installerDir -Filter "*.exe" -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one NSIS installer in $installerDir; found $($installers.Count)."
+          }
+          $installerName = "WolfMIDI_$($env:RELEASE_VERSION)_x64-setup.exe"
+          Copy-Item $installers[0].FullName $installerName
+          $hash = (Get-FileHash $installerName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $installerName" | Set-Content "$installerName.sha256" -Encoding ascii
+          Write-Host "Prepared $installerName"
+          Write-Host "SHA-256: $hash"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: WolfMIDI ${{ inputs.version }}
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: |
+            WolfMIDI_${{ inputs.version }}_x64-setup.exe
+            WolfMIDI_${{ inputs.version }}_x64-setup.exe.sha256
+          body: |
+            ## WolfMIDI ${{ inputs.version }}
+
+            A Windows-only maintenance release based on the validated MIDIMaster 4.9.16 MIDI reliability updates, adapted for WolfMIDI.
+
+            ### Included
+            - Improved MIDI route recovery: an unavailable or busy route no longer prevents unrelated working routes from connecting.
+            - More reliable startup discovery and automatic selection of controllers connected after the initial scan.
+            - Explicit empty profile selections and manual route choices remain authoritative.
+            - Preserve active MIDI bindings and feedback when a retry does not change the connected routes.
+            - Retains WolfMIDI's value-aware fader mappings, custom MIDI actions, scripts, macros, keyboard automation, and per-application profiles.
+
+            ### Download
+            - **Windows x64:** `WolfMIDI_${{ inputs.version }}_x64-setup.exe` (NSIS installer)
+
+            The in-app updater is not enabled. Download and install future versions from the GitHub Releases page.
