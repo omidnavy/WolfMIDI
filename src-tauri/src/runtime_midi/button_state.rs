@@ -172,7 +172,7 @@ pub(super) fn update_activity_button_light_hold_feedback(
 pub(super) fn mark_binding_user_activity(state: &AppState, key: &BindingKey) {
     if let Ok(mut states) = state.binding_state.lock() {
         if let Some(binding_state) = states.get_mut(key) {
-            binding_state.last_update = Instant::now();
+            binding_state.last_update = Some(Instant::now());
         }
     }
 }
