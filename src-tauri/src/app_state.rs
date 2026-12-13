@@ -1,5 +1,5 @@
 use crate::app_settings::{AppSettings, AppSettingsStore};
-use crate::audio::target_state::target_snapshot;
+use crate::audio::target_state::{target_snapshot, TargetSnapshot};
 use crate::audio::AudioBackend;
 use crate::bindings::{BindingKey, BindingState};
 use crate::device_target::{parse_device_target, DeviceTargetKind};
@@ -660,43 +660,76 @@ impl AppState {
             for (assign_control, value) in feedback::assign_buttons_feedback(binding) {
                 feedback.insert(assign_control, value);
             }
-            if !binding.has_value_feedback() && !binding.has_any_led_feedback() {
-                // Relative volume encoders still need the current audio level as
-                // their starting point when hardware feedback is disabled.
+
+            let enabled = binding.has_value_feedback() || binding.has_any_led_feedback();
+            // The primary feedback address is only owned when hardware feedback
+            // is enabled. Mute modifier LEDs can still be active independently.
+            let output_key = binding
+                .feedback_enabled
+                .then(|| feedback::binding_feedback_control_key(binding))
+                .filter(|address| address != &key);
+
+            if !self.binding_has_available_target(binding) {
+                if enabled {
+                    for address in std::iter::once(key.clone()).chain(output_key.clone()) {
+                        if binding.is_button_binding() {
+                            feedback.insert(address, 0.0);
+                        } else {
+                            feedback.remove(&address);
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // Update the logical target and modifier state even when motor/LED
+            // output is disabled. A relative encoder must always start from the
+            // current audio level, not from an invented zero baseline.
+            let snapshot = if matches!(
+                binding.action,
+                model::BindingAction::Volume | model::BindingAction::ToggleMute
+            ) {
+                target_snapshot(
+                    binding.primary_target_ref(),
+                    &sessions,
+                    focused_session.as_ref(),
+                    &playback_devices,
+                    &recording_devices,
+                )
+            } else {
+                TargetSnapshot::default()
+            };
+
+            if let Some(muted) = snapshot.muted {
+                for (kind, control, _) in binding.modifier_controls() {
+                    if kind != model::FaderModifierKind::Mute {
+                        continue;
+                    }
+                    let address = BindingKey::from_aux(control);
+                    if address != key && Some(&address) != output_key.as_ref() {
+                        feedback.insert(address, if muted { 1.0 } else { 0.0 });
+                    }
+                }
+            }
+
+            let mut value = if binding.action == model::BindingAction::ToggleMute {
+                snapshot.muted.map(|muted| if muted { 1.0 } else { 0.0 })
+            } else {
+                snapshot.value
+            };
+            if let Some(level) = value {
+                self.set_binding_action_value(&key, level);
                 if binding.action == model::BindingAction::Volume
                     && binding.mode == model::MidiMode::Relative
-                    && self.binding_has_available_target(binding)
                 {
-                    if let Some(value) = target_snapshot(
-                        binding.primary_target_ref(),
-                        &sessions,
-                        focused_session.as_ref(),
-                        &playback_devices,
-                        &recording_devices,
-                    )
-                    .value
-                    {
-                        self.set_binding_action_value(&key, value);
-                        relative_volume_state_updates.push((binding.clone(), value));
-                    }
+                    relative_volume_state_updates.push((binding.clone(), level));
                 }
+            }
+
+            if !enabled {
                 continue;
             }
-            let output_key = feedback::binding_feedback_control_key(binding);
-            if !self.binding_has_available_target(binding) {
-                if binding.is_button_binding() {
-                    feedback.insert(key.clone(), 0.0);
-                    if binding.feedback_enabled && output_key != key {
-                        feedback.insert(output_key, 0.0);
-                    }
-                } else {
-                    feedback.remove(&key);
-                    if binding.feedback_enabled && output_key != key {
-                        feedback.remove(&output_key);
-                    }
-                }
-                continue;
-            }
+
             let input_active = self.activity_button_light_input_active(&key);
             let cached_state_active = if binding.uses_stateful_toggle_feedback() {
                 self.binding_action_value(&key).map(|value| value > 0.5)
@@ -706,7 +739,6 @@ impl AppState {
             let idle_feedback_value =
                 self.button_light_feedback_value(binding, Some(input_active), cached_state_active);
 
-            let primary_target = binding.primary_target_ref();
             if matches!(
                 binding.action,
                 model::BindingAction::MediaPlayPause
@@ -720,50 +752,19 @@ impl AppState {
                     | model::BindingAction::SetDefaultDevice
             ) {
                 if let Some(value) = idle_feedback_value {
-                    let output_key = feedback::binding_feedback_control_key(binding);
                     feedback.insert(key.clone(), value);
-                    if binding.feedback_enabled && output_key != key {
-                        feedback.insert(output_key, value);
+                    if let Some(output) = output_key.as_ref() {
+                        feedback.insert(output.clone(), value);
                     }
                 }
                 continue;
             }
 
-            let snapshot = target_snapshot(
-                primary_target,
-                &sessions,
-                focused_session.as_ref(),
-                &playback_devices,
-                &recording_devices,
-            );
             let current_target_muted = snapshot.muted;
-            if let Some(muted) = current_target_muted {
-                for (_, control, _) in binding
-                    .modifier_controls()
-                    .filter(|(kind, _, _)| *kind == model::FaderModifierKind::Mute)
-                {
-                    let address = crate::bindings::BindingKey::from_aux(control);
-                    if address != key && address != output_key {
-                        feedback.insert(address, if muted { 1.0 } else { 0.0 });
-                    }
-                }
-            }
-            let value = if binding.action == model::BindingAction::ToggleMute {
-                snapshot.muted.map(|muted| if muted { 1.0 } else { 0.0 })
-            } else {
-                snapshot.value
-            };
-
             if let Some(mut val) = value {
-                self.set_binding_action_value(&key, val);
-                if binding.action == model::BindingAction::Volume
-                    && binding.mode == model::MidiMode::Relative
-                {
-                    relative_volume_state_updates.push((binding.clone(), val));
-                }
                 if binding.action != model::BindingAction::ToggleMute {
                     if let Some(muted) = current_target_muted {
-                        if let Some(previous_muted) = last_target_mute_state.get(&key).cloned() {
+                        if let Some(previous_muted) = last_target_mute_state.get(&key).copied() {
                             if previous_muted != muted {
                                 mute_transition_until
                                     .insert(key.clone(), now + Duration::from_millis(700));
@@ -772,9 +773,9 @@ impl AppState {
                         last_target_mute_state.insert(key.clone(), muted);
                     }
 
-                    if let Some(until) = mute_transition_until.get(&key).cloned() {
+                    if let Some(until) = mute_transition_until.get(&key).copied() {
                         if now < until {
-                            if let Some(previous_val) = feedback.get(&key).cloned() {
+                            if let Some(previous_val) = feedback.get(&key).copied() {
                                 val = previous_val;
                             }
                         } else {
@@ -794,13 +795,13 @@ impl AppState {
                     .button_light_feedback_value(binding, Some(input_active), state_active)
                     .unwrap_or(val);
                 feedback.insert(key.clone(), feedback_value);
-                if binding.feedback_enabled && output_key != key {
-                    feedback.insert(output_key, feedback_value);
+                if let Some(output) = output_key {
+                    feedback.insert(output, feedback_value);
                 }
             } else if let Some(value) = idle_feedback_value {
                 feedback.insert(key.clone(), value);
-                if binding.feedback_enabled && output_key != key {
-                    feedback.insert(output_key, value);
+                if let Some(output) = output_key {
+                    feedback.insert(output, value);
                 }
             }
         }
