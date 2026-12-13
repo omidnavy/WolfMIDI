@@ -1,4 +1,5 @@
 use crate::app_settings::{AppSettings, AppSettingsStore};
+use crate::audio::target_state::target_snapshot;
 use crate::audio::AudioBackend;
 use crate::bindings::{BindingKey, BindingState};
 use crate::device_target::{parse_device_target, DeviceTargetKind};
@@ -575,6 +576,16 @@ impl AppState {
         // inserts first (and is then cancelled below) or observes this flag under lock.
         self.macros_shutdown.store(true, Ordering::Release);
         self.cancel_active_macros();
+    }
+
+    /// Cancel pending dispatcher-owned button-light retries during shutdown.
+    pub(crate) fn cancel_activity_button_light_holds(&self) {
+        let Ok(_dispatch_gate) = self.midi_dispatch_lock.lock() else {
+            return;
+        };
+        if let Ok(mut dispatch) = self.midi_dispatch.lock() {
+            dispatch.forget(|_| true);
+        }
     }
 
     pub(crate) fn send_idle_button_light_feedback_values(&self, profile: &Profile) {
