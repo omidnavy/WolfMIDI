@@ -1,4 +1,4 @@
-use super::{schedule_button_light_feedback_resend, update_activity_button_light_hold_feedback};
+use super::button_state::MidiDispatch;
 use crate::binding_actions;
 use crate::bindings::BindingKey;
 use crate::feedback::{self, FeedbackSendOptions};
@@ -40,36 +40,22 @@ pub(super) fn calculate_mouse_move_delta(
 }
 
 fn emit_button_feedback(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     binding: &Binding,
     event: &MidiEvent,
     targets: &[BindingTarget],
-    value: f32,
+    _value: f32,
 ) {
     let key = BindingKey::from_event(event);
-    let input_active = event.value > 0;
-    let feedback_value = state
-        .button_light_feedback_value(binding, Some(input_active), None)
-        .unwrap_or(value);
-    if !input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-    }
-    feedback::send_button_light_feedback_to_binding(
+    let feedback_value = dispatch.activity(
         state,
         binding,
-        FeedbackSendOptions {
-            value: feedback_value,
-            silent: false,
-            force_hardware_feedback: true,
-            context: "special_action_button",
-        },
+        &key,
+        event.value > 0,
+        "special_action_button",
     );
-    if input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
-    } else {
-        schedule_button_light_feedback_resend(state, binding, &key);
-    }
     let payload = serde_json::json!({
       "target": targets.first().unwrap_or(&BindingTarget::Unset),
       "volume": feedback_value,
@@ -80,6 +66,7 @@ fn emit_button_feedback(
 }
 
 fn clear_profile_switch_button_feedback(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     binding: &Binding,
@@ -87,7 +74,7 @@ fn clear_profile_switch_button_feedback(
     targets: &[BindingTarget],
 ) {
     let key = BindingKey::from_event(event);
-    update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
+    dispatch.cancel_light(&key);
     if let Ok(mut states) = state.binding_state.lock() {
         if let Some(binding_state) = states.get_mut(&key) {
             binding_state.last_value = 0.0;
@@ -105,8 +92,8 @@ fn clear_profile_switch_button_feedback(
             context: "profile_switch_button",
         },
     );
-    if event.value == 0 {
-        schedule_button_light_feedback_resend(state, binding, &key);
+    if event.value == 0 && binding.feedback_enabled {
+        dispatch.restore_latch(&key, None);
     }
     let _ = app.emit(
         "volume_update",
@@ -141,6 +128,7 @@ pub(super) fn trigger_supplemental_soundboard(
 }
 
 pub(super) fn handle_special_action(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     binding: &Binding,
@@ -148,7 +136,7 @@ pub(super) fn handle_special_action(
     event: &MidiEvent,
 ) -> Result<bool, String> {
     if binding.action == model::BindingAction::SwitchProfile {
-        clear_profile_switch_button_feedback(state, app, binding, event, targets);
+        clear_profile_switch_button_feedback(dispatch, state, app, binding, event, targets);
         if event.value > 0 {
             #[cfg(feature = "perf-audit")]
             crate::perf_audit::record_unverified_action();
@@ -160,6 +148,7 @@ pub(super) fn handle_special_action(
     if binding.action == model::BindingAction::Soundboard {
         let input_active = crate::soundboard::should_trigger_from_input(f32::from(event.value));
         emit_button_feedback(
+            dispatch,
             state,
             app,
             binding,
@@ -216,7 +205,7 @@ pub(super) fn handle_special_action(
 
     if binding.action == model::BindingAction::SetDefaultDevice {
         if event.value == 0 {
-            emit_button_feedback(state, app, binding, event, targets, 0.0);
+            emit_button_feedback(dispatch, state, app, binding, event, targets, 0.0);
             run_logger::debug(
                 "bindings",
                 "set_default_device_ignored_release",
@@ -224,7 +213,7 @@ pub(super) fn handle_special_action(
             );
             return Ok(true);
         }
-        emit_button_feedback(state, app, binding, event, targets, 1.0);
+        emit_button_feedback(dispatch, state, app, binding, event, targets, 1.0);
         let outcome = binding_actions::execute_target_action(
             app,
             state,
