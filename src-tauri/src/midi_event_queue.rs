@@ -425,7 +425,8 @@ mod tests {
             "control_kind": "Continuous",
             "mode": "Relative",
             "deadzone": 0.0,
-            "debounce_ms": 0
+            "debounce_ms": 0,
+            "feedback_enabled": false
         }))
         .expect("relative binding should deserialize");
         let profile = crate::model::Profile {
