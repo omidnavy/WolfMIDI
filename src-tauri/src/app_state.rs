@@ -153,7 +153,6 @@ pub(crate) struct AppState {
     pub(crate) mouse_button_holds:
         Mutex<HashMap<model::MouseButton, std::collections::HashSet<String>>>,
     pub(crate) integration_connection_states: Mutex<HashMap<String, bool>>,
-    pub(crate) activity_button_light_generations: Arc<Mutex<HashMap<BindingKey, u64>>>,
     pub(crate) running_macros: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// Once shutdown begins, reject any new macro workers before they can race cleanup.
     pub(crate) macros_shutdown: AtomicBool,
@@ -239,7 +238,6 @@ impl AppState {
             running_translation_sequences: Arc::new(Mutex::new(HashMap::new())),
             mouse_button_holds: Mutex::new(HashMap::new()),
             integration_connection_states: Mutex::new(HashMap::new()),
-            activity_button_light_generations: Arc::new(Mutex::new(HashMap::new())),
             running_macros: Arc::new(Mutex::new(HashMap::new())),
             macros_shutdown: AtomicBool::new(false),
             soundboard,
@@ -559,12 +557,6 @@ impl AppState {
             .unwrap_or(false)
     }
 
-    pub(crate) fn cancel_activity_button_light_holds(&self) {
-        if let Ok(mut generations) = self.activity_button_light_generations.lock() {
-            generations.clear();
-        }
-    }
-
     /// Signal every active MIDI key sequence to stop. Sequence workers check this
     /// between keypresses and during interruptible delays.
     pub(crate) fn cancel_running_translation_sequences(&self) {
@@ -588,8 +580,6 @@ impl AppState {
     }
 
     pub(crate) fn send_idle_button_light_feedback_values(&self, profile: &Profile) {
-        self.cancel_activity_button_light_holds();
-
         if let Ok(mut feedback_values) = self.feedback_values.lock() {
             for binding in &profile.bindings {
                 let key = BindingKey::from_binding(binding);
