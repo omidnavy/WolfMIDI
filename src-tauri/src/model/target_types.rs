@@ -75,7 +75,8 @@ impl BindingTarget {
             integration_id,
             kind,
             data,
-        } = self else {
+        } = self
+        else {
             return None;
         };
 
@@ -320,8 +321,16 @@ mod tests {
 
     #[test]
     fn legacy_obs_toggle_and_scene_targets_keep_compatible_behavior() {
-        let toggle = integration("obs", "action", serde_json::json!({ "action": "ToggleMute" }));
-        let scene = integration("obs", "scene", serde_json::json!({ "scene_name": "Studio" }));
+        let toggle = integration(
+            "obs",
+            "action",
+            serde_json::json!({ "action": "ToggleMute" }),
+        );
+        let scene = integration(
+            "obs",
+            "scene",
+            serde_json::json!({ "scene_name": "Studio" }),
+        );
         let action = integration("obs", "action", serde_json::json!({ "action": "SetScene" }));
 
         assert_eq!(
@@ -340,7 +349,11 @@ mod tests {
 
     #[test]
     fn unknown_integrations_require_explicit_button_metadata() {
-        let implicit = integration("custom", "action", serde_json::json!({ "action": "Toggle" }));
+        let implicit = integration(
+            "custom",
+            "action",
+            serde_json::json!({ "action": "Toggle" }),
+        );
         let explicit = integration(
             "custom",
             "action",
