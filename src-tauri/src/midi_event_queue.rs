@@ -96,11 +96,22 @@ impl MidiEventQueue {
         self.enqueue_with_preserve(event, preserve_individual);
     }
 
-    pub(crate) fn discard_devices(&mut self, devices: &std::collections::HashSet<String>) {
-        self.pending_latest
-            .retain(|key, _| !devices.contains(&key.device_id));
+    pub(crate) fn discard(&mut self, remove: impl Fn(&BindingKey) -> bool) {
+        self.pending_latest.retain(|key, _| {
+            let key = BindingKey {
+                device_id: key.device_id.clone(),
+                channel: key.channel,
+                controller: key.controller,
+                msg_type: key.msg_type.clone(),
+            };
+            !remove(&key)
+        });
         self.preserved
-            .retain(|queued| !devices.contains(&queued.event.device_id));
+            .retain(|queued| !remove(&BindingKey::from_event(&queued.event)));
+    }
+
+    pub(crate) fn discard_devices(&mut self, devices: &std::collections::HashSet<String>) {
+        self.discard(|key| devices.contains(&key.device_id));
     }
 
     pub(crate) fn new(max_pending_keys: usize, max_preserved_events: usize) -> Self {
