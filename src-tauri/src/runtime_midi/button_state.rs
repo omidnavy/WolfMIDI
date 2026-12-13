@@ -188,7 +188,7 @@ pub(super) fn schedule_button_light_feedback_resend(
     let binding = binding.clone();
 
     tauri::async_runtime::spawn(async move {
-        // Let the controller finish processing Note Off before restoring its latched LED.
+        // Let the controller process the input edge, then resend the latest requested light state.
         tokio::time::sleep(Duration::from_millis(20)).await;
         if let Ok(feedback) = feedback_values.lock() {
             let current_value = feedback.get(&key).copied().unwrap_or(0.0);
