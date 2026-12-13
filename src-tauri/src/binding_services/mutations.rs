@@ -140,6 +140,9 @@ pub(crate) fn commit_binding_edits(
             }
         }
         dispatch.forget(|key| affected_controls.contains(key));
+        if let Ok(mut queue) = state.midi_event_queue.lock() {
+            queue.discard(|key| affected_controls.contains(key));
+        }
         let previous_bindings = previous
             .as_ref()
             .map(|snapshot| snapshot.bindings.as_slice())
