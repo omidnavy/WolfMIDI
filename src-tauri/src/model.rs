@@ -15,7 +15,7 @@ mod translations;
 pub use binding_types::{
     normalize_macro_draft_steps, normalize_macro_steps, AssignMode, AutoHotkeyScriptMapping,
     AuxiliaryControl, Binding, BindingAction, BindingControlKind, BindingTarget,
-    BindingTargetFeedbackSource, ButtonLightBehavior, ButtonLightMode, FaderCurve, FaderCurvePoint,
+    BindingTargetFeedbackSource, IntegrationButtonKind, ButtonLightBehavior, ButtonLightMode, FaderCurve, FaderCurvePoint,
     FaderModifier, FaderModifierKind, FeedbackMode, HotkeyMapping, MacroActionState,
     MacroActionStep, MacroStep, MidiMode, MuteBehavior, OpenApplicationMapping, RelativeFormat,
     SoundboardMapping, MACRO_MAX_PARALLEL_STEPS, MACRO_MAX_REPEAT_COUNT,
