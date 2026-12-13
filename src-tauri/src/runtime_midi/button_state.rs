@@ -103,14 +103,80 @@ pub(super) fn update_activity_button_light_hold_feedback(
         }
         return;
     }
-    if matches!(
+    let is_program_change = matches!(
         binding.control.msg_type,
         model::MidiMessageType::ProgramChange
-    ) && binding.indicator_feedback_control().is_none()
-    {
+    );
+    if is_program_change && binding.indicator_feedback_control().is_none() {
         if let Ok(mut generations) = state.activity_button_light_generations.lock() {
             cancel_activity_button_light_generation(&mut generations, &key);
         }
+        return;
+    }
+
+    if is_program_change {
+        if !input_active {
+            if let Ok(mut generations) = state.activity_button_light_generations.lock() {
+                cancel_activity_button_light_generation(&mut generations, &key);
+            }
+            return;
+        }
+
+        let generation = match state.activity_button_light_generations.lock() {
+            Ok(mut generations) => start_activity_button_light_generation(&mut generations, &key),
+            Err(_) => return,
+        };
+        let output_key = binding
+            .indicator_feedback_control()
+            .map(BindingKey::from_aux)
+            .unwrap_or_else(|| BindingKey::from_binding(binding));
+        // Program Change has no release event. Return the indicator to its
+        // latest idle state after a short pulse, without creating a permanent
+        // retry worker. A generation token protects a newer trigger.
+        let restore_value = state
+            .button_light_feedback_value(binding, Some(false), None)
+            .unwrap_or(0.0);
+        let generations = state.activity_button_light_generations.clone();
+        let binding_state = state.binding_state.clone();
+        let feedback_values = state.feedback_values.clone();
+        let midi = state.midi.clone();
+        let key = key.clone();
+        let binding = binding.clone();
+
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let is_current = generations
+                .lock()
+                .ok()
+                .is_some_and(|active| {
+                    activity_button_light_generation_is_current(&active, &key, generation)
+                });
+            if !is_current {
+                return;
+            }
+
+            if let Ok(mut states) = binding_state.lock() {
+                if let Some(input) = states.get_mut(&key) {
+                    input.last_value = 0.0;
+                }
+            }
+            if let Ok(mut feedback) = feedback_values.lock() {
+                feedback.insert(key.clone(), restore_value);
+                if output_key != key {
+                    feedback.insert(output_key, restore_value);
+                }
+            }
+            if let Ok(mut midi) = midi.lock() {
+                let _ = midi.with_forced_feedback(true, |midi| {
+                    midi.send_binding_light_feedback(&binding, restore_value)
+                });
+            }
+            if let Ok(mut active) = generations.lock() {
+                if activity_button_light_generation_is_current(&active, &key, generation) {
+                    cancel_activity_button_light_generation(&mut active, &key);
+                }
+            }
+        });
         return;
     }
 
