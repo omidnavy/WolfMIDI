@@ -195,41 +195,7 @@ export function createMidiDisplay({
       return;
     }
 
-    // Raw MIDI notifications still feed learn/preview and live signal badges,
-    // but only a native-resolved mapping may update a binding's visible value.
-    // The backend may have intentionally filtered this message (debounce,
-    // deadzone, mute, translation consumption, or unavailable target).
-    return;
-
-    const binding = findBindingForEvent(payload);
-    if (!binding || getBindingTargets(binding).length === 0) {
-      return;
-    }
-    const buttonLike = bindingIsButtonLike(binding, payload);
-    flashBindingTrigger(binding.id, {
-      rateLimitMs: buttonLike ? 0 : FADER_TRIGGER_FLASH_MIN_MS,
-    });
-    const handledButtonVisual = updateButtonVisualFromMidiEvent(binding, payload, normalizedLiveValue);
-    if (binding.action === "ToggleMute") {
-      return;
-    }
-
-    if (handledButtonVisual && buttonVisualBehavior(binding) === "stateful") {
-      return;
-    }
-
-    const volume = resolveOsdVolume(binding, payload);
-    if (volume == null) {
-      return;
-    }
-
-    const directSlider = findBindingSlider(binding.id);
-    if (directSlider) {
-      setBindingSliderVolume(directSlider, volume, {
-        bindingId: binding.id,
-        markMidiUpdate: true,
-      });
-    }
+    // Raw notifications without a native mapping are signal-only.
   }
 
   function getVolumeUpdateBatcher() {
