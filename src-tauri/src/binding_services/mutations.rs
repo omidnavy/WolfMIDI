@@ -113,6 +113,7 @@ pub(crate) fn commit_binding_edits(
         .save_configuration(profile.clone())
         .map_err(|err| err.to_string())?;
     let next = AppState::profile_snapshot(profile);
+    state.set_midi_queue_profile(Some(next.clone()));
     *active = Some(next.clone());
     drop(active);
     if changes_controls {
