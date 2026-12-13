@@ -482,7 +482,9 @@ impl AppState {
                     let state = entry.get_mut();
                     let user_active = match key.msg_type {
                         model::MidiMessageType::Note => state.last_value > 0.0,
-                        _ => state.last_update.is_some_and(|last| last.elapsed() < Duration::from_millis(500)),
+                        _ => state
+                            .last_update
+                            .is_some_and(|last| last.elapsed() < Duration::from_millis(500)),
                     };
                     if !user_active {
                         state.last_value = normalized;
