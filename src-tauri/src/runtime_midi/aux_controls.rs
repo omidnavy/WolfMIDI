@@ -4,7 +4,7 @@ use crate::model::{self, MidiEvent};
 use crate::profile_snapshot::ProfileSnapshot;
 use crate::{app_state::focused_application_name, AppState};
 use crate::{binding_actions, feedback, run_logger};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
