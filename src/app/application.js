@@ -312,8 +312,9 @@ export function createApplication() {
   }
 
   const midiEventDispatch = createMidiEventDispatch({
-    shouldPreserve: (payload) =>
-      bindingDisplay.bindingIsButtonLike(midiDisplay.findBindingForEvent(payload), payload),
+    shouldPreserve: (payload) => payload?.mapped
+      ? Boolean(payload.mapped.button)
+      : bindingDisplay.bindingIsButtonLike(midiDisplay.findBindingForEvent(payload), payload),
     applyEvent: (payload) => midiDisplay.applyMidiUiEvent(payload),
   });
   const queueMidiUiEvent = (payload) => midiEventDispatch.queue(payload);
