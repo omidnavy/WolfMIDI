@@ -39,6 +39,7 @@ impl OutputFeedback {
         }
         due
     }
+
     pub(super) fn stage(
         &mut self,
         input: &str,
@@ -55,7 +56,7 @@ impl OutputFeedback {
                 _ => bytes[1],
             };
             let entry = self
-                .0
+                .values
                 .entry((status, address))
                 .or_insert_with(|| OutputValue {
                     input: input.to_owned(),
