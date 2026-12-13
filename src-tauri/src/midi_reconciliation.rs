@@ -16,7 +16,6 @@ pub(crate) fn same_input(left: &MidiDeviceRoute, right: &MidiDeviceRoute) -> boo
         _ => left.input_id().is_some() && left.input_id() == right.input_id(),
     }
 }
-
 pub(crate) fn same_connection(left: &MidiDeviceRoute, right: &MidiDeviceRoute) -> bool {
     let compatible = |a: &Option<String>, b: &Option<String>| match (a, b) {
         (Some(a), Some(b)) => a.trim() == b.trim(),
