@@ -1,5 +1,5 @@
 use crate::bindings::BindingKey;
-use crate::model::{Binding, MidiControl, Profile};
+use crate::model::{Binding, MidiControl, MidiMode, Profile};
 use std::collections::HashMap;
 use std::ops::Deref;
 
@@ -24,6 +24,7 @@ pub(crate) struct ProfileSnapshot {
     exact_bindings: HashMap<BindingKey, usize>,
     fallback_bindings: HashMap<MidiControl, Option<usize>>,
     allow_single_device_fallback: bool,
+    pub(crate) feedback_needs: crate::audio::target_state::FeedbackSyncNeeds,
 }
 
 impl ProfileSnapshot {
@@ -43,6 +44,7 @@ impl ProfileSnapshot {
             allow_single_device_fallback: crate::midi_reconciliation::allows_single_device_fallback(
                 &profile,
             ),
+            feedback_needs: crate::audio::target_state::feedback_sync_needs(&profile),
             profile,
             exact_bindings,
             fallback_bindings,
@@ -51,6 +53,18 @@ impl ProfileSnapshot {
 
     pub(crate) fn profile(&self) -> &Profile {
         &self.profile
+    }
+
+    /// Relative controls, buttons, and modifier inputs carry ordered events.
+    /// Absolute positions can safely retain latest-value queue coalescing.
+    pub(crate) fn requires_ordered_input(&self, key: &BindingKey) -> bool {
+        self.profile.bindings.iter().any(|binding| {
+            binding
+                .modifier_controls()
+                .any(|(_, control, _)| BindingKey::from_aux(control) == *key)
+        }) || self
+            .find_binding(key, true)
+            .is_some_and(|binding| binding.mode == MidiMode::Relative || binding.is_button_binding())
     }
 
     pub(crate) fn find_binding(
