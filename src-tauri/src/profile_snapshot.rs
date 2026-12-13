@@ -53,7 +53,6 @@ impl ProfileSnapshot {
             ),
             feedback_needs: crate::audio::target_state::feedback_sync_needs(&profile),
             profile,
-            by_id,
             modifiers,
             exact_bindings,
             fallback_bindings,
