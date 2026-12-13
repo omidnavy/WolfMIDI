@@ -63,30 +63,21 @@ fn send_immediate_button_light_feedback(
 }
 
 fn emit_macro_button_feedback(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     binding: &model::Binding,
     key: &BindingKey,
     input_active: bool,
 ) {
-    let input_value = if input_active { 1.0 } else { 0.0 };
-    let feedback_value = state
-        .button_light_feedback_value(binding, Some(input_active), None)
-        .unwrap_or(input_value);
-
-    if !input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-    }
-
+    let feedback_value = dispatch.activity(
+        state,
+        binding,
+        key,
+        input_active,
+        "macro_button",
+    );
     state.set_binding_action_value(key, feedback_value);
-    send_immediate_button_light_feedback(state, binding, feedback_value, "macro_button");
-
-    if input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
-    } else {
-        schedule_button_light_feedback_resend(state, binding, key);
-    }
-
     let _ = app.emit(
         "volume_update",
         serde_json::json!({
@@ -99,33 +90,12 @@ fn emit_macro_button_feedback(
 }
 
 fn resolve_integration_button_event(
-    state: &AppState,
+    dispatch: &mut MidiDispatch,
     key: &BindingKey,
     binding: &model::Binding,
     event: &MidiEvent,
 ) -> Option<&'static str> {
-    let input_active = event.value > 0;
-    match binding.mute_behavior.clone() {
-        model::MuteBehavior::ToggleOnPress => Some(if input_active { "press" } else { "release" }),
-        model::MuteBehavior::SetFromValue => {
-            let previous = state
-                .last_mute_input_active
-                .lock()
-                .ok()
-                .and_then(|inputs| inputs.get(key).copied());
-            if let Ok(mut inputs) = state.last_mute_input_active.lock() {
-                inputs.insert(key.clone(), input_active);
-            }
-            let changed = previous
-                .map(|prev| prev != input_active)
-                .unwrap_or(input_active);
-            if changed {
-                Some(if input_active { "press" } else { "release" })
-            } else {
-                None
-            }
-        }
-    }
+    dispatch.integration_event(key, &binding.mute_behavior, event.value > 0)
 }
 
 fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {
@@ -1159,6 +1129,7 @@ pub(crate) use event_monitor::apply_midi_event;
 use event_monitor::MappedMidiInput;
 
 pub(super) fn apply_midi_event_inner(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     event: MidiEvent,
@@ -1215,7 +1186,7 @@ pub(super) fn apply_midi_event_inner(
     let binding = match profile.find_binding(&key, allow_stale_device_fallback) {
         Some(binding) => binding,
         None => {
-            aux_controls::handle_aux_or_unmatched(state, app, &profile, &key, &event)?;
+            aux_controls::handle_aux_or_unmatched(dispatch, state, app, &profile, &key, &event)?;
             return Ok(());
         }
     };
@@ -1326,7 +1297,7 @@ pub(super) fn apply_midi_event_inner(
 
         let input_active = event.value > 0;
         if matches!(binding.action, model::BindingAction::Macro) {
-            emit_macro_button_feedback(state, app, binding, &key, input_active);
+            emit_macro_button_feedback(dispatch, state, app, binding, &key, input_active);
         }
         if input_active {
             #[cfg(feature = "perf-audit")]
@@ -1352,7 +1323,7 @@ pub(super) fn apply_midi_event_inner(
         }
     }
 
-    if actions::handle_special_action(state, app, binding, targets, &event)? {
+    if actions::handle_special_action(dispatch, state, app, binding, targets, &event)? {
         return Ok(());
     }
 
