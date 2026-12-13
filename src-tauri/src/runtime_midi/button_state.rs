@@ -47,10 +47,23 @@ impl MidiDispatch {
         active: bool,
         context: &'static str,
     ) -> f32 {
+        self.activity_with_state(state, binding, key, active, None, context)
+    }
+
+    pub(super) fn activity_with_state(
+        &mut self,
+        state: &AppState,
+        binding: &Binding,
+        key: &BindingKey,
+        active: bool,
+        state_active: Option<bool>,
+        context: &'static str,
+    ) -> f32 {
         self.cancel_light(key);
+        let fallback = if state_active.unwrap_or(active) { 1.0 } else { 0.0 };
         let value = state
-            .button_light_feedback_value(binding, Some(active), None)
-            .unwrap_or(if active { 1.0 } else { 0.0 });
+            .button_light_feedback_value(binding, Some(active), state_active)
+            .unwrap_or(fallback);
         send_immediate_button_light_feedback(state, binding, value, context);
 
         if active && binding.feedback_enabled && binding.is_button_binding() {
