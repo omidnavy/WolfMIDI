@@ -35,29 +35,15 @@ pub fn integration_volume_button_action_kind(
     kind: &str,
     data: &serde_json::Value,
 ) -> Option<IntegrationButtonActionKind> {
-    if let Some(action_kind) = data.get("action_kind").and_then(|value| value.as_str()) {
-        if action_kind.eq_ignore_ascii_case("stateful") {
-            return Some(IntegrationButtonActionKind::Stateful);
-        }
-        if action_kind.eq_ignore_ascii_case("momentary") {
-            return Some(IntegrationButtonActionKind::Momentary);
-        }
-    }
-    if integration_id == "obs" && kind == "action" {
-        let action = data
-            .get("action")
-            .and_then(|value| value.as_str())
-            .unwrap_or_default();
-        return Some(if obs_action_is_stateful(action) {
-            IntegrationButtonActionKind::Stateful
-        } else {
-            IntegrationButtonActionKind::Momentary
-        });
-    }
-    if integration_id == "obs" && matches!(kind, "scene" | "media") {
-        return Some(IntegrationButtonActionKind::Momentary);
-    }
-    None
+    let target = BindingTarget::Integration {
+        integration_id: integration_id.to_string(),
+        kind: kind.to_string(),
+        data: data.clone(),
+    };
+    target.integration_button_kind().map(|behavior| match behavior {
+        model::IntegrationButtonKind::Stateful => IntegrationButtonActionKind::Stateful,
+        model::IntegrationButtonKind::Momentary => IntegrationButtonActionKind::Momentary,
+    })
 }
 
 pub fn action_is_stateful_integration_toggle(action: &model::BindingAction) -> bool {
