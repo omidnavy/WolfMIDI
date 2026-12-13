@@ -264,5 +264,4 @@ impl AppState {
 
         FeedbackSyncSnapshot { focused_session }
     }
-
 }
