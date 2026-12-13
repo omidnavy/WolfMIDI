@@ -122,9 +122,10 @@ fn dispatch_midi_batch(app_handle: &AppHandle) -> bool {
                 as u64);
             let _ = app_handle.emit("perf_audit_midi_dispatch", payload);
         }
-        let _ = app_handle.emit("midi_event", &event);
         #[cfg(feature = "perf-audit")]
         let action_scope = crate::perf_audit::MidiActionScope::begin(audit_token, dispatched_at);
+        // The native runtime emits the raw event together with its resolved
+        // binding position after the action has been processed.
         let result = state.apply_midi_event(app_handle, event);
         #[cfg(feature = "perf-audit")]
         {
