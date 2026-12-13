@@ -1,9 +1,9 @@
 use crate::bindings::BindingKey;
 use crate::model::{MidiEvent, MidiMessageType};
 use crate::profile_snapshot::ProfileSnapshot;
-use std::sync::Arc;
 use crate::run_logger;
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 const DEFAULT_MAX_PENDING_KEYS: usize = 256;
 const DEFAULT_MAX_PRESERVED_EVENTS: usize = 4096;
