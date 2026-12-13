@@ -1206,7 +1206,92 @@ fn apply_profile_translations(
     false
 }
 
+#[derive(serde::Serialize)]
+struct MappedMidiInput {
+    profile: String,
+    binding_id: String,
+    button: bool,
+    position: f32,
+    toggle: Option<bool>,
+}
+
+#[derive(serde::Serialize)]
+struct MidiEventMonitor<'a> {
+    #[serde(flatten)]
+    event: &'a MidiEvent,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mapped: Option<MappedMidiInput>,
+}
+
+/// Execute every MIDI event in the native runtime, then send its resolved
+/// position to the UI. The UI may batch visual frames without decoding or
+/// dropping relative encoder steps a second time.
 pub(crate) fn apply_midi_event(
+    state: &AppState,
+    app: &AppHandle,
+    event: MidiEvent,
+) -> Result<(), String> {
+    let result = apply_midi_event_inner(state, app, event.clone());
+    let mapped = if result.is_ok() {
+        mapped_input_for_event(state, &event)
+    } else {
+        None
+    };
+    let _ = app.emit(
+        "midi_event",
+        &MidiEventMonitor {
+            event: &event,
+            mapped,
+        },
+    );
+    result
+}
+
+fn mapped_input_for_event(state: &AppState, event: &MidiEvent) -> Option<MappedMidiInput> {
+    let profile = state.active_profile.lock().ok()?.clone()?;
+    if profile
+        .midi_input_mutes
+        .iter()
+        .any(|mute| mute.matches_event(event))
+    {
+        return None;
+    }
+
+    let event_key = BindingKey::from_event(event);
+    let allow_stale_device_fallback = state
+        .midi
+        .lock()
+        .map(|midi| midi.active_route_count() <= 1)
+        .unwrap_or(false);
+    let binding = profile.find_binding(&event_key, allow_stale_device_fallback)?;
+    if binding.normalized_targets_ref().is_empty() || !state.binding_has_available_target(binding) {
+        return None;
+    }
+    let key = if event_key.device_id == binding.device_id {
+        event_key
+    } else {
+        BindingKey::from_binding(binding)
+    };
+    let position = state
+        .binding_state
+        .lock()
+        .ok()?
+        .get(&key)
+        .map(|input| input.last_value)?;
+    let toggle = (binding.is_button_binding() && binding.uses_stateful_toggle_feedback())
+        .then(|| state.binding_action_value(&key).map(|value| value > 0.5))
+        .flatten();
+
+    Some(MappedMidiInput {
+        profile: profile.name.clone(),
+        binding_id: binding.id.clone(),
+        button: binding.is_button_binding(),
+        position,
+        toggle,
+    })
+}
+
+fn apply_midi_event_inner(
     state: &AppState,
     app: &AppHandle,
     event: MidiEvent,
