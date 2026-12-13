@@ -127,9 +127,17 @@ fn set_active_profile_state(
         crate::osd_window::emit_osd_settings_update(app, &updated_osd_settings);
     }
 
-    state.sync_feedback_values(profile);
+    // Synchronize from the exact published snapshot. Audio enumeration may
+    // outlive another profile transition, so the feedback cache verifies identity.
+    let active_snapshot = state
+        .active_profile
+        .lock()
+        .map_err(|_| "Lock poisoned")?
+        .clone()
+        .ok_or("Active profile disappeared during activation")?;
+    state.sync_feedback_values(&active_snapshot);
     if restore {
-        state.sync_feedback_values(profile);
+        state.sync_feedback_values(&active_snapshot);
     }
     state.send_idle_button_light_feedback_values(profile);
     Ok(())
