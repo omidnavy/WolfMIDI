@@ -299,3 +299,46 @@ pub(crate) fn publish_profile(
     ));
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route(input: &str, output: &str, enabled: bool) -> MidiDeviceRoute {
+        MidiDeviceRoute {
+            input_device_id: Some(input.to_string()),
+            output_device_id: Some(output.to_string()),
+            input_device_name: Some("Control Surface".into()),
+            output_device_name: Some("Control Surface".into()),
+            enabled,
+            periodic_feedback: false,
+        }
+    }
+
+    #[test]
+    fn first_open_of_saved_assignment_preserves_early_feedback_samples() {
+        let saved = vec![route("midi:0", "midi:1", true)];
+        let desired = vec![route("midi:0", "midi:1", true)];
+
+        assert!(opening_existing_assignment("midi:0", &saved, &desired));
+    }
+
+    #[test]
+    fn new_first_open_without_a_saved_route_preserves_early_samples() {
+        let desired = vec![route("midi:0", "midi:1", true)];
+
+        assert!(opening_existing_assignment("midi:0", &[], &desired));
+    }
+
+    #[test]
+    fn route_reassignment_or_disabled_route_retires_old_samples() {
+        let saved = vec![route("midi:0", "midi:1", true)];
+        let reassigned = vec![route("midi:0", "midi:2", true)];
+        let disabled = vec![route("midi:0", "midi:1", false)];
+
+        assert!(!opening_existing_assignment("midi:0", &saved, &reassigned));
+        assert!(!opening_existing_assignment("midi:0", &saved, &disabled));
+        assert!(!opening_existing_assignment("midi:9", &saved, &reassigned));
+    }
+}
+
