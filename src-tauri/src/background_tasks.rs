@@ -187,12 +187,8 @@ pub(crate) fn spawn_osc_input_loop(
             || shutdown_requested(&shutdown),
             |event| {
                 let state = app_handle.state::<AppState>();
-                let preserve_individual =
-                    crate::midi_event_queue::active_profile_requires_individual_delivery(
-                        &state, &event,
-                    );
                 if let Ok(mut queue) = state.midi_event_queue.lock() {
-                    queue.enqueue_with_preserve(event, preserve_individual);
+                    queue.enqueue(event);
                     notify_midi_event_queued();
                 };
             },
