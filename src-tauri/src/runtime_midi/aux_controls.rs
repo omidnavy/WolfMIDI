@@ -1,6 +1,6 @@
+use super::button_state::MidiDispatch;
 use crate::bindings::BindingKey;
 use crate::model::{self, MidiEvent};
-use super::button_state::MidiDispatch;
 use crate::profile_snapshot::ProfileSnapshot;
 use crate::{app_state::focused_application_name, AppState};
 use crate::{binding_actions, feedback, run_logger};
