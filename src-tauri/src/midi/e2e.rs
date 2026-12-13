@@ -1,7 +1,8 @@
 //! Desktop tests replace only the MIDI driver. Production route enumeration,
 //! handle opening, native input callbacks, and encoded output remain unchanged.
 use anyhow::Result;
-use midir::{Ignore, MidiIO, PortInfoError};
+pub(super) use midir::MidiIO;
+use midir::{Ignore, PortInfoError};
 use serde::Deserialize;
 use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
