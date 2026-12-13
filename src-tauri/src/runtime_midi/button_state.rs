@@ -145,12 +145,9 @@ pub(super) fn update_activity_button_light_hold_feedback(
 
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
-            let is_current = generations
-                .lock()
-                .ok()
-                .is_some_and(|active| {
-                    activity_button_light_generation_is_current(&active, &key, generation)
-                });
+            let is_current = generations.lock().ok().is_some_and(|active| {
+                activity_button_light_generation_is_current(&active, &key, generation)
+            });
             if !is_current {
                 return;
             }
