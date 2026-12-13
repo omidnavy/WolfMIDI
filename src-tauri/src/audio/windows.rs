@@ -253,6 +253,10 @@ impl AudioBackend for WindowsAudioBackend {
     }
 
     fn set_device_volume(&self, device_id: &str, volume: f32) -> Result<()> {
+        #[cfg(feature = "e2e")]
+        if let Some(result) = crate::perf_audit::e2e_audio::set_device_volume(device_id, volume) {
+            return result;
+        }
         write_device(device_id, AudioWrite::Volume(volume.clamp(0.0, 1.0)))
     }
 
@@ -289,6 +293,10 @@ impl AudioBackend for WindowsAudioBackend {
     }
 
     fn set_device_mute(&self, device_id: &str, muted: bool) -> Result<()> {
+        #[cfg(feature = "e2e")]
+        if let Some(result) = crate::perf_audit::e2e_audio::set_device_mute(device_id, muted) {
+            return result;
+        }
         write_device(device_id, AudioWrite::Mute(muted))
     }
 
