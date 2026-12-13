@@ -348,6 +348,22 @@ mod tests {
     }
 
     #[test]
+    fn shared_button_behavior_fixtures_match_native_classification() {
+        let examples: Vec<(BindingTarget, String)> =
+            serde_json::from_str(include_str!("../../../scripts/fixtures/integration-buttons.json"))
+                .expect("shared integration button fixtures should be valid JSON");
+
+        for (target, expected) in examples {
+            let expected = match expected.as_str() {
+                "stateful" => Some(IntegrationButtonKind::Stateful),
+                "momentary" => Some(IntegrationButtonKind::Momentary),
+                other => panic!("unknown integration behavior fixture: {other}"),
+            };
+            assert_eq!(target.integration_button_kind(), expected);
+        }
+    }
+
+    #[test]
     fn unknown_integrations_require_explicit_button_metadata() {
         let implicit = integration(
             "custom",
