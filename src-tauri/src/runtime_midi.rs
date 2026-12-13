@@ -7,7 +7,7 @@ use crate::run_logger;
 use crate::AppState;
 pub(crate) use button_state::MidiDispatch;
 use button_state::*;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
