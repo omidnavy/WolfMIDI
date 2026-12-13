@@ -247,9 +247,11 @@ pub(super) fn handle_aux_or_unmatched(
                         .profile_store
                         .save_configuration(updated_profile.clone())
                         .map_err(|err| err.to_string())?;
-                    *guard = Some(AppState::profile_snapshot(updated_profile.clone()));
-                    state.sync_feedback_values(&updated_profile);
-                    state.send_idle_button_light_feedback_values(&updated_profile);
+                    let snapshot = AppState::profile_snapshot(updated_profile.clone());
+                    state.set_midi_queue_profile(Some(snapshot.clone()));
+                    *guard = Some(snapshot.clone());
+                    state.sync_feedback_values(&snapshot);
+                    state.send_idle_button_light_feedback_values(&snapshot);
                 }
             }
             drop(guard);
