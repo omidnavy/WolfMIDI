@@ -1,5 +1,7 @@
 use crate::bindings::BindingKey;
-use crate::model::{AssignMode, AuxiliaryControl, Binding, FaderModifierKind, MidiControl, MidiMode, Profile};
+use crate::model::{
+    AssignMode, AuxiliaryControl, Binding, FaderModifierKind, MidiControl, MidiMode, Profile,
+};
 use std::collections::HashMap;
 use std::ops::Deref;
 
@@ -76,9 +78,10 @@ impl ProfileSnapshot {
     /// Relative controls, buttons, and modifier inputs carry ordered events.
     /// Absolute positions can safely retain latest-value queue coalescing.
     pub(crate) fn requires_ordered_input(&self, key: &BindingKey) -> bool {
-        self.modifiers.contains_key(key) || self
-            .find_binding(key, true)
-            .is_some_and(|binding| binding.mode == MidiMode::Relative || binding.is_button_binding())
+        self.modifiers.contains_key(key)
+            || self.find_binding(key, true).is_some_and(|binding| {
+                binding.mode == MidiMode::Relative || binding.is_button_binding()
+            })
     }
 
     pub(crate) fn find_binding(
