@@ -6,6 +6,69 @@ import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 export const audioDevices = [
   [
+    "relative input keeps every step and starts at the device volume with feedback disabled",
+    async (app) => {
+      const profile = await app.invoke("get_active_profile");
+      const original = profile.bindings.find((binding) => binding.id === "perf-binding-1");
+      assert.ok(original, "performance profile must include its continuous MIDI fixture binding");
+      const path = join(app.data, "e2e-audio.json");
+      const device = {
+        id: "encoder-fixture",
+        display_name: "Encoder output",
+        is_default: true,
+        is_muted: false,
+        volume: 0.5,
+        icon_data: null,
+      };
+      const edit = (binding) => app.invoke("edit_profile_bindings", {
+        expectedProfile: profile.name,
+        edits: { upsert: [binding] },
+      });
+      const encoder = {
+        ...original,
+        mode: "Relative",
+        relative_format: "TwosComplement",
+        feedback_enabled: false,
+        targets: [{ Device: { device_id: "playback:" + device.id } }],
+      };
+
+      await writeFile(path, JSON.stringify({ playback: [device], recording: [] }));
+      try {
+        await app.invoke("perf_audit_reset");
+        await edit(encoder);
+        await app.invoke("perf_audit_inject_midi", {
+          messageCount: 5,
+          ratePerSecond: 10000,
+          controlCount: 1,
+          messageKind: "continuous",
+        });
+        await eventually(
+          async () => (await app.invoke("perf_audit_snapshot")).action_outcomes.processed === 5,
+          "all relative encoder steps dispatched",
+        );
+
+        const { queue, action_outcomes: outcomes } = await app.invoke("perf_audit_snapshot");
+        assert.equal(queue.coalesced, 0, "relative encoder events must not be coalesced");
+        assert.equal(outcomes.applied, 5, "every relative step must reach the native action");
+
+        const [output] = await app.invoke("list_playback_devices");
+        assert.equal(output.id, device.id);
+        assert.ok(Math.abs(output.volume - 0.8) < 0.00001, "50% plus fifteen 2% encoder steps");
+
+        await eventually(
+          () => app.query(
+            "[data-binding-id='perf-binding-1'] .binding-volume-slider",
+            "Number(e.value) === 0.8 && Number(e.dataset.lastMidiUpdate) > 0",
+          ),
+          "UI position reflects the native encoder result after visual frame batching",
+        );
+      } finally {
+        await edit(original);
+        await unlink(path);
+      }
+    },
+  ],
+  [
     "one MIDI button switches audio devices in both directions and preserves its saved selection",
     async (app) => {
       await showDeviceBindings(app);
