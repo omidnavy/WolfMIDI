@@ -17,6 +17,7 @@ mod device_target;
 mod durable_json_store;
 mod fader_curve;
 mod feedback;
+mod feedback_sync;
 mod file_dialog;
 mod fxsound;
 mod midi;
