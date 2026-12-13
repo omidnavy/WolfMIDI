@@ -12,7 +12,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 mod translation_budget;
-use translation_budget::{embedded_script_run_allowed, translation_script_launch_allowed};
+use translation_budget::{
+    embedded_script_run_allowed, reserve_translation_action_budget,
+    translation_script_launch_allowed, MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
+    MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND, TRANSLATION_ACTION_WINDOW,
+};
 
 #[path = "runtime_midi/actions.rs"]
 mod actions;
@@ -1123,7 +1127,7 @@ mod event_monitor;
 pub(crate) use event_monitor::apply_midi_event;
 use event_monitor::MappedMidiInput;
 
-pub(super) fn apply_midi_event_inner(
+fn apply_midi_event_inner(
     dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
