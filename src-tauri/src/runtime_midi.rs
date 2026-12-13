@@ -1201,6 +1201,7 @@ pub(super) fn apply_midi_event_inner(
     }
     if !state.binding_has_available_target(binding) {
         if binding.is_button_binding() {
+            dispatch.cancel_light(&key);
             state.set_binding_action_value(&key, 0.0);
             send_immediate_button_light_feedback(state, binding, 0.0, "integration_unavailable");
         }
@@ -1260,7 +1261,10 @@ pub(super) fn apply_midi_event_inner(
         stateful: binding.is_button_binding() && binding.uses_stateful_toggle_feedback(),
     });
 
-    
+    if binding.is_button_binding() {
+        dispatch.cancel_light(&key);
+    }
+
     if binding.is_button_binding()
         && targets
             .iter()
@@ -1269,8 +1273,8 @@ pub(super) fn apply_midi_event_inner(
         let feedback_value = if event.value > 0 { 1.0 } else { 0.0 };
         state.set_binding_action_value(&key, feedback_value);
         send_immediate_button_light_feedback(state, binding, feedback_value, "unassigned_button");
-        if event.value == 0 {
-            schedule_button_light_feedback_resend(state, binding, &key);
+        if event.value == 0 && binding.feedback_enabled {
+            dispatch.restore_latch(&key, None);
         }
         run_logger::debug(
             "bindings",
@@ -1334,7 +1338,7 @@ pub(super) fn apply_midi_event_inner(
 
         // On button release (value == 0), re-send current state to enforce latching check
         // This fixes controllers that turn off LED on release (momentary behavior)
-        if handle_latched_button_release(state, binding, &key, &event) {
+        if handle_latched_button_release(dispatch, binding, &key, &event) {
             run_logger::debug(
                 "bindings",
                 "toggle_mute_release_resend",
@@ -1345,7 +1349,7 @@ pub(super) fn apply_midi_event_inner(
 
         let current_muted = state.current_binding_toggle_state(targets, &key);
         let Some(muted) =
-            resolve_stateful_button_transition(state, binding, &key, &event, current_muted)
+            resolve_stateful_button_transition(dispatch, binding, &key, &event, current_muted)
         else {
             return Ok(());
         };
@@ -1375,7 +1379,7 @@ pub(super) fn apply_midi_event_inner(
             .button_light_feedback_value(binding, Some(event.value > 0), Some(muted))
             .unwrap_or(if muted { 1.0 } else { 0.0 });
         state.set_binding_action_value(&key, if muted { 1.0 } else { 0.0 });
-        send_immediate_button_light_feedback(state, binding, feedback_value, "toggle_mute");
+        dispatch.activity(state, binding, &key, event.value > 0, "toggle_mute");
 
         actions::emit_mute_updates(state, app, binding, &outcome.applied_target_indices, muted);
 
@@ -1394,7 +1398,7 @@ pub(super) fn apply_midi_event_inner(
             .map(|value| value > 0.5)
             .unwrap_or(false);
         let Some(next_enabled) =
-            resolve_stateful_button_transition(state, binding, &key, &event, current_enabled)
+            resolve_stateful_button_transition(dispatch, binding, &key, &event, current_enabled)
         else {
             return Ok(());
         };
@@ -1425,28 +1429,13 @@ pub(super) fn apply_midi_event_inner(
             .button_light_feedback_value(binding, Some(event.value > 0), Some(next_enabled))
             .unwrap_or(if next_enabled { 1.0 } else { 0.0 });
         state.set_binding_action_value(&key, if next_enabled { 1.0 } else { 0.0 });
-        send_immediate_button_light_feedback(
-            state,
-            binding,
-            feedback_value,
-            "stateful_integration_toggle",
-        );
+        dispatch.activity(state, binding, &key, event.value > 0, "stateful_integration_toggle");
         return Ok(());
     }
 
     if binding_actions::action_is_momentary_integration_action(&binding.action) {
         if event.value == 0 {
-            let feedback_value = state
-                .button_light_feedback_value(binding, Some(false), None)
-                .unwrap_or(0.0);
-            send_immediate_button_light_feedback(
-                state,
-                binding,
-                feedback_value,
-                "momentary_integration_release",
-            );
-            update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-            schedule_button_light_feedback_resend(state, binding, &key);
+            dispatch.activity(state, binding, &key, false, "momentary_integration_release");
             return Ok(());
         }
 
@@ -1472,16 +1461,7 @@ pub(super) fn apply_midi_event_inner(
             return Ok(());
         }
 
-        let feedback_value = state
-            .button_light_feedback_value(binding, Some(true), None)
-            .unwrap_or(1.0);
-        send_immediate_button_light_feedback(
-            state,
-            binding,
-            feedback_value,
-            "momentary_integration_press",
-        );
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
+        dispatch.activity(state, binding, &key, true, "momentary_integration_press");
         return Ok(());
     }
 
@@ -1500,7 +1480,7 @@ pub(super) fn apply_midi_event_inner(
             }
         });
     let button_event = if integration_button_feedback_owned {
-        resolve_integration_button_event(state, &key, binding, &event)
+        resolve_integration_button_event(dispatch, &key, binding, &event)
     } else {
         None
     };
@@ -1549,49 +1529,26 @@ pub(super) fn apply_midi_event_inner(
         state.button_light_feedback_value(binding, Some(event.value > 0), None);
     let primary_feedback_value = button_light_feedback_value.unwrap_or(volume);
 
-    let input_active = event.value > 0;
-    if !integration_button_feedback_owned && !input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-    }
-
-    if !integration_button_feedback_owned && button_light_feedback_value.is_none() {
-        let output_key = feedback::binding_feedback_control_key(binding);
-        if let Ok(mut feedback) = state.feedback_values.lock() {
-            feedback.insert(key.clone(), primary_feedback_value);
-            if output_key != key {
-                feedback.insert(output_key, primary_feedback_value);
-            }
-        }
-    }
-
     if let Ok(mut last_update) = state.osd_last_update.lock() {
         *last_update = Some(Instant::now());
     }
 
     if !integration_button_feedback_owned {
-        if button_light_feedback_value.is_some() {
-            send_immediate_button_light_feedback(
-                state,
-                binding,
-                primary_feedback_value,
-                "button_volume",
-            );
-        } else if binding.is_button_binding() {
-            send_immediate_button_light_feedback(
-                state,
-                binding,
-                primary_feedback_value,
-                "button_volume_default",
-            );
-        } else if let Ok(mut midi) = state.midi.lock() {
-            let _ = midi.with_forced_feedback(true, |midi| {
-                midi.send_binding_feedback(binding, primary_feedback_value)
-            });
-        }
-        if input_active {
-            update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
-        } else if binding.is_button_binding() {
-            schedule_button_light_feedback_resend(state, binding, &key);
+        if binding.is_button_binding() {
+            dispatch.activity(state, binding, &key, event.value > 0, "button_volume");
+        } else {
+            let output_key = feedback::binding_feedback_control_key(binding);
+            if let Ok(mut feedback) = state.feedback_values.lock() {
+                feedback.insert(key.clone(), primary_feedback_value);
+                if binding.feedback_enabled && output_key != key {
+                    feedback.insert(output_key, primary_feedback_value);
+                }
+            }
+            if let Ok(mut midi) = state.midi.lock() {
+                let _ = midi.with_forced_feedback(true, |midi| {
+                    midi.send_binding_feedback(binding, primary_feedback_value)
+                });
+            }
         }
     }
 
