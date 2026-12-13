@@ -84,6 +84,18 @@ fn set_active_profile_state(
     let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     dispatch.forget(|_| true);
 
+    // Quiesce the dispatcher before replacing the active profile. Lock order
+    // matches the MIDI event loop: reconciliation gate, dispatcher state, profile.
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut midi_dispatch = state
+        .midi_dispatch
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    midi_dispatch.forget(|_| true);
+
     // Stop automation tied to the outgoing profile before replacing its snapshot.
     // Unlike application shutdown, this must not close macro admission permanently.
     state.cancel_active_macros();
