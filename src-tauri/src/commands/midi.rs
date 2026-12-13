@@ -653,7 +653,6 @@ pub fn start_midi_device_routes(
         forget_device_control_state(&state.last_mute_input_active, &retired);
         forget_device_control_state(&state.mute_transition_until, &retired);
         forget_device_control_state(&state.last_target_mute_state, &retired);
-        forget_device_control_state(&state.activity_button_light_generations, &retired);
     }
     drop(midi);
     drop(profile_guard);
