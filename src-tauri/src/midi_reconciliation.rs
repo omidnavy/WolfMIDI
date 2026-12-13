@@ -340,4 +340,3 @@ mod tests {
         assert!(!opening_existing_assignment("midi:9", &saved, &reassigned));
     }
 }
-
