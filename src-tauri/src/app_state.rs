@@ -394,7 +394,6 @@ impl AppState {
         // Reserved for applying non-persistent app settings at runtime.
     }
 
-
     pub(crate) fn apply_midi_event(
         &self,
         dispatch: &mut crate::runtime_midi::MidiDispatch,
