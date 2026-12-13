@@ -78,12 +78,15 @@ pub(crate) fn commit_binding_edits(
         .iter()
         .map(|binding| binding.id.clone())
         .collect();
+    let mut affected_ids = updated_ids.clone();
+    affected_ids.extend(edits.remove_ids.iter().cloned());
     let changes_controls = !updated_ids.is_empty() || !edits.remove_ids.is_empty();
     // Finish any in-flight MIDI batch before retiring a control and its hardware feedback.
-    let _dispatch = state
+    let _dispatch_gate = state
         .midi_dispatch_lock
         .lock()
         .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let mut active = state.active_profile.lock().map_err(|_| "Lock poisoned")?;
     if let Some(expected) = expected_profile {
         if active.as_ref().map(|snapshot| snapshot.name.as_str()) != Some(expected) {
@@ -117,6 +120,26 @@ pub(crate) fn commit_binding_edits(
     *active = Some(next.clone());
     drop(active);
     if changes_controls {
+        let mut affected_controls = HashSet::new();
+        let mut add_binding_controls = |binding: &Binding| {
+            affected_controls.insert(BindingKey::from_binding(binding));
+            for (_, control, _) in binding.modifier_controls() {
+                affected_controls.insert(BindingKey::from_aux(control));
+            }
+        };
+        if let Some(previous) = previous.as_ref() {
+            for binding in &previous.bindings {
+                if affected_ids.contains(&binding.id) {
+                    add_binding_controls(binding);
+                }
+            }
+        }
+        for binding in &next.bindings {
+            if affected_ids.contains(&binding.id) {
+                add_binding_controls(binding);
+            }
+        }
+        dispatch.forget(|key| affected_controls.contains(key));
         let previous_bindings = previous
             .as_ref()
             .map(|snapshot| snapshot.bindings.as_slice())
