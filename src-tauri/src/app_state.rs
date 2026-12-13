@@ -1,5 +1,5 @@
 use crate::app_settings::{AppSettings, AppSettingsStore};
-use crate::audio::target_state::{feedback_sync_needs, target_snapshot};
+use crate::audio::target_state::target_snapshot;
 use crate::audio::AudioBackend;
 use crate::bindings::{BindingKey, BindingState};
 use crate::device_target::{parse_device_target, DeviceTargetKind};
@@ -563,17 +563,12 @@ impl AppState {
         }
     }
 
-    pub(crate) fn sync_feedback_values(&self, profile: &Profile) -> FeedbackSyncSnapshot {
-        let needs = feedback_sync_needs(profile);
+    pub(crate) fn sync_feedback_values(&self, profile: &ProfileSnapshot) -> FeedbackSyncSnapshot {
+        let needs = &profile.feedback_needs;
         let sessions = if needs.sessions {
-            match self.audio.list_session_states() {
-                Ok(sessions) => sessions,
-                Err(_) => {
-                    return FeedbackSyncSnapshot {
-                        focused_session: None,
-                    }
-                }
-            }
+            // A missing session sample must not prevent unrelated device and
+            // button feedback from being synchronized.
+            self.audio.list_session_states().unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -600,6 +595,27 @@ impl AppState {
             &playback_devices,
             &recording_devices,
         );
+
+        // Audio enumeration happens outside the profile lock. Check the
+        // immutable snapshot again before publishing values so a late poll
+        // from the previous profile cannot overwrite the newly active one.
+        let active_profile = match self.active_profile.lock() {
+            Ok(active) => active,
+            Err(_) => {
+                return FeedbackSyncSnapshot {
+                    focused_session: None,
+                }
+            }
+        };
+        if !active_profile
+            .as_deref()
+            .is_some_and(|current| std::ptr::eq(current, profile))
+        {
+            return FeedbackSyncSnapshot {
+                focused_session: None,
+            };
+        }
+
         let mut feedback = match self.feedback_values.lock() {
             Ok(feedback) => feedback,
             Err(_) => {
