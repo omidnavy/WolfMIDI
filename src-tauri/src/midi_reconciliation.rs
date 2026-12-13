@@ -28,6 +28,24 @@ pub(crate) fn same_connection(left: &MidiDeviceRoute, right: &MidiDeviceRoute) -
         && compatible(&left.output_device_name, &right.output_device_name)
 }
 
+/// Preserve feedback/input samples while a saved route is opening for the first
+/// time. Only retire its cached control state when the assignment is changing,
+/// forced, or an existing route handle was actually stopped.
+pub(crate) fn opening_existing_assignment(
+    input: &str,
+    saved: &[MidiDeviceRoute],
+    desired: &[MidiDeviceRoute],
+) -> bool {
+    desired.iter().any(|next| {
+        next.enabled
+            && next.input_id() == Some(input)
+            && (saved.is_empty()
+                || saved
+                    .iter()
+                    .any(|old| old.enabled && same_connection(old, next)))
+    })
+}
+
 fn source_index(saved: &[MidiDeviceRoute], next: &MidiDeviceRoute) -> Option<usize> {
     let matches = saved
         .iter()
