@@ -1372,11 +1372,9 @@ fn apply_midi_event_inner(
     // This point is reached only after a real binding matched, passed mute,
     // target-availability, debounce, and deadzone checks, and its native value
     // has been resolved. Translation-consumed and unmatched messages remain raw.
-    let logical_key = if event.device_id == binding.device_id {
-        BindingKey::from_event(&event)
-    } else {
-        BindingKey::from_binding(binding)
-    };
+    // Runtime debounce/feedback state is keyed by the physical input event,
+    // including the single-route fallback case.
+    let logical_key = key.clone();
     *mapped = Some(MappedMidiInput {
         profile: profile.name.clone(),
         binding_id: binding.id.clone(),
