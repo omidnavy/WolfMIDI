@@ -186,6 +186,7 @@ pub(super) fn handle_special_action(
         }
 
         emit_button_feedback(
+            dispatch,
             state,
             app,
             binding,
