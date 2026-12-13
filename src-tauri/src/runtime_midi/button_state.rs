@@ -234,3 +234,119 @@ pub(super) fn resolve_stateful_button_transition(
 ) -> Option<bool> {
     dispatch.toggle(key, &binding.mute_behavior, event.value > 0, current_state)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn test_key() -> BindingKey {
+        BindingKey {
+            device_id: "test-device".into(),
+            channel: 0,
+            controller: 48,
+            msg_type: MidiMessageType::ControlChange,
+        }
+    }
+
+    #[test]
+    fn set_from_value_toggles_only_on_distinct_input_edges() {
+        let mut dispatch = MidiDispatch::default();
+        let key = test_key();
+        let behavior = MuteBehavior::SetFromValue;
+
+        assert_eq!(dispatch.toggle(&key, &behavior, true, false), Some(true));
+        assert_eq!(dispatch.toggle(&key, &behavior, true, true), None);
+        assert_eq!(dispatch.toggle(&key, &behavior, false, true), Some(false));
+        assert_eq!(dispatch.toggle(&key, &behavior, false, false), None);
+        assert_eq!(dispatch.toggle(&key, &behavior, true, false), Some(true));
+    }
+
+    #[test]
+    fn toggle_on_press_ignores_release_edges() {
+        let mut dispatch = MidiDispatch::default();
+        let key = test_key();
+        let behavior = MuteBehavior::ToggleOnPress;
+
+        assert_eq!(dispatch.toggle(&key, &behavior, true, false), Some(true));
+        assert_eq!(dispatch.toggle(&key, &behavior, false, true), None);
+        assert_eq!(dispatch.toggle(&key, &behavior, true, true), Some(false));
+    }
+
+    #[test]
+    fn integration_set_from_value_emits_one_event_per_edge() {
+        let mut dispatch = MidiDispatch::default();
+        let key = test_key();
+        let behavior = MuteBehavior::SetFromValue;
+
+        assert_eq!(dispatch.integration_event(&key, &behavior, true), Some("press"));
+        assert_eq!(dispatch.integration_event(&key, &behavior, true), None);
+        assert_eq!(dispatch.integration_event(&key, &behavior, false), Some("release"));
+        assert_eq!(dispatch.integration_event(&key, &behavior, false), None);
+    }
+
+    #[test]
+    fn held_light_retries_use_the_expected_schedule() {
+        let mut dispatch = MidiDispatch::default();
+        let key = test_key();
+        let start = Instant::now();
+        dispatch
+            .lights
+            .insert(key.clone(), (start, Light::Held(0)));
+
+        let first = dispatch.service_lights(start, |_, light| {
+            assert!(matches!(light, Light::Held(0)));
+            true
+        });
+        let second_due = start + Duration::from_millis(25);
+        assert_eq!(first, Some(second_due));
+
+        let second = dispatch.service_lights(second_due, |_, light| {
+            assert!(matches!(light, Light::Held(1)));
+            true
+        });
+        let third_due = start + Duration::from_millis(65);
+        assert_eq!(second, Some(third_due));
+
+        let third = dispatch.service_lights(third_due, |_, light| {
+            assert!(matches!(light, Light::Held(2)));
+            true
+        });
+        assert_eq!(third, Some(start + Duration::from_millis(165)));
+    }
+
+    #[test]
+    fn release_latches_are_delayed_and_removed_after_one_restore() {
+        let mut dispatch = MidiDispatch::default();
+        let key = test_key();
+        dispatch.restore_latch(&key, None);
+        let due = dispatch.lights.get(&key).expect("latch should be scheduled").0;
+        assert!(due >= Instant::now() + Duration::from_millis(19));
+
+        let next = dispatch.service_lights(due, |sent_key, light| {
+            assert_eq!(sent_key, &key);
+            assert!(matches!(light, Light::Release));
+            true
+        });
+        assert_eq!(next, None);
+        assert!(!dispatch.lights.contains_key(&key));
+    }
+
+    #[test]
+    fn a_new_edge_or_retired_control_cancels_stale_light_work() {
+        let mut dispatch = MidiDispatch::default();
+        let key = test_key();
+        dispatch.restore_latch(&key, None);
+        assert!(dispatch.lights.contains_key(&key));
+
+        dispatch.cancel_light(&key);
+        assert!(!dispatch.lights.contains_key(&key));
+
+        dispatch.restore_latch(&key, Some(true));
+        dispatch.input_edges.insert(key.clone(), true);
+        dispatch.forget(|candidate| candidate == &key);
+        assert!(!dispatch.lights.contains_key(&key));
+        assert!(!dispatch.input_edges.contains_key(&key));
+    }
+}
