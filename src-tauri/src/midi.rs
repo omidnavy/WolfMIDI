@@ -25,7 +25,8 @@ pub(crate) mod e2e;
 use e2e as driver;
 #[cfg(not(feature = "e2e"))]
 use midir as driver;
-use driver::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
+use driver::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
+use midir::Ignore;
 use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
