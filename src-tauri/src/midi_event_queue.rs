@@ -315,23 +315,6 @@ pub(crate) fn profile_requires_individual_delivery(
     }) || translation_requires_individual_delivery(profile, event)
 }
 
-pub(crate) fn active_profile_requires_individual_delivery(
-    state: &crate::AppState,
-    event: &MidiEvent,
-) -> bool {
-    // Route changes can install a MIDI callback while holding the profile lock.
-    // Never block a MIDI callback on that lock: preserving extra events during
-    // the brief transition is safe, while waiting here could deadlock the MIDI
-    // connection operation that installed the callback.
-    match state.active_profile.try_lock() {
-        Ok(active) => active
-            .as_ref()
-            .map(|snapshot| profile_requires_individual_delivery(snapshot.profile(), event))
-            .unwrap_or(false),
-        Err(_) => true,
-    }
-}
-
 fn should_preserve_event(event: &MidiEvent) -> bool {
     match event.msg_type {
         MidiMessageType::Note | MidiMessageType::ProgramChange => true,
