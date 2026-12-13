@@ -12,11 +12,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 mod translation_budget;
-use translation_budget::{
-    embedded_script_run_allowed, reserve_translation_action_budget,
-    translation_script_launch_allowed, MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
-    MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND, TRANSLATION_ACTION_WINDOW,
-};
+use translation_budget::{embedded_script_run_allowed, translation_script_launch_allowed};
 
 #[path = "runtime_midi/actions.rs"]
 mod actions;
@@ -1750,6 +1746,10 @@ mod tests {
     #[cfg(test)]
     mod translation_script_launch_budget_tests {
         use super::super::*;
+        use super::super::translation_budget::{
+            reserve_translation_action_budget, MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
+            MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND, TRANSLATION_ACTION_WINDOW,
+        };
         use std::collections::VecDeque;
 
         #[test]
