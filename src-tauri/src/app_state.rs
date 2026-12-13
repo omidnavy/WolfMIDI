@@ -476,9 +476,6 @@ impl AppState {
 
         let key = BindingKey::from_binding(binding);
         let normalized = value.clamp(0.0, 1.0);
-        let now = Instant::now();
-        
-
         if let Ok(mut states) = self.binding_state.lock() {
             match states.entry(key.clone()) {
                 std::collections::hash_map::Entry::Occupied(mut entry) => {
