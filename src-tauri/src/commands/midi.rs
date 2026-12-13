@@ -650,7 +650,6 @@ pub fn start_midi_device_routes(
         forget_device_control_state(&state.binding_state, &retired);
         forget_device_control_state(&state.feedback_values, &retired);
         forget_device_control_state(&state.binding_action_values, &retired);
-        forget_device_control_state(&state.last_mute_input_active, &retired);
         forget_device_control_state(&state.mute_transition_until, &retired);
         forget_device_control_state(&state.last_target_mute_state, &retired);
     }
