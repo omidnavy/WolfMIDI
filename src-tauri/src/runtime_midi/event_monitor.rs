@@ -35,6 +35,9 @@ pub(crate) fn apply_midi_event(
 ) -> Result<(), String> {
     let mut mapped = None;
     let result = super::apply_midi_event_inner(dispatch, state, app, event.clone(), &mut mapped);
+    if result.is_err() {
+        mapped = None;
+    }
     if let Some(mapped) = mapped.as_mut() {
         if mapped.stateful {
             mapped.toggle = state
