@@ -195,6 +195,12 @@ export function createMidiDisplay({
       return;
     }
 
+    // Raw MIDI notifications still feed learn/preview and live signal badges,
+    // but only a native-resolved mapping may update a binding's visible value.
+    // The backend may have intentionally filtered this message (debounce,
+    // deadzone, mute, translation consumption, or unavailable target).
+    return;
+
     const binding = findBindingForEvent(payload);
     if (!binding || getBindingTargets(binding).length === 0) {
       return;
