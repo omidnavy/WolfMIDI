@@ -1,4 +1,7 @@
+use crate::bindings::BindingKey;
 use crate::model::{MidiEvent, MidiMessageType, MidiMode};
+use crate::profile_snapshot::ProfileSnapshot;
+use std::sync::Arc;
 use crate::run_logger;
 use std::collections::{HashMap, VecDeque};
 
@@ -39,6 +42,7 @@ struct QueuedMidiEvent {
 }
 
 pub(crate) struct MidiEventQueue {
+    profile: Option<Arc<ProfileSnapshot>>,
     pending_latest: HashMap<MidiEventKey, QueuedMidiEvent>,
     preserved: VecDeque<QueuedMidiEvent>,
     max_pending_keys: usize,
@@ -74,6 +78,24 @@ impl Default for MidiEventQueue {
 }
 
 impl MidiEventQueue {
+    /// Keep the active profile snapshot beside the queue so device callbacks
+    /// never need to lock AppState while classifying an incoming MIDI message.
+    pub(crate) fn set_profile(&mut self, profile: Option<Arc<ProfileSnapshot>>) {
+        self.profile = profile;
+    }
+
+    /// Enqueue using the profile's actual control semantics. Relative controls,
+    /// buttons, modifiers, and discrete translation rules retain every edge;
+    /// absolute positions continue to coalesce to the latest value.
+    pub(crate) fn enqueue(&mut self, event: MidiEvent) {
+        let preserve_individual = self.profile.as_ref().is_some_and(|profile| {
+            let key = BindingKey::from_event(&event);
+            profile.requires_ordered_input(&key)
+                || profile_requires_individual_delivery(profile.profile(), &event)
+        });
+        self.enqueue_with_preserve(event, preserve_individual);
+    }
+
     pub(crate) fn discard_devices(&mut self, devices: &std::collections::HashSet<String>) {
         self.pending_latest
             .retain(|key, _| !devices.contains(&key.device_id));
@@ -83,6 +105,7 @@ impl MidiEventQueue {
 
     pub(crate) fn new(max_pending_keys: usize, max_preserved_events: usize) -> Self {
         Self {
+            profile: None,
             pending_latest: HashMap::new(),
             preserved: VecDeque::new(),
             max_pending_keys,
