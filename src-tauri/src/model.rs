@@ -15,10 +15,10 @@ mod translations;
 pub use binding_types::{
     normalize_macro_draft_steps, normalize_macro_steps, AssignMode, AutoHotkeyScriptMapping,
     AuxiliaryControl, Binding, BindingAction, BindingControlKind, BindingTarget,
-    BindingTargetFeedbackSource, IntegrationButtonKind, ButtonLightBehavior, ButtonLightMode, FaderCurve, FaderCurvePoint,
-    FaderModifier, FaderModifierKind, FeedbackMode, HotkeyMapping, MacroActionState,
-    MacroActionStep, MacroStep, MidiMode, MuteBehavior, OpenApplicationMapping, RelativeFormat,
-    SoundboardMapping, MACRO_MAX_PARALLEL_STEPS, MACRO_MAX_REPEAT_COUNT,
+    BindingTargetFeedbackSource, ButtonLightBehavior, ButtonLightMode, FaderCurve, FaderCurvePoint,
+    FaderModifier, FaderModifierKind, FeedbackMode, HotkeyMapping, IntegrationButtonKind,
+    MacroActionState, MacroActionStep, MacroStep, MidiMode, MuteBehavior, OpenApplicationMapping,
+    RelativeFormat, SoundboardMapping, MACRO_MAX_PARALLEL_STEPS, MACRO_MAX_REPEAT_COUNT,
     MACRO_MAX_REPEAT_INTERVAL_MS, MACRO_MAX_TOP_LEVEL_STEPS, MACRO_MAX_WAIT_MS,
 };
 pub use fader_outputs::{FaderOutput, FaderOutputKind};
