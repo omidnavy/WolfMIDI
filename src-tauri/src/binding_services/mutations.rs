@@ -172,7 +172,6 @@ fn reconcile_edited_bindings(
         .iter()
         .map(resolved_binding_feedback_control_key)
         .collect();
-    state.cancel_activity_button_light_holds();
     for previous in before {
         let replacement = current.get(&previous.id).copied();
         if replacement.is_some() && !updated.contains(&previous.id) {
