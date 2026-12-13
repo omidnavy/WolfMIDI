@@ -1,6 +1,9 @@
-use crate::model::{MidiEvent, MidiMessageType, MidiMode};
+use crate::bindings::BindingKey;
+use crate::model::{MidiEvent, MidiMessageType};
+use crate::profile_snapshot::ProfileSnapshot;
 use crate::run_logger;
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 const DEFAULT_MAX_PENDING_KEYS: usize = 256;
 const DEFAULT_MAX_PRESERVED_EVENTS: usize = 4096;
@@ -39,6 +42,7 @@ struct QueuedMidiEvent {
 }
 
 pub(crate) struct MidiEventQueue {
+    profile: Option<Arc<ProfileSnapshot>>,
     pending_latest: HashMap<MidiEventKey, QueuedMidiEvent>,
     preserved: VecDeque<QueuedMidiEvent>,
     max_pending_keys: usize,
@@ -74,15 +78,45 @@ impl Default for MidiEventQueue {
 }
 
 impl MidiEventQueue {
-    pub(crate) fn discard_devices(&mut self, devices: &std::collections::HashSet<String>) {
-        self.pending_latest
-            .retain(|key, _| !devices.contains(&key.device_id));
+    /// Keep the active profile snapshot beside the queue so device callbacks
+    /// never need to lock AppState while classifying an incoming MIDI message.
+    pub(crate) fn set_profile(&mut self, profile: Option<Arc<ProfileSnapshot>>) {
+        self.profile = profile;
+    }
+
+    /// Enqueue using the profile's actual control semantics. Relative controls,
+    /// buttons, modifiers, and discrete translation rules retain every edge;
+    /// absolute positions continue to coalesce to the latest value.
+    pub(crate) fn enqueue(&mut self, event: MidiEvent) {
+        let preserve_individual = self.profile.as_ref().is_some_and(|profile| {
+            let key = BindingKey::from_event(&event);
+            profile.requires_ordered_input(&key)
+                || translation_requires_individual_delivery(profile.profile(), &event)
+        });
+        self.enqueue_with_preserve(event, preserve_individual);
+    }
+
+    pub(crate) fn discard(&mut self, remove: impl Fn(&BindingKey) -> bool) {
+        self.pending_latest.retain(|key, _| {
+            let key = BindingKey {
+                device_id: key.device_id.clone(),
+                channel: key.channel,
+                controller: key.controller,
+                msg_type: key.msg_type.clone(),
+            };
+            !remove(&key)
+        });
         self.preserved
-            .retain(|queued| !devices.contains(&queued.event.device_id));
+            .retain(|queued| !remove(&BindingKey::from_event(&queued.event)));
+    }
+
+    pub(crate) fn discard_devices(&mut self, devices: &std::collections::HashSet<String>) {
+        self.discard(|key| devices.contains(&key.device_id));
     }
 
     pub(crate) fn new(max_pending_keys: usize, max_preserved_events: usize) -> Self {
         Self {
+            profile: None,
             pending_latest: HashMap::new(),
             preserved: VecDeque::new(),
             max_pending_keys,
@@ -270,45 +304,6 @@ pub(crate) fn translation_requires_individual_delivery(
     })
 }
 
-/// Preserve every physical input step consumed by a relative binding. Unlike
-/// ordinary absolute controls, encoder deltas are not interchangeable: queue
-/// coalescing would silently discard rotation steps under a fast input burst.
-pub(crate) fn profile_requires_individual_delivery(
-    profile: &crate::model::Profile,
-    event: &MidiEvent,
-) -> bool {
-    if profile
-        .midi_input_mutes
-        .iter()
-        .any(|mute| mute.matches_event(event))
-    {
-        return false;
-    }
-
-    let event_key = crate::bindings::BindingKey::from_event(event);
-    profile.bindings.iter().any(|binding| {
-        binding.mode == MidiMode::Relative
-            && crate::bindings::BindingKey::from_binding(binding) == event_key
-    }) || translation_requires_individual_delivery(profile, event)
-}
-
-pub(crate) fn active_profile_requires_individual_delivery(
-    state: &crate::AppState,
-    event: &MidiEvent,
-) -> bool {
-    // Route changes can install a MIDI callback while holding the profile lock.
-    // Never block a MIDI callback on that lock: preserving extra events during
-    // the brief transition is safe, while waiting here could deadlock the MIDI
-    // connection operation that installed the callback.
-    match state.active_profile.try_lock() {
-        Ok(active) => active
-            .as_ref()
-            .map(|snapshot| profile_requires_individual_delivery(snapshot.profile(), event))
-            .unwrap_or(false),
-        Err(_) => true,
-    }
-}
-
 fn should_preserve_event(event: &MidiEvent) -> bool {
     match event.msg_type {
         MidiMessageType::Note | MidiMessageType::ProgramChange => true,
@@ -444,10 +439,51 @@ mod tests {
         };
         let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         let mut queue = MidiEventQueue::new(8, 64);
+        queue.set_profile(Some(std::sync::Arc::new(
+            crate::profile_snapshot::ProfileSnapshot::new(profile),
+        )));
         for value in input {
-            let event = cc_event(value);
-            let preserve = profile_requires_individual_delivery(&profile, &event);
-            queue.enqueue_with_preserve(event, preserve);
+            queue.enqueue(cc_event(value));
+        }
+        let output = queue.drain();
+        assert_eq!(
+            output.iter().map(|event| event.value).collect::<Vec<_>>(),
+            input
+        );
+    }
+
+    #[test]
+    fn button_binding_keeps_all_press_and_release_edges_in_order() {
+        let binding: crate::model::Binding = serde_json::from_value(serde_json::json!({
+            "id": "button",
+            "device_id": "test-device",
+            "control": { "channel": 0, "controller": 48 },
+            "control_kind": "Button",
+            "mode": "Absolute",
+            "deadzone": 0.0,
+            "debounce_ms": 0
+        }))
+        .expect("button binding should deserialize");
+        let profile = crate::model::Profile {
+            name: "test".into(),
+            bindings: vec![binding],
+            translation_folders: Vec::new(),
+            translations: Vec::new(),
+            midi_modifiers: Vec::new(),
+            midi_input_mutes: Vec::new(),
+            osd_settings: Default::default(),
+            plugin_settings: Default::default(),
+            midi_device_preference: Default::default(),
+            midi_device_preference_set: false,
+            target_states: Vec::new(),
+        };
+        let input = [1, 0, 1, 0, 32, 0, 1];
+        let mut queue = MidiEventQueue::new(8, 64);
+        queue.set_profile(Some(std::sync::Arc::new(
+            crate::profile_snapshot::ProfileSnapshot::new(profile),
+        )));
+        for value in input {
+            queue.enqueue(cc_event(value));
         }
         let output = queue.drain();
         assert_eq!(

@@ -86,10 +86,13 @@ fn should_send_feedback(
 
 // The reconciliation gate covers draining and applying the whole batch, not
 // just the device callback, so an old queued event cannot outlive a port swap.
-fn dispatch_midi_batch(app_handle: &AppHandle) -> bool {
+fn dispatch_midi_batch(app_handle: &AppHandle) -> (bool, Option<Instant>) {
     let state = app_handle.state::<AppState>();
-    let Ok(_dispatch) = state.midi_dispatch_lock.lock() else {
-        return false;
+    let Ok(_dispatch_gate) = state.midi_dispatch_lock.lock() else {
+        return (false, None);
+    };
+    let Ok(mut dispatch) = state.midi_dispatch.lock() else {
+        return (false, None);
     };
     let (events, stats) = state
         .midi_event_queue
@@ -122,10 +125,11 @@ fn dispatch_midi_batch(app_handle: &AppHandle) -> bool {
                 as u64);
             let _ = app_handle.emit("perf_audit_midi_dispatch", payload);
         }
-        let _ = app_handle.emit("midi_event", &event);
         #[cfg(feature = "perf-audit")]
         let action_scope = crate::perf_audit::MidiActionScope::begin(audit_token, dispatched_at);
-        let result = state.apply_midi_event(app_handle, event);
+        // The native runtime emits the raw event together with its resolved
+        // binding position after the action has been processed.
+        let result = state.apply_midi_event(&mut dispatch, app_handle, event);
         #[cfg(feature = "perf-audit")]
         {
             let _ = app_handle.emit(
@@ -141,7 +145,9 @@ fn dispatch_midi_batch(app_handle: &AppHandle) -> bool {
             );
         }
     }
-    had_events
+
+    let next_light_due = dispatch.refresh_lights(&state);
+    (had_events, next_light_due)
 }
 
 pub(crate) fn spawn_midi_event_queue_loop(
@@ -155,21 +161,33 @@ pub(crate) fn spawn_midi_event_queue_loop(
                 break;
             }
 
-            let had_events = dispatch_midi_batch(&app_handle);
-            if !had_events {
+            let (had_events, next_light_due) = dispatch_midi_batch(&app_handle);
+            if had_events {
+                // Short batching window prevents a continuous MIDI stream from
+                // monopolizing the desktop UI thread.
+                if sleep_or_shutdown(&mut shutdown, MIDI_QUEUE_BATCH_DELAY).await {
+                    break;
+                }
+                continue;
+            }
+
+            // Idle button-light retries share the same ordered dispatcher as
+            // input. Wake at their deadline, or earlier when new MIDI arrives.
+            if let Some(due) = next_light_due {
+                tokio::select! {
+                    changed = shutdown.changed() => {
+                        if changed.is_err() || shutdown_requested(&shutdown) { break; }
+                    }
+                    _ = notify.notified() => {}
+                    _ = tokio::time::sleep_until(tokio::time::Instant::from_std(due)) => {}
+                }
+            } else {
                 tokio::select! {
                     changed = shutdown.changed() => {
                         if changed.is_err() || shutdown_requested(&shutdown) { break; }
                     }
                     _ = notify.notified() => {}
                 }
-                if sleep_or_shutdown(&mut shutdown, MIDI_QUEUE_BATCH_DELAY).await {
-                    break;
-                }
-                continue;
-            }
-            if had_events && sleep_or_shutdown(&mut shutdown, MIDI_QUEUE_BATCH_DELAY).await {
-                break;
             }
         }
         run_logger::info("app", "midi_event_queue_loop_stopped", "");
@@ -187,12 +205,8 @@ pub(crate) fn spawn_osc_input_loop(
             || shutdown_requested(&shutdown),
             |event| {
                 let state = app_handle.state::<AppState>();
-                let preserve_individual =
-                    crate::midi_event_queue::active_profile_requires_individual_delivery(
-                        &state, &event,
-                    );
                 if let Ok(mut queue) = state.midi_event_queue.lock() {
-                    queue.enqueue_with_preserve(event, preserve_individual);
+                    queue.enqueue(event);
                     notify_midi_event_queued();
                 };
             },

@@ -16,7 +16,6 @@ pub(crate) fn same_input(left: &MidiDeviceRoute, right: &MidiDeviceRoute) -> boo
         _ => left.input_id().is_some() && left.input_id() == right.input_id(),
     }
 }
-
 pub(crate) fn same_connection(left: &MidiDeviceRoute, right: &MidiDeviceRoute) -> bool {
     let compatible = |a: &Option<String>, b: &Option<String>| match (a, b) {
         (Some(a), Some(b)) => a.trim() == b.trim(),
@@ -26,6 +25,24 @@ pub(crate) fn same_connection(left: &MidiDeviceRoute, right: &MidiDeviceRoute) -
         && left.output_id() == right.output_id()
         && compatible(&left.input_device_name, &right.input_device_name)
         && compatible(&left.output_device_name, &right.output_device_name)
+}
+
+/// Preserve feedback/input samples while a saved route is opening for the first
+/// time. Only retire its cached control state when the assignment is changing,
+/// forced, or an existing route handle was actually stopped.
+pub(crate) fn opening_existing_assignment(
+    input: &str,
+    saved: &[MidiDeviceRoute],
+    desired: &[MidiDeviceRoute],
+) -> bool {
+    desired.iter().any(|next| {
+        next.enabled
+            && next.input_id() == Some(input)
+            && (saved.is_empty()
+                || saved
+                    .iter()
+                    .any(|old| old.enabled && same_connection(old, next)))
+    })
 }
 
 fn source_index(saved: &[MidiDeviceRoute], next: &MidiDeviceRoute) -> Option<usize> {
@@ -280,4 +297,46 @@ pub(crate) fn publish_profile(
         crate::profile_snapshot::ProfileSnapshot::new(candidate.clone()),
     ));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route(input: &str, output: &str, enabled: bool) -> MidiDeviceRoute {
+        MidiDeviceRoute {
+            input_device_id: Some(input.to_string()),
+            output_device_id: Some(output.to_string()),
+            input_device_name: Some("Control Surface".into()),
+            output_device_name: Some("Control Surface".into()),
+            enabled,
+            periodic_feedback: false,
+        }
+    }
+
+    #[test]
+    fn first_open_of_saved_assignment_preserves_early_feedback_samples() {
+        let saved = vec![route("midi:0", "midi:1", true)];
+        let desired = vec![route("midi:0", "midi:1", true)];
+
+        assert!(opening_existing_assignment("midi:0", &saved, &desired));
+    }
+
+    #[test]
+    fn new_first_open_without_a_saved_route_preserves_early_samples() {
+        let desired = vec![route("midi:0", "midi:1", true)];
+
+        assert!(opening_existing_assignment("midi:0", &[], &desired));
+    }
+
+    #[test]
+    fn route_reassignment_or_disabled_route_retires_old_samples() {
+        let saved = vec![route("midi:0", "midi:1", true)];
+        let reassigned = vec![route("midi:0", "midi:2", true)];
+        let disabled = vec![route("midi:0", "midi:1", false)];
+
+        assert!(!opening_existing_assignment("midi:0", &saved, &reassigned));
+        assert!(!opening_existing_assignment("midi:0", &saved, &disabled));
+        assert!(!opening_existing_assignment("midi:9", &saved, &reassigned));
+    }
 }

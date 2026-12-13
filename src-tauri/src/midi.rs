@@ -19,7 +19,14 @@ use self::protocol::{
 use crate::model::{Binding, DeviceInfo, MidiDeviceRoute, MidiEvent, MidiMessageType};
 use crate::run_logger;
 use anyhow::{anyhow, Result};
-use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
+#[cfg(feature = "e2e")]
+pub(crate) mod e2e;
+use driver::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
+#[cfg(feature = "e2e")]
+use e2e as driver;
+#[cfg(not(feature = "e2e"))]
+use midir as driver;
+use midir::Ignore;
 use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},

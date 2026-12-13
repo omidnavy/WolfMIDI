@@ -12,6 +12,7 @@ import { stateTransitions } from "./state-transitions.mjs";
 import { updater } from "./updater.mjs";
 import { audioDevices } from "./audio-devices.mjs";
 import { waveLinkSoundboards } from "./wavelink.mjs";
+import { midiHardware } from "./midi-hardware.mjs";
 import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 const row = (id) => `[data-binding-id='perf-binding-${id}']`;
@@ -24,6 +25,19 @@ const persisted = async (app) =>
   JSON.parse(await readFile(join(app.data, "profiles.json"), "utf8"));
 
 export const scenarios = [
+  [
+    "plugin button visuals match the shared native action and LED behavior examples",
+    async (app) => {
+      const fixture = new URL("../fixtures/integration-buttons.json", import.meta.url);
+      const examples = JSON.parse(await readFile(fixture, "utf8"));
+      const actual = await app.eval(`(async () => {
+        const { buttonVisualBehavior } = await import("./core/binding_model.js");
+        return ${JSON.stringify(examples)}.map(([target]) =>
+          buttonVisualBehavior({ control_kind: "Button", action: "Volume", targets: [target] }));
+      })()`);
+      assert.deepEqual(actual, examples.map(([, expected]) => expected));
+    },
+  ],
   [
     "startup loads the real backend, all bindings and bundled plugins",
     async (app) => {
@@ -202,6 +216,7 @@ export const scenarios = [
   ],
   ["Wave Link soundboards appear for populated libraries and trigger once per MIDI press", waveLinkSoundboards],
   ...workflows,
+  ...midiHardware,
   ...audioDevices,
   ...security,
   ...editors,

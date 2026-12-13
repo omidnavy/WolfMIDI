@@ -59,7 +59,51 @@ pub enum BindingTargetFeedbackSource {
     None,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IntegrationButtonKind {
+    Stateful,
+    Momentary,
+}
+
 impl BindingTarget {
+    /// Resolve integration button behavior in one place so native dispatch,
+    /// feedback, and UI presentation agree about press/release semantics.
+    pub fn integration_button_kind(&self) -> Option<IntegrationButtonKind> {
+        use IntegrationButtonKind::*;
+        let Self::Integration {
+            integration_id,
+            kind,
+            data,
+        } = self
+        else {
+            return None;
+        };
+
+        if let Some(action) = data.get("action_kind").and_then(|value| value.as_str()) {
+            if action.eq_ignore_ascii_case("stateful") {
+                return Some(Stateful);
+            }
+            if action.eq_ignore_ascii_case("momentary") {
+                return Some(Momentary);
+            }
+        }
+
+        // Compatibility for older OBS profiles that predate explicit metadata.
+        if !integration_id.eq_ignore_ascii_case("obs") {
+            return None;
+        }
+        if kind.eq_ignore_ascii_case("action") {
+            let toggle = data
+                .get("action")
+                .and_then(|value| value.as_str())
+                .is_some_and(|action| action.starts_with("Toggle"));
+            return Some(if toggle { Stateful } else { Momentary });
+        }
+        (kind.eq_ignore_ascii_case("scene") || kind.eq_ignore_ascii_case("media"))
+            .then_some(Momentary)
+    }
+
     pub fn feedback_source(&self) -> BindingTargetFeedbackSource {
         match self {
             Self::Master | Self::Session { .. } | Self::Application { .. } => {
@@ -247,4 +291,96 @@ fn binding_target_from_value(v: serde_json::Value) -> Result<BindingTarget, Stri
         ),
         _ => return Err(format!("Unknown BindingTarget variant: {tag}")),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn integration(integration_id: &str, kind: &str, data: serde_json::Value) -> BindingTarget {
+        BindingTarget::Integration {
+            integration_id: integration_id.into(),
+            kind: kind.into(),
+            data,
+        }
+    }
+
+    #[test]
+    fn explicit_action_kind_overrides_legacy_obs_action_inference() {
+        let target = integration(
+            "OBS",
+            "action",
+            serde_json::json!({ "action_kind": "momentary", "action": "ToggleMute" }),
+        );
+
+        assert_eq!(
+            target.integration_button_kind(),
+            Some(IntegrationButtonKind::Momentary)
+        );
+    }
+
+    #[test]
+    fn legacy_obs_toggle_and_scene_targets_keep_compatible_behavior() {
+        let toggle = integration(
+            "obs",
+            "action",
+            serde_json::json!({ "action": "ToggleMute" }),
+        );
+        let scene = integration(
+            "obs",
+            "scene",
+            serde_json::json!({ "scene_name": "Studio" }),
+        );
+        let action = integration("obs", "action", serde_json::json!({ "action": "SetScene" }));
+
+        assert_eq!(
+            toggle.integration_button_kind(),
+            Some(IntegrationButtonKind::Stateful)
+        );
+        assert_eq!(
+            scene.integration_button_kind(),
+            Some(IntegrationButtonKind::Momentary)
+        );
+        assert_eq!(
+            action.integration_button_kind(),
+            Some(IntegrationButtonKind::Momentary)
+        );
+    }
+
+    #[test]
+    fn shared_button_behavior_fixtures_match_native_classification() {
+        let examples: Vec<(BindingTarget, String)> = serde_json::from_str(include_str!(
+            "../../../scripts/fixtures/integration-buttons.json"
+        ))
+        .expect("shared integration button fixtures should be valid JSON");
+
+        for (target, expected) in examples {
+            let expected = match expected.as_str() {
+                "stateful" => Some(IntegrationButtonKind::Stateful),
+                "momentary" => Some(IntegrationButtonKind::Momentary),
+                other => panic!("unknown integration behavior fixture: {other}"),
+            };
+            assert_eq!(target.integration_button_kind(), expected);
+        }
+    }
+
+    #[test]
+    fn unknown_integrations_require_explicit_button_metadata() {
+        let implicit = integration(
+            "custom",
+            "action",
+            serde_json::json!({ "action": "Toggle" }),
+        );
+        let explicit = integration(
+            "custom",
+            "action",
+            serde_json::json!({ "action_kind": "stateful" }),
+        );
+
+        assert_eq!(implicit.integration_button_kind(), None);
+        assert_eq!(
+            explicit.integration_button_kind(),
+            Some(IntegrationButtonKind::Stateful)
+        );
+    }
 }

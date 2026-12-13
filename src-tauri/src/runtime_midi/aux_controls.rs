@@ -1,8 +1,10 @@
+use super::button_state::MidiDispatch;
 use crate::bindings::BindingKey;
-use crate::model::{self, MidiEvent, Profile};
+use crate::model::{self, MidiEvent};
+use crate::profile_snapshot::ProfileSnapshot;
 use crate::{app_state::focused_application_name, AppState};
 use crate::{binding_actions, feedback, run_logger};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,27 +62,26 @@ fn apply_assign_transition(
 }
 
 pub(super) fn handle_aux_or_unmatched(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
-    profile: &Profile,
+    profile: &ProfileSnapshot,
     key: &BindingKey,
     event: &MidiEvent,
 ) -> Result<(), String> {
-    let aux_match = profile.bindings.iter().find_map(|candidate| {
-        for (kind, mapping, mode) in candidate.modifier_controls() {
-            if AppState::binding_matches_aux(mapping, event) {
-                let role = match kind {
-                    model::FaderModifierKind::Mute => "mute",
-                    model::FaderModifierKind::Solo => "solo",
-                    model::FaderModifierKind::Assign => "assign",
-                };
-                return Some((candidate.clone(), role, mapping.clone(), mode.clone()));
-            }
-        }
-        None
-    });
+    let aux_match = profile
+        .find_modifier(key)
+        .map(|(candidate, kind, mapping, mode)| {
+            let role = match kind {
+                model::FaderModifierKind::Mute => "mute",
+                model::FaderModifierKind::Solo => "solo",
+                model::FaderModifierKind::Assign => "assign",
+            };
+            (candidate.clone(), role, mapping.clone(), mode.clone())
+        });
 
     if let Some((owner, role, aux_mapping, assign_mode)) = aux_match {
+        dispatch.cancel_light(key);
         if role == "solo" {
             if event.value == 0 {
                 state.solo.send_feedback(state, &owner);
@@ -126,25 +127,7 @@ pub(super) fn handle_aux_or_unmatched(
                     .first()
                     .and_then(|target| state.current_target_mute_state(target))
                     .unwrap_or(fallback_muted);
-                let midi_arc = state.midi.clone();
-                let device_id = aux_mapping.device_id.clone();
-                let channel = aux_mapping.channel;
-                let controller = aux_mapping.controller;
-                let msg_type = aux_mapping.msg_type.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                    if let Ok(mut midi) = midi_arc.lock() {
-                        let _ = midi.with_forced_feedback(true, |midi| {
-                            midi.send_feedback(
-                                &device_id,
-                                channel,
-                                controller,
-                                if muted_now { 1.0 } else { 0.0 },
-                                msg_type,
-                            )
-                        });
-                    }
-                });
+                dispatch.restore_latch(key, Some(muted_now));
             } else if role == "assign" {
                 let current_owner = state
                     .active_profile
@@ -247,9 +230,11 @@ pub(super) fn handle_aux_or_unmatched(
                         .profile_store
                         .save_configuration(updated_profile.clone())
                         .map_err(|err| err.to_string())?;
-                    *guard = Some(AppState::profile_snapshot(updated_profile.clone()));
-                    state.sync_feedback_values(&updated_profile);
-                    state.send_idle_button_light_feedback_values(&updated_profile);
+                    let snapshot = AppState::profile_snapshot(updated_profile.clone());
+                    state.set_midi_queue_profile(Some(snapshot.clone()));
+                    *guard = Some(snapshot.clone());
+                    state.sync_feedback_values(&snapshot);
+                    state.send_idle_button_light_feedback_values(&snapshot);
                 }
             }
             drop(guard);
@@ -280,34 +265,14 @@ pub(super) fn handle_aux_or_unmatched(
             .first()
             .and_then(|target| state.current_target_mute_state(target))
             .unwrap_or(fallback_muted);
-        let previous_input_active =
-            if aux_mapping.mute_behavior == model::MuteBehavior::SetFromValue {
-                state
-                    .last_mute_input_active
-                    .lock()
-                    .ok()
-                    .and_then(|inputs| inputs.get(key).copied())
-            } else {
-                None
-            };
-        let Some(next_muted) = AppState::resolve_target_mute_state(
-            event.value,
+        let Some(next_muted) = dispatch.toggle(
+            key,
+            &aux_mapping.mute_behavior,
+            event.value > 0,
             current_muted,
-            aux_mapping.mute_behavior.clone(),
-            previous_input_active,
         ) else {
-            if aux_mapping.mute_behavior == model::MuteBehavior::SetFromValue {
-                if let Ok(mut inputs) = state.last_mute_input_active.lock() {
-                    inputs.insert(key.clone(), event.value > 0);
-                }
-            }
             return Ok(());
         };
-        if aux_mapping.mute_behavior == model::MuteBehavior::SetFromValue {
-            if let Ok(mut inputs) = state.last_mute_input_active.lock() {
-                inputs.insert(key.clone(), event.value > 0);
-            }
-        }
         let outcome = binding_actions::execute_target_action(
             app,
             state,

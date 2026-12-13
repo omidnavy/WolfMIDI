@@ -1,69 +1,18 @@
 mod button_state;
 use crate::binding_actions;
-use crate::bindings::{apply_midi_event as apply_binding_midi_event, BindingKey, BindingState};
+use crate::bindings::{apply_midi_event as apply_binding_midi_event, BindingKey};
 use crate::feedback::{self, FeedbackSendOptions};
 use crate::model::{self, MidiEvent};
 use crate::run_logger;
 use crate::AppState;
+pub(crate) use button_state::MidiDispatch;
 use button_state::*;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-/// Bound external process starts globally so a bank of active faders cannot
-/// spawn an unbounded number of helper processes.
-const MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND: usize = 20;
-/// Embedded scripts run in-process and can safely support a higher update rate.
-/// Sixty executions per second preserves useful fader responsiveness.
-const MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND: usize = 60;
-const TRANSLATION_ACTION_WINDOW: Duration = Duration::from_secs(1);
-
-fn reserve_translation_action_budget(
-    launches: &mut VecDeque<Instant>,
-    now: Instant,
-    maximum: usize,
-) -> bool {
-    while launches
-        .front()
-        .map(|started| now.saturating_duration_since(*started) >= TRANSLATION_ACTION_WINDOW)
-        .unwrap_or(false)
-    {
-        launches.pop_front();
-    }
-    if launches.len() >= maximum {
-        return false;
-    }
-    launches.push_back(now);
-    true
-}
-
-fn translation_script_launch_allowed(state: &AppState) -> bool {
-    state
-        .translation_script_launches
-        .lock()
-        .map(|mut launches| {
-            reserve_translation_action_budget(
-                &mut launches,
-                Instant::now(),
-                MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
-            )
-        })
-        .unwrap_or(false)
-}
-
-fn embedded_script_run_allowed(state: &AppState) -> bool {
-    state
-        .embedded_script_runs
-        .lock()
-        .map(|mut runs| {
-            reserve_translation_action_budget(
-                &mut runs,
-                Instant::now(),
-                MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
-            )
-        })
-        .unwrap_or(false)
-}
+mod translation_budget;
+use translation_budget::{embedded_script_run_allowed, translation_script_launch_allowed};
 
 #[path = "runtime_midi/actions.rs"]
 mod actions;
@@ -115,30 +64,15 @@ fn send_immediate_button_light_feedback(
 }
 
 fn emit_macro_button_feedback(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     binding: &model::Binding,
     key: &BindingKey,
     input_active: bool,
 ) {
-    let input_value = if input_active { 1.0 } else { 0.0 };
-    let feedback_value = state
-        .button_light_feedback_value(binding, Some(input_active), None)
-        .unwrap_or(input_value);
-
-    if !input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-    }
-
+    let feedback_value = dispatch.activity(state, binding, key, input_active, "macro_button");
     state.set_binding_action_value(key, feedback_value);
-    send_immediate_button_light_feedback(state, binding, feedback_value, "macro_button");
-
-    if input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
-    } else {
-        schedule_button_light_feedback_resend(state, binding, key);
-    }
-
     let _ = app.emit(
         "volume_update",
         serde_json::json!({
@@ -151,33 +85,12 @@ fn emit_macro_button_feedback(
 }
 
 fn resolve_integration_button_event(
-    state: &AppState,
+    dispatch: &mut MidiDispatch,
     key: &BindingKey,
     binding: &model::Binding,
     event: &MidiEvent,
 ) -> Option<&'static str> {
-    let input_active = event.value > 0;
-    match binding.mute_behavior.clone() {
-        model::MuteBehavior::ToggleOnPress => Some(if input_active { "press" } else { "release" }),
-        model::MuteBehavior::SetFromValue => {
-            let previous = state
-                .last_mute_input_active
-                .lock()
-                .ok()
-                .and_then(|inputs| inputs.get(key).copied());
-            if let Ok(mut inputs) = state.last_mute_input_active.lock() {
-                inputs.insert(key.clone(), input_active);
-            }
-            let changed = previous
-                .map(|prev| prev != input_active)
-                .unwrap_or(input_active);
-            if changed {
-                Some(if input_active { "press" } else { "release" })
-            } else {
-                None
-            }
-        }
-    }
+    dispatch.integration_event(key, &binding.mute_behavior, event.value > 0)
 }
 
 fn send_osc_float(host: &str, port: u16, address: &str, value: f32) -> Result<(), String> {
@@ -1206,10 +1119,16 @@ fn apply_profile_translations(
     false
 }
 
-pub(crate) fn apply_midi_event(
+mod event_monitor;
+pub(crate) use event_monitor::apply_midi_event;
+use event_monitor::MappedMidiInput;
+
+fn apply_midi_event_inner(
+    dispatch: &mut MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     event: MidiEvent,
+    mapped: &mut Option<MappedMidiInput>,
 ) -> Result<(), String> {
     if learn::handle_learn_event(state, &event)? {
         return Ok(());
@@ -1262,7 +1181,7 @@ pub(crate) fn apply_midi_event(
     let binding = match profile.find_binding(&key, allow_stale_device_fallback) {
         Some(binding) => binding,
         None => {
-            aux_controls::handle_aux_or_unmatched(state, app, &profile, &key, &event)?;
+            aux_controls::handle_aux_or_unmatched(dispatch, state, app, &profile, &key, &event)?;
             return Ok(());
         }
     };
@@ -1277,6 +1196,7 @@ pub(crate) fn apply_midi_event(
     }
     if !state.binding_has_available_target(binding) {
         if binding.is_button_binding() {
+            dispatch.cancel_light(&key);
             state.set_binding_action_value(&key, 0.0);
             send_immediate_button_light_feedback(state, binding, 0.0, "integration_unavailable");
         }
@@ -1320,6 +1240,26 @@ pub(crate) fn apply_midi_event(
         None => return Ok(()),
     };
 
+    // This point is reached only after a real binding matched, passed mute,
+    // target-availability, debounce, and deadzone checks, and its native value
+    // has been resolved. Translation-consumed and unmatched messages remain raw.
+    // Runtime debounce/feedback state is keyed by the physical input event,
+    // including the single-route fallback case.
+    let logical_key = key.clone();
+    *mapped = Some(MappedMidiInput {
+        profile: profile.name.clone(),
+        binding_id: binding.id.clone(),
+        button: binding.is_button_binding(),
+        position: volume,
+        toggle: None,
+        logical_key,
+        stateful: binding.is_button_binding() && binding.uses_stateful_toggle_feedback(),
+    });
+
+    if binding.is_button_binding() {
+        dispatch.cancel_light(&key);
+    }
+
     if binding.is_button_binding()
         && targets
             .iter()
@@ -1328,8 +1268,8 @@ pub(crate) fn apply_midi_event(
         let feedback_value = if event.value > 0 { 1.0 } else { 0.0 };
         state.set_binding_action_value(&key, feedback_value);
         send_immediate_button_light_feedback(state, binding, feedback_value, "unassigned_button");
-        if event.value == 0 {
-            schedule_button_light_feedback_resend(state, binding, &key);
+        if event.value == 0 && binding.feedback_enabled {
+            dispatch.restore_latch(&key, None);
         }
         run_logger::debug(
             "bindings",
@@ -1356,7 +1296,7 @@ pub(crate) fn apply_midi_event(
 
         let input_active = event.value > 0;
         if matches!(binding.action, model::BindingAction::Macro) {
-            emit_macro_button_feedback(state, app, binding, &key, input_active);
+            emit_macro_button_feedback(dispatch, state, app, binding, &key, input_active);
         }
         if input_active {
             #[cfg(feature = "perf-audit")]
@@ -1382,7 +1322,7 @@ pub(crate) fn apply_midi_event(
         }
     }
 
-    if actions::handle_special_action(state, app, binding, targets, &event)? {
+    if actions::handle_special_action(dispatch, state, app, binding, targets, &event)? {
         return Ok(());
     }
 
@@ -1393,7 +1333,7 @@ pub(crate) fn apply_midi_event(
 
         // On button release (value == 0), re-send current state to enforce latching check
         // This fixes controllers that turn off LED on release (momentary behavior)
-        if handle_latched_button_release(state, binding, &key, &event) {
+        if handle_latched_button_release(dispatch, binding, &key, &event) {
             run_logger::debug(
                 "bindings",
                 "toggle_mute_release_resend",
@@ -1404,7 +1344,7 @@ pub(crate) fn apply_midi_event(
 
         let current_muted = state.current_binding_toggle_state(targets, &key);
         let Some(muted) =
-            resolve_stateful_button_transition(state, binding, &key, &event, current_muted)
+            resolve_stateful_button_transition(dispatch, binding, &key, &event, current_muted)
         else {
             return Ok(());
         };
@@ -1430,11 +1370,15 @@ pub(crate) fn apply_midi_event(
             *last_update = Some(Instant::now());
         }
 
-        let feedback_value = state
-            .button_light_feedback_value(binding, Some(event.value > 0), Some(muted))
-            .unwrap_or(if muted { 1.0 } else { 0.0 });
         state.set_binding_action_value(&key, if muted { 1.0 } else { 0.0 });
-        send_immediate_button_light_feedback(state, binding, feedback_value, "toggle_mute");
+        dispatch.activity_with_state(
+            state,
+            binding,
+            &key,
+            event.value > 0,
+            Some(muted),
+            "toggle_mute",
+        );
 
         actions::emit_mute_updates(state, app, binding, &outcome.applied_target_indices, muted);
 
@@ -1444,7 +1388,7 @@ pub(crate) fn apply_midi_event(
     if binding_actions::action_is_stateful_integration_toggle(&binding.action) {
         mark_binding_user_activity(state, &key);
 
-        if handle_latched_button_release(state, binding, &key, &event) {
+        if handle_latched_button_release(dispatch, binding, &key, &event) {
             return Ok(());
         }
 
@@ -1453,7 +1397,7 @@ pub(crate) fn apply_midi_event(
             .map(|value| value > 0.5)
             .unwrap_or(false);
         let Some(next_enabled) =
-            resolve_stateful_button_transition(state, binding, &key, &event, current_enabled)
+            resolve_stateful_button_transition(dispatch, binding, &key, &event, current_enabled)
         else {
             return Ok(());
         };
@@ -1480,14 +1424,13 @@ pub(crate) fn apply_midi_event(
             return Ok(());
         }
 
-        let feedback_value = state
-            .button_light_feedback_value(binding, Some(event.value > 0), Some(next_enabled))
-            .unwrap_or(if next_enabled { 1.0 } else { 0.0 });
         state.set_binding_action_value(&key, if next_enabled { 1.0 } else { 0.0 });
-        send_immediate_button_light_feedback(
+        dispatch.activity_with_state(
             state,
             binding,
-            feedback_value,
+            &key,
+            event.value > 0,
+            Some(next_enabled),
             "stateful_integration_toggle",
         );
         return Ok(());
@@ -1495,17 +1438,7 @@ pub(crate) fn apply_midi_event(
 
     if binding_actions::action_is_momentary_integration_action(&binding.action) {
         if event.value == 0 {
-            let feedback_value = state
-                .button_light_feedback_value(binding, Some(false), None)
-                .unwrap_or(0.0);
-            send_immediate_button_light_feedback(
-                state,
-                binding,
-                feedback_value,
-                "momentary_integration_release",
-            );
-            update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-            schedule_button_light_feedback_resend(state, binding, &key);
+            dispatch.activity(state, binding, &key, false, "momentary_integration_release");
             return Ok(());
         }
 
@@ -1531,16 +1464,7 @@ pub(crate) fn apply_midi_event(
             return Ok(());
         }
 
-        let feedback_value = state
-            .button_light_feedback_value(binding, Some(true), None)
-            .unwrap_or(1.0);
-        send_immediate_button_light_feedback(
-            state,
-            binding,
-            feedback_value,
-            "momentary_integration_press",
-        );
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
+        dispatch.activity(state, binding, &key, true, "momentary_integration_press");
         return Ok(());
     }
 
@@ -1559,7 +1483,7 @@ pub(crate) fn apply_midi_event(
             }
         });
     let button_event = if integration_button_feedback_owned {
-        resolve_integration_button_event(state, &key, binding, &event)
+        resolve_integration_button_event(dispatch, &key, binding, &event)
     } else {
         None
     };
@@ -1608,49 +1532,26 @@ pub(crate) fn apply_midi_event(
         state.button_light_feedback_value(binding, Some(event.value > 0), None);
     let primary_feedback_value = button_light_feedback_value.unwrap_or(volume);
 
-    let input_active = event.value > 0;
-    if !integration_button_feedback_owned && !input_active {
-        update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
-    }
-
-    if !integration_button_feedback_owned && button_light_feedback_value.is_none() {
-        let output_key = feedback::binding_feedback_control_key(binding);
-        if let Ok(mut feedback) = state.feedback_values.lock() {
-            feedback.insert(key.clone(), primary_feedback_value);
-            if output_key != key {
-                feedback.insert(output_key, primary_feedback_value);
-            }
-        }
-    }
-
     if let Ok(mut last_update) = state.osd_last_update.lock() {
         *last_update = Some(Instant::now());
     }
 
     if !integration_button_feedback_owned {
-        if button_light_feedback_value.is_some() {
-            send_immediate_button_light_feedback(
-                state,
-                binding,
-                primary_feedback_value,
-                "button_volume",
-            );
-        } else if binding.is_button_binding() {
-            send_immediate_button_light_feedback(
-                state,
-                binding,
-                primary_feedback_value,
-                "button_volume_default",
-            );
-        } else if let Ok(mut midi) = state.midi.lock() {
-            let _ = midi.with_forced_feedback(true, |midi| {
-                midi.send_binding_feedback(binding, primary_feedback_value)
-            });
-        }
-        if input_active {
-            update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
-        } else if binding.is_button_binding() {
-            schedule_button_light_feedback_resend(state, binding, &key);
+        if binding.is_button_binding() {
+            dispatch.activity(state, binding, &key, event.value > 0, "button_volume");
+        } else {
+            let output_key = feedback::binding_feedback_control_key(binding);
+            if let Ok(mut feedback) = state.feedback_values.lock() {
+                feedback.insert(key.clone(), primary_feedback_value);
+                if binding.feedback_enabled && output_key != key {
+                    feedback.insert(output_key, primary_feedback_value);
+                }
+            }
+            if let Ok(mut midi) = state.midi.lock() {
+                let _ = midi.with_forced_feedback(true, |midi| {
+                    midi.send_binding_feedback(binding, primary_feedback_value)
+                });
+            }
         }
     }
 
@@ -1844,7 +1745,12 @@ mod tests {
 
     #[cfg(test)]
     mod translation_script_launch_budget_tests {
+        use super::super::translation_budget::{
+            reserve_translation_action_budget, MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
+            MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND, TRANSLATION_ACTION_WINDOW,
+        };
         use super::super::*;
+        use std::collections::VecDeque;
 
         #[test]
         fn script_launch_budget_caps_aggregate_burst() {

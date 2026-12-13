@@ -1,6 +1,6 @@
 use crate::midi_reconciliation::{
-    allows_single_device_fallback, publish_profile, reconciled_profile, safe_routes,
-    same_connection,
+    allows_single_device_fallback, opening_existing_assignment, publish_profile,
+    reconciled_profile, safe_routes, same_connection,
 };
 use crate::run_logger;
 use crate::{
@@ -9,6 +9,7 @@ use crate::{
     AppState,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -26,6 +27,15 @@ pub struct MidiRouteApplyResult {
     failed_routes: Vec<MidiRouteApplyFailure>,
     complete: bool,
     profile: Option<Profile>,
+}
+
+fn forget_device_control_state<T>(
+    values: &std::sync::Mutex<HashMap<crate::bindings::BindingKey, T>>,
+    devices: &std::collections::HashSet<String>,
+) {
+    if let Ok(mut values) = values.lock() {
+        values.retain(|key, _| !devices.contains(&key.device_id));
+    }
 }
 
 fn emit_midi_connection_status(
@@ -110,12 +120,10 @@ fn midi_event_callback(
 ) -> Arc<dyn Fn(crate::model::MidiEvent) + Send + Sync + 'static> {
     Arc::new(move |event| {
         let state = app_handle.state::<AppState>();
-        let preserve_individual =
-            crate::midi_event_queue::active_profile_requires_individual_delivery(&state, &event);
         let enqueue_result = state.midi_event_queue.lock();
         match enqueue_result {
             Ok(mut queue) => {
-                queue.enqueue_with_preserve(event, preserve_individual);
+                queue.enqueue(event);
                 crate::background_tasks::notify_midi_event_queued();
             }
             Err(_) => run_logger::error("midi_queue", "enqueue_failed", "queue lock poisoned"),
@@ -489,10 +497,11 @@ pub fn start_midi_device_routes(
 ) -> Result<MidiRouteApplyResult, String> {
     // Dispatch holds this same gate before draining a batch. No drained old-port
     // events can cross the durable profile/connection transition.
-    let _dispatch = state
+    let _dispatch_gate = state
         .midi_dispatch_lock
         .lock()
         .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let mut profile_guard = state.active_profile.lock().map_err(|_| "Lock poisoned")?;
     let original = profile_guard.as_ref().map(|p| p.profile().clone());
     if let Some(expected) = expected_profile_name.as_deref() {
@@ -533,8 +542,16 @@ pub fn start_midi_device_routes(
         })
         .filter_map(|r| r.input_id().map(str::to_string))
         .collect::<std::collections::HashSet<_>>();
+    let mut retired = std::collections::HashSet::new();
     for id in &affected {
-        midi.stop_route(id);
+        // A first open for the same saved assignment is not a retirement:
+        // plugins may already have published their initial feedback sample.
+        if midi.stop_route(id).is_some()
+            || force.unwrap_or(false)
+            || !opening_existing_assignment(id, &saved, &desired)
+        {
+            retired.insert(id.clone());
+        }
     }
     midi.allow_single_route_fallback =
         original.as_ref().is_some_and(allows_single_device_fallback) && desired.len() <= 1;
@@ -587,13 +604,20 @@ pub fn start_midi_device_routes(
             }
         }
         if let Ok(mut queue) = state.midi_event_queue.lock() {
+            // The route write failed; no queued event for an affected port may
+            // be replayed against the previous durable assignment.
             queue.discard_devices(&affected);
         }
+        dispatch.forget(|key| retired.contains(&key.device_id));
         return Err(error);
     }
     if let Some(updated) = candidate.as_ref() {
         midi.allow_single_route_fallback = allows_single_device_fallback(updated);
     }
+    // Publish the exact snapshot used by route reconciliation to the event
+    // queue while the active-profile lock is still held.
+    state.set_midi_queue_profile(profile_guard.clone());
+    let active_snapshot = profile_guard.clone();
     let connected_routes = midi.active_route_details();
     let failed_routes = desired
         .iter()
@@ -616,28 +640,23 @@ pub fn start_midi_device_routes(
         .collect::<Vec<_>>();
     let complete = apply_result.is_ok() && failed_routes.is_empty();
     if let Ok(mut queue) = state.midi_event_queue.lock() {
-        queue.discard_devices(&affected);
+        // Preserve first-open samples and queued input for unchanged saved
+        // assignments. Only retired input routes lose their queued events.
+        queue.discard_devices(&retired);
     }
     // A retry for a busy port must not clear state on already connected routes.
     let connections_changed = force.unwrap_or(false) || before != connected_routes;
+    if !retired.is_empty() {
+        dispatch.forget(|key| retired.contains(&key.device_id));
+        forget_device_control_state(&state.binding_state, &retired);
+        forget_device_control_state(&state.feedback_values, &retired);
+        forget_device_control_state(&state.binding_action_values, &retired);
+        forget_device_control_state(&state.mute_transition_until, &retired);
+        forget_device_control_state(&state.last_target_mute_state, &retired);
+    }
     drop(midi);
     drop(profile_guard);
-    if let Some(profile) = candidate.as_ref().filter(|_| connections_changed) {
-        if let Ok(mut values) = state.binding_state.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.binding_action_values.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.feedback_values.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.last_mute_input_active.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.translation_cooldown_last_run.lock() {
-            values.clear();
-        }
+    if let Some(profile) = active_snapshot.as_ref().filter(|_| connections_changed) {
         state.sync_feedback_values(profile);
         state.send_idle_button_light_feedback_values(profile);
     }
@@ -693,12 +712,34 @@ pub fn stop_midi_route(
     state: State<AppState>,
     input_device_id: String,
 ) -> Result<(), String> {
+    // Serialize explicit stops with event dispatch and route reconciliation. A
+    // queued press from the closing port must not run after the route is stopped.
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
+    let retired = std::collections::HashSet::from([input_device_id.clone()]);
     let (output_device_id, remaining_routes) = {
         let mut midi = state.midi.lock().map_err(|_| "Lock poisoned".to_string())?;
         let output_device_id = midi.stop_route(&input_device_id);
         let remaining_routes = routes_from_pairs(midi.active_routes());
         (output_device_id, remaining_routes)
     };
+
+    // Treat an explicit stop as a real retirement even when the subsequent
+    // reconnect is for the same saved assignment. Reset held edges, debounce,
+    // feedback and queued input so the next opening starts from a clean state.
+    dispatch.forget(|key| retired.contains(&key.device_id));
+    if let Ok(mut queue) = state.midi_event_queue.lock() {
+        queue.discard_devices(&retired);
+    }
+    forget_device_control_state(&state.binding_state, &retired);
+    forget_device_control_state(&state.feedback_values, &retired);
+    forget_device_control_state(&state.binding_action_values, &retired);
+    forget_device_control_state(&state.mute_transition_until, &retired);
+    forget_device_control_state(&state.last_target_mute_state, &retired);
+
     if let Some(output_device_id) = output_device_id {
         let state = if remaining_routes.is_empty() {
             "disconnected"
@@ -722,12 +763,38 @@ pub fn stop_midi_route(
 #[tauri::command]
 pub fn stop_midi_device(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     run_logger::info("midi_cmd", "stop_requested", "");
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let had_active = {
         let mut midi = state.midi.lock().map_err(|_| "Lock poisoned".to_string())?;
         let had_active = !midi.active_routes().is_empty();
         midi.stop();
         had_active
     };
+
+    dispatch.forget(|_| true);
+    if let Ok(mut queue) = state.midi_event_queue.lock() {
+        queue.discard(|_| true);
+    }
+    if let Ok(mut values) = state.binding_state.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.feedback_values.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.binding_action_values.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.mute_transition_until.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.last_target_mute_state.lock() {
+        values.clear();
+    }
+
     if had_active {
         emit_midi_routes_connection_status(&app, &[], "disconnected", "stop_requested");
     }

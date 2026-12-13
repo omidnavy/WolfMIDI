@@ -139,35 +139,63 @@ export function createMidiDisplay({
       normalizedLiveValue,
     );
 
-    const binding = findBindingForEvent(payload);
-    if (!binding || getBindingTargets(binding).length === 0) {
-      return;
-    }
-    const buttonLike = bindingIsButtonLike(binding, payload);
-    flashBindingTrigger(binding.id, {
-      rateLimitMs: buttonLike ? 0 : FADER_TRIGGER_FLASH_MIN_MS,
-    });
-    const handledButtonVisual = updateButtonVisualFromMidiEvent(binding, payload, normalizedLiveValue);
-    if (binding.action === "ToggleMute") {
-      return;
-    }
+    // The native runtime has already decoded relative messages, applied the
+    // selected fader curve, and executed every action. Use its resolved value
+    // for the display instead of decoding the raw event a second time.
+    if (payload.mapped && typeof payload.mapped === "object") {
+      const mapped = payload.mapped;
+      if (mapped.profile !== profileState.name) return;
+      const binding = profileState.bindingLookupIndex.findById(mapped.binding_id);
+      if (!binding || getBindingTargets(binding).length === 0) return;
 
-    if (handledButtonVisual && buttonVisualBehavior(binding) === "stateful") {
-      return;
-    }
-
-    const volume = resolveOsdVolume(binding, payload);
-    if (volume == null) {
-      return;
-    }
-
-    const directSlider = findBindingSlider(binding.id);
-    if (directSlider) {
-      setBindingSliderVolume(directSlider, volume, {
-        bindingId: binding.id,
-        markMidiUpdate: true,
+      const bindingId = String(mapped.binding_id);
+      const isButton = Boolean(mapped.button);
+      flashBindingTrigger(bindingId, {
+        rateLimitMs: isButton ? 0 : FADER_TRIGGER_FLASH_MIN_MS,
       });
+
+      if (!isButton) {
+        const position = Number(mapped.position);
+        if (!Number.isFinite(position)) return;
+        liveState.bindingLastValues[bindingId] = position;
+        liveState.osdBindingValues?.set(bindingId, position);
+        const slider = findBindingSlider(bindingId);
+        if (slider) {
+          setBindingSliderVolume(slider, position, {
+            bindingId,
+            markMidiUpdate: true,
+          });
+        }
+        return;
+      }
+
+      const behavior = buttonVisualBehavior(binding);
+      let stateValue;
+      if (behavior === "momentary") {
+        liveState.bindingLastValues[bindingId] = normalizedLiveValue;
+      } else if (typeof mapped.toggle === "boolean") {
+        stateValue = mapped.toggle ? 1 : 0;
+        liveState.bindingLastValues[bindingId] = stateValue;
+        if (binding.action === "ToggleMute") {
+          liveState.bindingMuteValues[bindingId] = mapped.toggle;
+          const muteButton = findInlineMuteButton(bindingId);
+          if (muteButton) setInlineMuteButtonState(muteButton, mapped.toggle);
+        }
+      } else {
+        updateButtonVisualFromMidiEvent(binding, payload, normalizedLiveValue);
+        return;
+      }
+      syncButtonValueVisual(bindingId, {
+        inputValue: normalizedLiveValue,
+        ...(stateValue == null ? {} : { stateValue }),
+        ...(binding.action === "ToggleMute" && typeof mapped.toggle === "boolean"
+          ? { muted: mapped.toggle }
+          : {}),
+      });
+      return;
     }
+
+    // Raw notifications without a native mapping are signal-only.
   }
 
   function getVolumeUpdateBatcher() {

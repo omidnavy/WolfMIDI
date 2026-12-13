@@ -6,7 +6,9 @@ export function createMidiEventDispatch({
   maxPendingPerfEvents = 2_048,
 }) {
   const batcher = createFrameBatcher({
-    keyFor: midiPayloadControlKey,
+    keyFor: (payload) => payload?.mapped?.binding_id
+      ? `binding:${payload.mapped.binding_id}`
+      : midiPayloadControlKey(payload),
     shouldPreserve,
     onFlush: (events) => events.forEach(applyEvent),
   });

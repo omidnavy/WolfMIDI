@@ -7,6 +7,43 @@ import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 export const stateTransitions = [
   [
+    "periodic target checkpoints restore pending integrations only when native state permits it",
+    async (app) => {
+      const calls = await app.eval(`(async () => {
+        const { createProfileTargetState } = await import("./features/profiles/controllers/target_state.js");
+        const target = { Integration: { integration_id: "checkpoint-fixture", kind: "channel" } };
+        const calls = [];
+        const bindings = [];
+        let solo = false;
+        const integration = {
+          async restoreTargetState() { calls.push("restore"); return true; },
+          async captureTargetState() { calls.push("capture"); return { volume: 0.5 }; },
+        };
+        const state = createProfileTargetState({
+          getActiveProfileName: () => "checkpoint-test",
+          getBindings: () => bindings,
+          getPluginHost: () => ({ getIntegration: () => integration }),
+          invoke: async (_command, { targetStates }) => {
+            calls.push(targetStates.length);
+            return !solo;
+          },
+        });
+        try {
+          await state.loaded({});
+          bindings.push({ action: "Volume", target });
+          solo = true;
+          await state.loaded({ target_states: [{ target, state: { volume: 0.2 } }] });
+          solo = false;
+          await state.tick();
+          return calls.slice();
+        } finally {
+          await state.dispose();
+        }
+      })()`);
+      assert.deepEqual(calls, [0, 0, 0, "restore", "capture", 1]);
+    },
+  ],
+  [
     "checkpoints survive binding edits and retire when the target is removed",
     async (app) => {
       const profile = await app.invoke("get_active_profile");

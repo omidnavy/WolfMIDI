@@ -224,7 +224,15 @@ pub(crate) fn perf_audit_snapshot(state: State<AppState>) -> Result<PerfAuditSna
 
 #[tauri::command]
 pub(crate) fn perf_audit_reset(state: State<AppState>) -> Result<(), String> {
-    state.cancel_activity_button_light_holds();
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "MIDI dispatch gate poisoned".to_string())?;
+    state
+        .midi_dispatch
+        .lock()
+        .map_err(|_| "MIDI dispatcher lock poisoned".to_string())?
+        .forget(|_| true);
     state
         .midi_event_queue
         .lock()
@@ -244,11 +252,6 @@ pub(crate) fn perf_audit_reset(state: State<AppState>) -> Result<(), String> {
         .binding_action_values
         .lock()
         .map_err(|_| "Action state lock poisoned".to_string())?
-        .clear();
-    state
-        .last_mute_input_active
-        .lock()
-        .map_err(|_| "Input state lock poisoned".to_string())?
         .clear();
     state
         .mute_transition_until
@@ -303,7 +306,7 @@ pub(crate) async fn perf_audit_inject_midi(
             .midi_event_queue
             .lock()
             .map_err(|_| "MIDI queue lock poisoned".to_string())?
-            .enqueue_with_preserve(event, false);
+            .enqueue(event);
         crate::background_tasks::notify_midi_event_queued();
     }
 

@@ -152,6 +152,10 @@ macro_rules! command_registry {
             start_update_notification_window_drag,
             check_for_updates,
             download_and_install_update,
+            #[cfg(feature = "e2e")]
+            crate::midi::e2e::e2e_midi_input,
+            #[cfg(feature = "e2e")]
+            crate::midi::e2e::e2e_midi_output,
             #[cfg(feature = "perf-audit")]
             perf_audit::perf_audit_snapshot,
             #[cfg(feature = "perf-audit")]

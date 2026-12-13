@@ -76,6 +76,15 @@ fn set_active_profile_state(
     profile: &Profile,
     restore: bool,
 ) -> Result<(), String> {
+    // Quiesce the dispatcher before replacing the active profile. Lock order
+    // matches the MIDI event loop: reconciliation gate, dispatcher state, profile.
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut midi_dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
+    midi_dispatch.forget(|_| true);
+
     // Stop automation tied to the outgoing profile before replacing its snapshot.
     // Unlike application shutdown, this must not close macro admission permanently.
     state.cancel_active_macros();
@@ -95,7 +104,12 @@ fn set_active_profile_state(
             .as_ref()
             .map(|profile| profile.bindings.clone())
             .unwrap_or_default();
-        *active_profile = Some(AppState::profile_snapshot(profile.clone()));
+        let snapshot = AppState::profile_snapshot(profile.clone());
+        state.set_midi_queue_profile(Some(snapshot.clone()));
+        if let Ok(mut queue) = state.midi_event_queue.lock() {
+            queue.discard(|_| true);
+        }
+        *active_profile = Some(snapshot);
         (previous_bindings, previous_profile)
     };
     if let Some(previous) = previous_profile {
@@ -125,9 +139,17 @@ fn set_active_profile_state(
         crate::osd_window::emit_osd_settings_update(app, &updated_osd_settings);
     }
 
-    state.sync_feedback_values(profile);
+    // Synchronize from the exact published snapshot. Audio enumeration may
+    // outlive another profile transition, so the feedback cache verifies identity.
+    let active_snapshot = state
+        .active_profile
+        .lock()
+        .map_err(|_| "Lock poisoned")?
+        .clone()
+        .ok_or("Active profile disappeared during activation")?;
+    state.sync_feedback_values(&active_snapshot);
     if restore {
-        state.sync_feedback_values(profile);
+        state.sync_feedback_values(&active_snapshot);
     }
     state.send_idle_button_light_feedback_values(profile);
     Ok(())
@@ -312,6 +334,11 @@ pub fn update_profile_preferences(
     plugin_settings: Option<std::collections::HashMap<String, serde_json::Value>>,
     midi_device_preference: Option<crate::model::MidiDevicePreference>,
 ) -> Result<(), String> {
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let _dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let mut active = state.active_profile.lock().map_err(|_| "Lock poisoned")?;
     let mut profile = active
         .as_ref()
@@ -330,7 +357,9 @@ pub fn update_profile_preferences(
         .profile_store
         .save_configuration(profile.clone())
         .map_err(|err| err.to_string())?;
-    *active = Some(AppState::profile_snapshot(profile));
+    let snapshot = AppState::profile_snapshot(profile);
+    state.set_midi_queue_profile(Some(snapshot.clone()));
+    *active = Some(snapshot);
     Ok(())
 }
 
