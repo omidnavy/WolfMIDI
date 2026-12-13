@@ -235,7 +235,6 @@ pub(super) fn resolve_stateful_button_transition(
     dispatch.toggle(key, &binding.mute_behavior, event.value > 0, current_state)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,9 +279,15 @@ mod tests {
         let key = test_key();
         let behavior = MuteBehavior::SetFromValue;
 
-        assert_eq!(dispatch.integration_event(&key, &behavior, true), Some("press"));
+        assert_eq!(
+            dispatch.integration_event(&key, &behavior, true),
+            Some("press")
+        );
         assert_eq!(dispatch.integration_event(&key, &behavior, true), None);
-        assert_eq!(dispatch.integration_event(&key, &behavior, false), Some("release"));
+        assert_eq!(
+            dispatch.integration_event(&key, &behavior, false),
+            Some("release")
+        );
         assert_eq!(dispatch.integration_event(&key, &behavior, false), None);
     }
 
@@ -291,9 +296,7 @@ mod tests {
         let mut dispatch = MidiDispatch::default();
         let key = test_key();
         let start = Instant::now();
-        dispatch
-            .lights
-            .insert(key.clone(), (start, Light::Held(0)));
+        dispatch.lights.insert(key.clone(), (start, Light::Held(0)));
 
         let first = dispatch.service_lights(start, |_, light| {
             assert!(matches!(light, Light::Held(0)));
@@ -321,7 +324,11 @@ mod tests {
         let mut dispatch = MidiDispatch::default();
         let key = test_key();
         dispatch.restore_latch(&key, None);
-        let due = dispatch.lights.get(&key).expect("latch should be scheduled").0;
+        let due = dispatch
+            .lights
+            .get(&key)
+            .expect("latch should be scheduled")
+            .0;
         assert!(due >= Instant::now() + Duration::from_millis(19));
 
         let next = dispatch.service_lights(due, |sent_key, light| {
