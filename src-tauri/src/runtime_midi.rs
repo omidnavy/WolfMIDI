@@ -1206,55 +1206,11 @@ fn apply_profile_translations(
     false
 }
 
-#[derive(serde::Serialize)]
-struct MappedMidiInput {
-    profile: String,
-    binding_id: String,
-    button: bool,
-    position: f32,
-    toggle: Option<bool>,
-    #[serde(skip)]
-    logical_key: BindingKey,
-    #[serde(skip)]
-    stateful: bool,
-}
+mod event_monitor;
+pub(crate) use event_monitor::apply_midi_event;
+use event_monitor::MappedMidiInput;
 
-#[derive(serde::Serialize)]
-struct MidiEventMonitor<'a> {
-    #[serde(flatten)]
-    event: &'a MidiEvent,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    mapped: Option<MappedMidiInput>,
-}
-
-/// Execute every MIDI event in the native runtime, then send its resolved
-/// position to the UI. The UI may batch visual frames without decoding or
-/// dropping relative encoder steps a second time.
-pub(crate) fn apply_midi_event(
-    state: &AppState,
-    app: &AppHandle,
-    event: MidiEvent,
-) -> Result<(), String> {
-    let mut mapped = None;
-    let result = apply_midi_event_inner(state, app, event.clone(), &mut mapped);
-    if let Some(mapped) = mapped.as_mut() {
-        if mapped.stateful {
-            mapped.toggle = state
-                .binding_action_value(&mapped.logical_key)
-                .map(|value| value > 0.5);
-        }
-    }
-    let _ = app.emit(
-        "midi_event",
-        &MidiEventMonitor {
-            event: &event,
-            mapped,
-        },
-    );
-    result
-}
-
-fn apply_midi_event_inner(
+pub(super) fn apply_midi_event_inner(
     state: &AppState,
     app: &AppHandle,
     event: MidiEvent,
