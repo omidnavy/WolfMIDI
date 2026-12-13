@@ -21,11 +21,11 @@ use crate::run_logger;
 use anyhow::{anyhow, Result};
 #[cfg(feature = "e2e")]
 pub(crate) mod e2e;
+use driver::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 #[cfg(feature = "e2e")]
 use e2e as driver;
 #[cfg(not(feature = "e2e"))]
 use midir as driver;
-use driver::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use midir::Ignore;
 use std::collections::HashMap;
 use std::sync::{
