@@ -58,8 +58,10 @@ export function createProfileLoading({
       fromMidi = false,
     } = options && typeof options === "object" ? options : {};
     const n = String(name || "").trim();
+    const activeProfileName =
+      typeof getActiveProfileName === "function" ? getActiveProfileName() : "";
     // Check after earlier transitions complete: A → B → A must end on A.
-    if (!n || (fromMidi && n === getActiveProfileName())) return;
+    if (!n || (fromMidi && n === activeProfileName)) return;
     // Do not switch profiles while debounced MIDI editor changes are pending.
     // A failed autosave aborts the switch instead of silently discarding edits.
     if (typeof window !== "undefined" && typeof window.__wolfmidiFlushMidiEditorAutosave === "function") {
