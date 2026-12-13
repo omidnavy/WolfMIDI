@@ -76,6 +76,14 @@ fn set_active_profile_state(
     profile: &Profile,
     restore: bool,
 ) -> Result<(), String> {
+    // Stop queued dispatch work from crossing an active-profile boundary.
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
+    dispatch.forget(|_| true);
+
     // Stop automation tied to the outgoing profile before replacing its snapshot.
     // Unlike application shutdown, this must not close macro admission permanently.
     state.cancel_active_macros();
@@ -97,6 +105,9 @@ fn set_active_profile_state(
             .unwrap_or_default();
         let snapshot = AppState::profile_snapshot(profile.clone());
         state.set_midi_queue_profile(Some(snapshot.clone()));
+        if let Ok(mut queue) = state.midi_event_queue.lock() {
+            queue.discard(|_| true);
+        }
         *active_profile = Some(snapshot);
         (previous_bindings, previous_profile)
     };
