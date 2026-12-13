@@ -28,12 +28,13 @@ struct MidiEventMonitor<'a> {
 /// position to the UI. The UI may batch visual frames without decoding or
 /// dropping relative encoder steps a second time.
 pub(crate) fn apply_midi_event(
+    dispatch: &mut super::MidiDispatch,
     state: &AppState,
     app: &AppHandle,
     event: MidiEvent,
 ) -> Result<(), String> {
     let mut mapped = None;
-    let result = super::apply_midi_event_inner(state, app, event.clone(), &mut mapped);
+    let result = super::apply_midi_event_inner(dispatch, state, app, event.clone(), &mut mapped);
     if let Some(mapped) = mapped.as_mut() {
         if mapped.stateful {
             mapped.toggle = state
