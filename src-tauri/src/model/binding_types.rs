@@ -379,31 +379,7 @@ impl Binding {
     }
 
     fn target_uses_stateful_toggle_feedback(target: &BindingTarget) -> bool {
-        let BindingTarget::Integration {
-            integration_id,
-            kind,
-            data,
-        } = target
-        else {
-            return false;
-        };
-
-        if data
-            .get("action_kind")
-            .and_then(|value| value.as_str())
-            .map(|value| value.eq_ignore_ascii_case("stateful"))
-            .unwrap_or(false)
-        {
-            return true;
-        }
-
-        integration_id.eq_ignore_ascii_case("obs")
-            && kind.eq_ignore_ascii_case("action")
-            && data
-                .get("action")
-                .and_then(|value| value.as_str())
-                .map(|value| value.starts_with("Toggle"))
-                .unwrap_or(false)
+        target.integration_button_kind() == Some(super::target_types::IntegrationButtonKind::Stateful)
     }
 
     fn target_is_complete_for_mapped_light(target: &BindingTarget) -> bool {
