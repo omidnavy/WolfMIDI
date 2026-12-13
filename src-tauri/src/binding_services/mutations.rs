@@ -133,7 +133,7 @@ pub(crate) fn commit_binding_edits(
 fn reconcile_edited_bindings(
     state: &AppState,
     before: &[Binding],
-    profile: &model::Profile,
+    profile: &crate::profile_snapshot::ProfileSnapshot,
     updated: &HashSet<String>,
 ) {
     if let Ok(mut midi) = state.midi.lock() {
