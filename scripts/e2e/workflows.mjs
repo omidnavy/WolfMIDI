@@ -125,9 +125,9 @@ export const workflows = [
       );
       if (rowsAfter === rowsBefore) {
         assert.match(
-          await app.query("#midi-status", "e.textContent"),
+          await app.query(".midi-routes-status", "e.textContent"),
           /No available input\/output route to add\./,
-          "without physical MIDI ports the editor should report that no route can be added",
+          "without a complete input/output pair the route editor should explain why a route cannot be added",
         );
       } else {
         assert.equal(
