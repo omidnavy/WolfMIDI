@@ -653,6 +653,7 @@ impl AppState {
                     )
                     .value
                     {
+                        self.set_binding_action_value(&key, value);
                         relative_volume_state_updates.push((binding.clone(), value));
                     }
                 }
