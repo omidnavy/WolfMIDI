@@ -82,10 +82,7 @@ fn set_active_profile_state(
         .midi_dispatch_lock
         .lock()
         .map_err(|_| "Lock poisoned")?;
-    let mut midi_dispatch = state
-        .midi_dispatch
-        .lock()
-        .map_err(|_| "Lock poisoned")?;
+    let mut midi_dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     midi_dispatch.forget(|_| true);
 
     // Stop automation tied to the outgoing profile before replacing its snapshot.
