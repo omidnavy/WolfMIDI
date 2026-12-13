@@ -496,10 +496,11 @@ pub fn start_midi_device_routes(
 ) -> Result<MidiRouteApplyResult, String> {
     // Dispatch holds this same gate before draining a batch. No drained old-port
     // events can cross the durable profile/connection transition.
-    let _dispatch = state
+    let _dispatch_gate = state
         .midi_dispatch_lock
         .lock()
         .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let mut profile_guard = state.active_profile.lock().map_err(|_| "Lock poisoned")?;
     let original = profile_guard.as_ref().map(|p| p.profile().clone());
     if let Some(expected) = expected_profile_name.as_deref() {
@@ -606,6 +607,7 @@ pub fn start_midi_device_routes(
             // be replayed against the previous durable assignment.
             queue.discard_devices(&affected);
         }
+        dispatch.forget(|key| retired.contains(&key.device_id));
         return Err(error);
     }
     if let Some(updated) = candidate.as_ref() {
@@ -644,6 +646,7 @@ pub fn start_midi_device_routes(
     // A retry for a busy port must not clear state on already connected routes.
     let connections_changed = force.unwrap_or(false) || before != connected_routes;
     if !retired.is_empty() {
+        dispatch.forget(|key| retired.contains(&key.device_id));
         forget_device_control_state(&state.binding_state, &retired);
         forget_device_control_state(&state.feedback_values, &retired);
         forget_device_control_state(&state.binding_action_values, &retired);
