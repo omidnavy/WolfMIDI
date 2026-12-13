@@ -214,7 +214,6 @@ export function createMidiFeature({
     lifetime,
     connection,
     currentRoutesForSave,
-    elements,
     desiredRoutes,
     discovery,
     refreshMidiDevices: (...args) => refreshMidiDevices(...args),
