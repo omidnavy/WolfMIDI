@@ -450,10 +450,51 @@ mod tests {
         };
         let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         let mut queue = MidiEventQueue::new(8, 64);
+        queue.set_profile(Some(std::sync::Arc::new(
+            crate::profile_snapshot::ProfileSnapshot::new(profile),
+        )));
         for value in input {
-            let event = cc_event(value);
-            let preserve = profile_requires_individual_delivery(&profile, &event);
-            queue.enqueue_with_preserve(event, preserve);
+            queue.enqueue(cc_event(value));
+        }
+        let output = queue.drain();
+        assert_eq!(
+            output.iter().map(|event| event.value).collect::<Vec<_>>(),
+            input
+        );
+    }
+
+    #[test]
+    fn button_binding_keeps_all_press_and_release_edges_in_order() {
+        let binding: crate::model::Binding = serde_json::from_value(serde_json::json!({
+            "id": "button",
+            "device_id": "test-device",
+            "control": { "channel": 0, "controller": 48 },
+            "control_kind": "Button",
+            "mode": "Absolute",
+            "deadzone": 0.0,
+            "debounce_ms": 0
+        }))
+        .expect("button binding should deserialize");
+        let profile = crate::model::Profile {
+            name: "test".into(),
+            bindings: vec![binding],
+            translation_folders: Vec::new(),
+            translations: Vec::new(),
+            midi_modifiers: Vec::new(),
+            midi_input_mutes: Vec::new(),
+            osd_settings: Default::default(),
+            plugin_settings: Default::default(),
+            midi_device_preference: Default::default(),
+            midi_device_preference_set: false,
+            target_states: Vec::new(),
+        };
+        let input = [1, 0, 1, 0, 32, 0, 1];
+        let mut queue = MidiEventQueue::new(8, 64);
+        queue.set_profile(Some(std::sync::Arc::new(
+            crate::profile_snapshot::ProfileSnapshot::new(profile),
+        )));
+        for value in input {
+            queue.enqueue(cc_event(value));
         }
         let output = queue.drain();
         assert_eq!(
