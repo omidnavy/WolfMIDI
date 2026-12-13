@@ -1,5 +1,6 @@
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
 
 struct OutputValue {
     input: String,
@@ -11,9 +12,33 @@ struct OutputValue {
 /// One current value per physical address. A reconnect invalidates delivery
 /// without losing the latest desired state, including auxiliary indicators.
 #[derive(Default)]
-pub(super) struct OutputFeedback(BTreeMap<(u8, u8), OutputValue>);
+pub(super) struct OutputFeedback {
+    values: BTreeMap<(u8, u8), OutputValue>,
+    startup_replays: VecDeque<Instant>,
+}
 
 impl OutputFeedback {
+    /// A newly opened controller may need time to finish booting its LEDs and
+    /// motorized faders. Replay the latest desired state after startup settles.
+    pub(super) fn connected(&mut self, now: Instant) {
+        self.invalidate(None);
+        self.startup_replays = [2, 10, 30]
+            .map(|seconds| now + Duration::from_secs(seconds))
+            .into_iter()
+            .collect();
+    }
+
+    fn replay_if_due(&mut self, now: Instant) -> bool {
+        let mut due = false;
+        while self.startup_replays.front().is_some_and(|at| *at <= now) {
+            self.startup_replays.pop_front();
+            due = true;
+        }
+        if due {
+            self.invalidate(None);
+        }
+        due
+    }
     pub(super) fn stage(
         &mut self,
         input: &str,
@@ -53,7 +78,7 @@ impl OutputFeedback {
     }
 
     pub(super) fn invalidate(&mut self, input: Option<&str>) {
-        for entry in self.0.values_mut() {
+        for entry in self.values.values_mut() {
             if input.is_none_or(|input| input == entry.input) {
                 entry.pending |= !entry.retire;
             }
@@ -61,18 +86,18 @@ impl OutputFeedback {
     }
 
     fn retire_profile(&mut self) {
-        self.0.retain(|_, value| {
+        self.values.retain(|_, value| {
             value.retire = true;
             value.pending
         });
     }
 
     pub(super) fn forget_input(&mut self, input: &str) {
-        self.0.retain(|_, value| value.input != input);
+        self.values.retain(|_, value| value.input != input);
     }
 
     fn pending(&self) -> bool {
-        self.0.values().any(|v| v.pending)
+        self.values.values().any(|v| v.pending)
     }
 
     pub(super) fn flush<E>(
@@ -80,11 +105,11 @@ impl OutputFeedback {
         mut send: impl FnMut(&[u8]) -> Result<(), E>,
     ) -> Result<(), E> {
         // Ordered CC addresses also write the X-Touch ring mode before its value.
-        for value in self.0.values_mut().filter(|v| v.pending) {
+        for value in self.values.values_mut().filter(|v| v.pending) {
             send(&value.bytes)?;
             value.pending = false;
         }
-        self.0.retain(|_, value| !value.retire || value.pending);
+        self.values.retain(|_, value| !value.retire || value.pending);
         Ok(())
     }
 }
@@ -136,7 +161,8 @@ impl MidiManager {
     pub(crate) fn clear_feedback_history(&mut self) {
         self.feedback_revision = self.feedback_revision.wrapping_add(1);
         for output in self.output_routes.values_mut() {
-            output.feedback = OutputFeedback::default();
+            // Keep a newly connected controller's delayed startup replay schedule.
+            output.feedback.values.clear();
         }
     }
 
@@ -161,11 +187,20 @@ impl MidiManager {
                 }
             }
         }
+        let now = Instant::now();
         let pending: Vec<_> = self
             .output_routes
-            .iter()
-            .filter(|(_, output)| output.feedback.pending())
-            .map(|(id, _)| id.clone())
+            .iter_mut()
+            .filter_map(|(id, output)| {
+                if output.feedback.replay_if_due(now) {
+                    run_logger::info(
+                        "feedback",
+                        "startup_feedback_replay",
+                        &format!("output_device_id={}", id),
+                    );
+                }
+                output.feedback.pending().then(|| id.clone())
+            })
             .collect();
         for output in pending {
             let _ = self.flush_output_feedback(&output);
@@ -186,6 +221,40 @@ mod tests {
             })
             .unwrap();
         sent
+    }
+
+    #[test]
+    fn startup_replays_controller_feedback_after_two_ten_and_thirty_seconds() {
+        let mut state = OutputFeedback::default();
+        let ring = vec![vec![0xb0, 1, 2], vec![0xb0, 9, 7]];
+        state.stage("A", 9, &ring, false);
+        let connected = Instant::now();
+        state.connected(connected);
+
+        assert_eq!(drain(&mut state), ring);
+        for seconds in [2, 10, 30] {
+            assert!(!state.replay_if_due(
+                connected + Duration::from_secs(seconds - 1)
+            ));
+            assert!(state.replay_if_due(
+                connected + Duration::from_secs(seconds)
+            ));
+            assert_eq!(drain(&mut state), ring);
+        }
+    }
+
+    #[test]
+    fn clearing_feedback_history_preserves_pending_startup_replays() {
+        let mut state = OutputFeedback::default();
+        state.stage("A", 9, &[vec![0xb0, 9, 7]], false);
+        let connected = Instant::now();
+        state.connected(connected);
+        state.values.clear();
+
+        assert!(state.startup_replays.front().is_some());
+        state.stage("A", 9, &[vec![0xb0, 9, 11]], false);
+        assert!(state.replay_if_due(connected + Duration::from_secs(2)));
+        assert_eq!(drain(&mut state), vec![vec![0xb0, 9, 11]]);
     }
 
     #[test]
