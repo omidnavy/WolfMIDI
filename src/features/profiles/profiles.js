@@ -291,6 +291,7 @@ export function createProfilesFeature({
   return {
     dispose: async () => {
       lifetime.dispose();
+      await loading.flushTransitions();
       await flushProfileSave();
       await targetState.dispose();
     },
