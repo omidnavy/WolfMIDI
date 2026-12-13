@@ -379,7 +379,8 @@ impl Binding {
     }
 
     fn target_uses_stateful_toggle_feedback(target: &BindingTarget) -> bool {
-        target.integration_button_kind() == Some(super::target_types::IntegrationButtonKind::Stateful)
+        target.integration_button_kind()
+            == Some(super::target_types::IntegrationButtonKind::Stateful)
     }
 
     fn target_is_complete_for_mapped_light(target: &BindingTarget) -> bool {
