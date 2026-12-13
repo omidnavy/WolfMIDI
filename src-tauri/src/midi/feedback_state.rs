@@ -110,7 +110,8 @@ impl OutputFeedback {
             send(&value.bytes)?;
             value.pending = false;
         }
-        self.values.retain(|_, value| !value.retire || value.pending);
+        self.values
+            .retain(|_, value| !value.retire || value.pending);
         Ok(())
     }
 }
@@ -234,12 +235,8 @@ mod tests {
 
         assert_eq!(drain(&mut state), ring);
         for seconds in [2, 10, 30] {
-            assert!(!state.replay_if_due(
-                connected + Duration::from_secs(seconds - 1)
-            ));
-            assert!(state.replay_if_due(
-                connected + Duration::from_secs(seconds)
-            ));
+            assert!(!state.replay_if_due(connected + Duration::from_secs(seconds - 1)));
+            assert!(state.replay_if_due(connected + Duration::from_secs(seconds)));
             assert_eq!(drain(&mut state), ring);
         }
     }
