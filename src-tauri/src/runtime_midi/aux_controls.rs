@@ -1,5 +1,6 @@
 use crate::bindings::BindingKey;
-use crate::model::{self, MidiEvent, Profile};
+use crate::model::{self, MidiEvent};
+use crate::profile_snapshot::ProfileSnapshot;
 use crate::{app_state::focused_application_name, AppState};
 use crate::{binding_actions, feedback, run_logger};
 use std::time::{Duration, Instant};
@@ -62,23 +63,20 @@ fn apply_assign_transition(
 pub(super) fn handle_aux_or_unmatched(
     state: &AppState,
     app: &AppHandle,
-    profile: &Profile,
+    profile: &ProfileSnapshot,
     key: &BindingKey,
     event: &MidiEvent,
 ) -> Result<(), String> {
-    let aux_match = profile.bindings.iter().find_map(|candidate| {
-        for (kind, mapping, mode) in candidate.modifier_controls() {
-            if AppState::binding_matches_aux(mapping, event) {
-                let role = match kind {
-                    model::FaderModifierKind::Mute => "mute",
-                    model::FaderModifierKind::Solo => "solo",
-                    model::FaderModifierKind::Assign => "assign",
-                };
-                return Some((candidate.clone(), role, mapping.clone(), mode.clone()));
-            }
-        }
-        None
-    });
+    let aux_match = profile
+        .find_modifier(key)
+        .map(|(candidate, kind, mapping, mode)| {
+            let role = match kind {
+                model::FaderModifierKind::Mute => "mute",
+                model::FaderModifierKind::Solo => "solo",
+                model::FaderModifierKind::Assign => "assign",
+            };
+            (candidate.clone(), role, mapping.clone(), mode.clone())
+        });
 
     if let Some((owner, role, aux_mapping, assign_mode)) = aux_match {
         if role == "solo" {
