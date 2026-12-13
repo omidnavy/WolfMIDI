@@ -110,12 +110,10 @@ fn midi_event_callback(
 ) -> Arc<dyn Fn(crate::model::MidiEvent) + Send + Sync + 'static> {
     Arc::new(move |event| {
         let state = app_handle.state::<AppState>();
-        let preserve_individual =
-            crate::midi_event_queue::active_profile_requires_individual_delivery(&state, &event);
         let enqueue_result = state.midi_event_queue.lock();
         match enqueue_result {
             Ok(mut queue) => {
-                queue.enqueue_with_preserve(event, preserve_individual);
+                queue.enqueue(event);
                 crate::background_tasks::notify_midi_event_queued();
             }
             Err(_) => run_logger::error("midi_queue", "enqueue_failed", "queue lock poisoned"),
