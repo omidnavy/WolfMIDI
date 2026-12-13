@@ -127,6 +127,7 @@ pub(crate) struct AppState {
     pub(crate) audio_feedback: Mutex<crate::audio_feedback::AudioFeedbackState>,
     pub(crate) midi: Arc<Mutex<MidiManager>>,
     pub(crate) midi_dispatch_lock: Mutex<()>,
+    pub(crate) midi_dispatch: Mutex<crate::runtime_midi::MidiDispatch>,
     pub(crate) midi_event_queue: Arc<Mutex<MidiEventQueue>>,
     pub(crate) profile_store: ProfileStore,
     pub(crate) app_settings_store: AppSettingsStore,
@@ -217,6 +218,7 @@ impl AppState {
             audio,
             midi: Arc::new(Mutex::new(MidiManager::new())),
             midi_dispatch_lock: Mutex::new(()),
+            midi_dispatch: Mutex::new(crate::runtime_midi::MidiDispatch::default()),
             midi_event_queue: Arc::new(Mutex::new(MidiEventQueue::default())),
             profile_store,
             app_settings_store,
@@ -444,8 +446,13 @@ impl AppState {
         }
     }
 
-    pub(crate) fn apply_midi_event(&self, app: &AppHandle, event: MidiEvent) -> Result<(), String> {
-        crate::runtime_midi::apply_midi_event(self, app, event)
+    pub(crate) fn apply_midi_event(
+        &self,
+        dispatch: &mut crate::runtime_midi::MidiDispatch,
+        app: &AppHandle,
+        event: MidiEvent,
+    ) -> Result<(), String> {
+        crate::runtime_midi::apply_midi_event(dispatch, self, app, event)
     }
 
     pub(crate) fn activity_button_light_input_active(&self, key: &BindingKey) -> bool {
