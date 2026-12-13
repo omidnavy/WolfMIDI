@@ -12,6 +12,7 @@ import { stateTransitions } from "./state-transitions.mjs";
 import { updater } from "./updater.mjs";
 import { audioDevices } from "./audio-devices.mjs";
 import { waveLinkSoundboards } from "./wavelink.mjs";
+import { midiHardware } from "./midi-hardware.mjs";
 import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
 const row = (id) => `[data-binding-id='perf-binding-${id}']`;
@@ -215,6 +216,7 @@ export const scenarios = [
   ],
   ["Wave Link soundboards appear for populated libraries and trigger once per MIDI press", waveLinkSoundboards],
   ...workflows,
+  ...midiHardware,
   ...audioDevices,
   ...security,
   ...editors,
