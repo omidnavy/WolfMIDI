@@ -23,7 +23,6 @@ impl From<&BindingKey> for MidiControl {
 #[derive(Debug)]
 pub(crate) struct ProfileSnapshot {
     profile: Profile,
-    by_id: HashMap<String, usize>,
     modifiers: HashMap<BindingKey, (usize, usize)>,
     exact_bindings: HashMap<BindingKey, usize>,
     fallback_bindings: HashMap<MidiControl, Option<usize>>,
@@ -33,12 +32,10 @@ pub(crate) struct ProfileSnapshot {
 
 impl ProfileSnapshot {
     pub(crate) fn new(profile: Profile) -> Self {
-        let mut by_id = HashMap::with_capacity(profile.bindings.len());
         let mut modifiers = HashMap::new();
         let mut exact_bindings = HashMap::with_capacity(profile.bindings.len());
         let mut fallback_bindings = HashMap::with_capacity(profile.bindings.len());
         for (index, binding) in profile.bindings.iter().enumerate() {
-            by_id.entry(binding.id.clone()).or_insert(index);
             for (position, (_, control, _)) in binding.modifier_controls().enumerate() {
                 modifiers
                     .entry(BindingKey::from_aux(control))
@@ -67,10 +64,6 @@ impl ProfileSnapshot {
 
     pub(crate) fn profile(&self) -> &Profile {
         &self.profile
-    }
-
-    pub(crate) fn binding_by_id(&self, id: &str) -> Option<&Binding> {
-        self.profile.bindings.get(*self.by_id.get(id)?)
     }
 
     pub(crate) fn find_modifier(
