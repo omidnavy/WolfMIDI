@@ -291,3 +291,67 @@ fn binding_target_from_value(v: serde_json::Value) -> Result<BindingTarget, Stri
         _ => return Err(format!("Unknown BindingTarget variant: {tag}")),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn integration(integration_id: &str, kind: &str, data: serde_json::Value) -> BindingTarget {
+        BindingTarget::Integration {
+            integration_id: integration_id.into(),
+            kind: kind.into(),
+            data,
+        }
+    }
+
+    #[test]
+    fn explicit_action_kind_overrides_legacy_obs_action_inference() {
+        let target = integration(
+            "OBS",
+            "action",
+            serde_json::json!({ "action_kind": "momentary", "action": "ToggleMute" }),
+        );
+
+        assert_eq!(
+            target.integration_button_kind(),
+            Some(IntegrationButtonKind::Momentary)
+        );
+    }
+
+    #[test]
+    fn legacy_obs_toggle_and_scene_targets_keep_compatible_behavior() {
+        let toggle = integration("obs", "action", serde_json::json!({ "action": "ToggleMute" }));
+        let scene = integration("obs", "scene", serde_json::json!({ "scene_name": "Studio" }));
+        let action = integration("obs", "action", serde_json::json!({ "action": "SetScene" }));
+
+        assert_eq!(
+            toggle.integration_button_kind(),
+            Some(IntegrationButtonKind::Stateful)
+        );
+        assert_eq!(
+            scene.integration_button_kind(),
+            Some(IntegrationButtonKind::Momentary)
+        );
+        assert_eq!(
+            action.integration_button_kind(),
+            Some(IntegrationButtonKind::Momentary)
+        );
+    }
+
+    #[test]
+    fn unknown_integrations_require_explicit_button_metadata() {
+        let implicit = integration("custom", "action", serde_json::json!({ "action": "Toggle" }));
+        let explicit = integration(
+            "custom",
+            "action",
+            serde_json::json!({ "action_kind": "stateful" }),
+        );
+
+        assert_eq!(implicit.integration_button_kind(), None);
+        assert_eq!(
+            explicit.integration_button_kind(),
+            Some(IntegrationButtonKind::Stateful)
+        );
+    }
+}
+
