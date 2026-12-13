@@ -177,7 +177,7 @@ pub(super) fn mark_binding_user_activity(state: &AppState, key: &BindingKey) {
     }
 }
 
-pub(super) fn schedule_latched_button_feedback_resend(
+pub(super) fn schedule_button_light_feedback_resend(
     state: &AppState,
     binding: &model::Binding,
     key: &BindingKey,
@@ -210,7 +210,7 @@ pub(super) fn handle_latched_button_release(
     if event.value != 0 || binding.mute_behavior != model::MuteBehavior::ToggleOnPress {
         return false;
     }
-    schedule_latched_button_feedback_resend(state, binding, key);
+    schedule_button_light_feedback_resend(state, binding, key);
     true
 }
 
