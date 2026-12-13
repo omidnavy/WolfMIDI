@@ -135,6 +135,8 @@ fn emit_macro_button_feedback(
 
     if input_active {
         update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
+    } else {
+        schedule_button_light_feedback_resend(state, binding, key);
     }
 
     let _ = app.emit(
@@ -1326,6 +1328,9 @@ pub(crate) fn apply_midi_event(
         let feedback_value = if event.value > 0 { 1.0 } else { 0.0 };
         state.set_binding_action_value(&key, feedback_value);
         send_immediate_button_light_feedback(state, binding, feedback_value, "unassigned_button");
+        if event.value == 0 {
+            schedule_button_light_feedback_resend(state, binding, &key);
+        }
         run_logger::debug(
             "bindings",
             "unassigned_button_activity_feedback",
@@ -1500,6 +1505,7 @@ pub(crate) fn apply_midi_event(
                 "momentary_integration_release",
             );
             update_activity_button_light_hold_feedback(state, binding, key.clone(), false);
+            schedule_button_light_feedback_resend(state, binding, &key);
             return Ok(());
         }
 
@@ -1643,6 +1649,8 @@ pub(crate) fn apply_midi_event(
         }
         if input_active {
             update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
+        } else if binding.is_button_binding() {
+            schedule_button_light_feedback_resend(state, binding, &key);
         }
     }
 
