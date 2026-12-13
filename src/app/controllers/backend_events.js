@@ -50,23 +50,20 @@ export function createBackendEvents({
     }
 
     await eventSubscriptions.subscribe("profile_switch_requested", async (event) => {
-      if (profileState.switchInFlight) return;
       const payload = parseEventPayload(event);
       const name = String(payload?.name || "").trim();
-      if (!name || name === profileState.name) return;
+      if (!name) return;
 
-      profileState.switchInFlight = true;
       try {
-        await features.profiles?.loadProfileByName?.(name);
-        await features.profiles?.refreshProfiles?.(name);
+        // The profile loader serializes these requests instead of dropping a
+        // second button press while the previous transition is still running.
+        await features.profiles?.loadProfileByName?.(name, { fromMidi: true });
       } catch (error) {
         diagnosticError("binding_profile_switch_failed", error);
         showAlert(
           t("dialogs.profileSwitchUnavailableTitle"),
           t("dialogs.profileSwitchFailedMessage", { name }),
         );
-      } finally {
-        profileState.switchInFlight = false;
       }
     });
 
