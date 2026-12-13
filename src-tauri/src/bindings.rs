@@ -66,9 +66,7 @@ pub fn apply_midi_event(
     let elapsed = state.last_update.map(|last| now.duration_since(last));
     // A short button tap must always be able to deliver its release edge.
     let release = binding.is_button_binding() && event.value == 0 && state.last_value > 0.0;
-    if !release
-        && elapsed.is_some_and(|age| age < Duration::from_millis(binding.debounce_ms))
-    {
+    if !release && elapsed.is_some_and(|age| age < Duration::from_millis(binding.debounce_ms)) {
         return None;
     }
 
