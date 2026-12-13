@@ -1746,6 +1746,7 @@ mod tests {
     #[cfg(test)]
     mod translation_script_launch_budget_tests {
         use super::super::*;
+        use std::collections::VecDeque;
 
         #[test]
         fn script_launch_budget_caps_aggregate_burst() {
