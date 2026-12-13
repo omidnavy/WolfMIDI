@@ -477,7 +477,7 @@ impl AppState {
         let key = BindingKey::from_binding(binding);
         let normalized = value.clamp(0.0, 1.0);
         let now = Instant::now();
-        let idle_update = now.checked_sub(Duration::from_secs(1)).unwrap_or(now);
+        
 
         if let Ok(mut states) = self.binding_state.lock() {
             match states.entry(key.clone()) {
@@ -485,7 +485,7 @@ impl AppState {
                     let state = entry.get_mut();
                     let user_active = match key.msg_type {
                         model::MidiMessageType::Note => state.last_value > 0.0,
-                        _ => state.last_update.elapsed().as_millis() < 500,
+                        _ => state.last_update.is_some_and(|last| last.elapsed() < Duration::from_millis(500)),
                     };
                     if !user_active {
                         state.last_value = normalized;
@@ -494,7 +494,7 @@ impl AppState {
                 std::collections::hash_map::Entry::Vacant(entry) => {
                     entry.insert(BindingState {
                         last_value: normalized,
-                        last_update: idle_update,
+                        last_update: None,
                         last_absolute_input: None,
                         absolute_input_direction: 0,
                         relative_auto_format: None,
