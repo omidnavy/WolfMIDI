@@ -13,6 +13,23 @@ use tokio::time::timeout;
 const BACKGROUND_TASK_TIMEOUT: Duration = Duration::from_millis(500);
 const WEBSOCKET_CLOSE_TIMEOUT: Duration = Duration::from_millis(250);
 const RESOURCE_CLEANUP_TIMEOUT: Duration = Duration::from_secs(1);
+
+fn clear_pending_midi_dispatch(state: &AppState, best_effort: bool) {
+    if best_effort {
+        if let Ok(_gate) = state.midi_dispatch_lock.try_lock() {
+            if let Ok(mut dispatch) = state.midi_dispatch.try_lock() {
+                dispatch.forget(|_| true);
+            }
+        }
+        return;
+    }
+
+    if let Ok(_gate) = state.midi_dispatch_lock.lock() {
+        if let Ok(mut dispatch) = state.midi_dispatch.lock() {
+            dispatch.forget(|_| true);
+        }
+    }
+}
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,7 +218,7 @@ fn stop_managed_resources(app: &AppHandle) {
     }
     state.soundboard.stop_all();
     state.virtual_audio.stop();
-    state.cancel_activity_button_light_holds();
+    clear_pending_midi_dispatch(&state, false);
 
     let profile = state
         .active_profile
@@ -256,7 +273,7 @@ fn stop_managed_resources_best_effort(app: &AppHandle) {
     }
     state.soundboard.stop_all();
     state.virtual_audio.stop();
-    state.cancel_activity_button_light_holds();
+    clear_pending_midi_dispatch(&state, true);
 
     let profile = state
         .active_profile
