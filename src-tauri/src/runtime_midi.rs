@@ -1375,11 +1375,15 @@ pub(super) fn apply_midi_event_inner(
             *last_update = Some(Instant::now());
         }
 
-        let feedback_value = state
-            .button_light_feedback_value(binding, Some(event.value > 0), Some(muted))
-            .unwrap_or(if muted { 1.0 } else { 0.0 });
         state.set_binding_action_value(&key, if muted { 1.0 } else { 0.0 });
-        dispatch.activity(state, binding, &key, event.value > 0, "toggle_mute");
+        dispatch.activity_with_state(
+            state,
+            binding,
+            &key,
+            event.value > 0,
+            Some(muted),
+            "toggle_mute",
+        );
 
         actions::emit_mute_updates(state, app, binding, &outcome.applied_target_indices, muted);
 
@@ -1389,7 +1393,7 @@ pub(super) fn apply_midi_event_inner(
     if binding_actions::action_is_stateful_integration_toggle(&binding.action) {
         mark_binding_user_activity(state, &key);
 
-        if handle_latched_button_release(state, binding, &key, &event) {
+        if handle_latched_button_release(dispatch, binding, &key, &event) {
             return Ok(());
         }
 
@@ -1425,11 +1429,15 @@ pub(super) fn apply_midi_event_inner(
             return Ok(());
         }
 
-        let feedback_value = state
-            .button_light_feedback_value(binding, Some(event.value > 0), Some(next_enabled))
-            .unwrap_or(if next_enabled { 1.0 } else { 0.0 });
         state.set_binding_action_value(&key, if next_enabled { 1.0 } else { 0.0 });
-        dispatch.activity(state, binding, &key, event.value > 0, "stateful_integration_toggle");
+        dispatch.activity_with_state(
+            state,
+            binding,
+            &key,
+            event.value > 0,
+            Some(next_enabled),
+            "stateful_integration_toggle",
+        );
         return Ok(());
     }
 
