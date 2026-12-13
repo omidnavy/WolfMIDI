@@ -3,6 +3,7 @@ import {
   buildPersistedMidiPreference as buildPersistedMidiDevicePreference,
 } from "../../../core/midi_preferences.js";
 import { fromOsdSettings, DEFAULT_OSD_SETTINGS } from "../../../core/osd_settings.js";
+import { createProfileWriteQueue } from "../write_queue.js";
 
 /** profile loading workflow. */
 export function createProfileLoading({
@@ -34,11 +35,15 @@ export function createProfileLoading({
   t,
   setProfileLoadingBusy = () => {},
 }) {
+  // Serialize profile transitions so rapid MIDI profile buttons execute in order.
+  // This queue is separate from profile writes because a transition flushes those
+  // writes and can enqueue new ones while MIDI routes are being reconciled.
+  const transitions = createProfileWriteQueue();
   let pendingOperations = 0;
-  const withBusy = (operation) => async (...args) => {
+  const enqueue = (operation) => async (...args) => {
     if (++pendingOperations === 1) setProfileLoadingBusy(true);
     try {
-      return await operation(...args);
+      return await transitions.run(() => operation(...args));
     } finally {
       if (--pendingOperations === 0) setProfileLoadingBusy(false);
     }
@@ -50,9 +55,11 @@ export function createProfileLoading({
       render = true,
       startPlugins = true,
       syncMidi = true,
+      fromMidi = false,
     } = options && typeof options === "object" ? options : {};
     const n = String(name || "").trim();
-    if (!n) return;
+    // Check after earlier transitions complete: A → B → A must end on A.
+    if (!n || (fromMidi && n === getActiveProfileName())) return;
     // Do not switch profiles while debounced MIDI editor changes are pending.
     // A failed autosave aborts the switch instead of silently discarding edits.
     if (typeof window !== "undefined" && typeof window.__wolfmidiFlushMidiEditorAutosave === "function") {
@@ -154,6 +161,7 @@ export function createProfileLoading({
         },
       }));
     }
+    if (fromMidi) await refreshProfiles(profile.name);
     return profile;
   }
 
@@ -232,8 +240,9 @@ export function createProfileLoading({
   }
 
   return {
-    loadProfileByName: withBusy(loadProfileByName),
-    deleteProfileByName: withBusy(deleteProfileByName),
-    createProfileByName: withBusy(createProfileByName),
+    loadProfileByName: enqueue(loadProfileByName),
+    deleteProfileByName: enqueue(deleteProfileByName),
+    createProfileByName: enqueue(createProfileByName),
+    flushTransitions: transitions.flush,
   };
 }
