@@ -264,6 +264,13 @@ impl AppState {
         Arc::new(ProfileSnapshot::new(profile))
     }
 
+    /// Keep event classification on the same immutable snapshot as runtime dispatch.
+    pub(crate) fn set_midi_queue_profile(&self, profile: Option<Arc<ProfileSnapshot>>) {
+        if let Ok(mut queue) = self.midi_event_queue.lock() {
+            queue.set_profile(profile);
+        }
+    }
+
     pub(crate) fn set_integration_connection_state(
         &self,
         integration_id: &str,
