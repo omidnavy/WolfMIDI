@@ -253,7 +253,6 @@ fn decode_sign_magnitude(value: u8) -> Option<i8> {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
