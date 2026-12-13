@@ -349,9 +349,10 @@ mod tests {
 
     #[test]
     fn shared_button_behavior_fixtures_match_native_classification() {
-        let examples: Vec<(BindingTarget, String)> =
-            serde_json::from_str(include_str!("../../../scripts/fixtures/integration-buttons.json"))
-                .expect("shared integration button fixtures should be valid JSON");
+        let examples: Vec<(BindingTarget, String)> = serde_json::from_str(include_str!(
+            "../../../scripts/fixtures/integration-buttons.json"
+        ))
+        .expect("shared integration button fixtures should be valid JSON");
 
         for (target, expected) in examples {
             let expected = match expected.as_str() {
