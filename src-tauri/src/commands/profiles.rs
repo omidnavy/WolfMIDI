@@ -95,7 +95,9 @@ fn set_active_profile_state(
             .as_ref()
             .map(|profile| profile.bindings.clone())
             .unwrap_or_default();
-        *active_profile = Some(AppState::profile_snapshot(profile.clone()));
+        let snapshot = AppState::profile_snapshot(profile.clone());
+        state.set_midi_queue_profile(Some(snapshot.clone()));
+        *active_profile = Some(snapshot);
         (previous_bindings, previous_profile)
     };
     if let Some(previous) = previous_profile {
@@ -330,7 +332,9 @@ pub fn update_profile_preferences(
         .profile_store
         .save_configuration(profile.clone())
         .map_err(|err| err.to_string())?;
-    *active = Some(AppState::profile_snapshot(profile));
+    let snapshot = AppState::profile_snapshot(profile);
+    state.set_midi_queue_profile(Some(snapshot.clone()));
+    *active = Some(snapshot);
     Ok(())
 }
 
