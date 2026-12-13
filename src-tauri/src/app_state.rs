@@ -324,15 +324,6 @@ impl AppState {
         binding.button_light_feedback_value(input_active, state_active)
     }
 
-    pub(crate) fn button_light_hold_feedback_value(
-        &self,
-        binding: &model::Binding,
-        input_active: bool,
-    ) -> Option<f32> {
-        let value = self.button_light_feedback_value(binding, Some(input_active), None)?;
-        (value > 0.5).then_some(value)
-    }
-
     fn clear_focus_volume_failure_log(&self, binding_id: &str) {
         if let Ok(mut logs) = self.focus_volume_failure_logs.lock() {
             logs.remove(binding_id);
@@ -403,45 +394,6 @@ impl AppState {
         // Reserved for applying non-persistent app settings at runtime.
     }
 
-    pub(crate) fn binding_matches_aux(
-        mapping: &model::AuxiliaryControl,
-        event: &MidiEvent,
-    ) -> bool {
-        mapping.device_id == event.device_id
-            && mapping.channel == event.channel
-            && mapping.controller == event.controller
-            && mapping.msg_type == event.msg_type
-    }
-
-    pub(crate) fn resolve_target_mute_state(
-        event_value: u8,
-        current_muted: bool,
-        behavior: model::MuteBehavior,
-        previous_input_active: Option<bool>,
-    ) -> Option<bool> {
-        let input_active = event_value > 0;
-        match behavior {
-            model::MuteBehavior::ToggleOnPress => {
-                if event_value == 0 {
-                    None
-                } else {
-                    Some(!current_muted)
-                }
-            }
-            model::MuteBehavior::SetFromValue => {
-                if let Some(previous_input_active) = previous_input_active {
-                    if previous_input_active == input_active {
-                        return None;
-                    }
-                    Some(!current_muted)
-                } else if input_active == current_muted {
-                    None
-                } else {
-                    Some(!current_muted)
-                }
-            }
-        }
-    }
 
     pub(crate) fn apply_midi_event(
         &self,
@@ -576,16 +528,6 @@ impl AppState {
         // inserts first (and is then cancelled below) or observes this flag under lock.
         self.macros_shutdown.store(true, Ordering::Release);
         self.cancel_active_macros();
-    }
-
-    /// Cancel pending dispatcher-owned button-light retries during shutdown.
-    pub(crate) fn cancel_activity_button_light_holds(&self) {
-        let Ok(_dispatch_gate) = self.midi_dispatch_lock.lock() else {
-            return;
-        };
-        if let Ok(mut dispatch) = self.midi_dispatch.lock() {
-            dispatch.forget(|_| true);
-        }
     }
 
     pub(crate) fn send_idle_button_light_feedback_values(&self, profile: &Profile) {
