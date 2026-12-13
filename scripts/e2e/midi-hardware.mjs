@@ -49,6 +49,47 @@ export const midiHardware = [
     },
   ],
   [
+    "stopping and reopening a saved route resets held button state",
+    async (app) => {
+      const binding = buttonBinding("reopened-stateful-button", 41);
+
+      await withSurface(app, { bindings: [binding] }, async (profileName) => {
+        const firstEvents = await monitor(app);
+        await send(app, [note(41, 127)]);
+        const [first] = await firstEvents(1);
+
+        assert.equal(first.mapped?.binding_id, binding.id);
+        assert.equal(first.mapped?.toggle, true);
+
+        // Explicit stop must retire the edge cache, even though the next start
+        // uses the exact same saved assignment.
+        await app.invoke("stop_midi_route", {
+          inputDeviceId: route.input_device_id,
+        });
+        await feedback(app, binding.id, 0);
+
+        const result = await app.invoke("start_midi_device_routes", {
+          routes: [route],
+          force: false,
+          desiredRoutes: [route],
+          expectedProfileName: profileName,
+        });
+        assert.equal(result.complete, true, "the saved route should reconnect");
+
+        const reopenedEvents = await monitor(app);
+        await send(app, [note(41, 127)]);
+        const [reopened] = await reopenedEvents(1);
+
+        assert.equal(reopened.mapped?.binding_id, binding.id);
+        assert.equal(
+          reopened.mapped?.toggle,
+          true,
+          "the first press after reconnect must be treated as a fresh edge",
+        );
+      });
+    },
+  ],
+  [
     "first-open controller feedback survives a late output and replays without periodic refresh",
     async (app) => {
       const binding = buttonBinding("late-feedback-button", 40);
