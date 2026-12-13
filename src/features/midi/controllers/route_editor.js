@@ -21,7 +21,15 @@ export function createRouteEditor({
   t,
   unresolvedRouteStatus,
 }) {
+  let routeEditorStatusMessage = "";
+
+  function setRouteEditorStatus(message) {
+    routeEditorStatusMessage = String(message || "");
+    renderRoutesPopover();
+  }
+
   function markRouteEditorDirty(routes) {
+    routeEditorStatusMessage = "";
     routeEditor.replace(routes);
     renderRoutesPopover();
   }
@@ -42,8 +50,7 @@ export function createRouteEditor({
     };
     routes[index] = next;
     if (kind === "input" && hasDuplicateInputRoute(routes, next.inputDeviceId, index)) {
-      if (elements.midiStatus) elements.midiStatus.textContent = t("midi.duplicateInputRoute");
-      renderRoutesPopover();
+      setRouteEditorStatus(t("midi.duplicateInputRoute"));
       return;
     }
     markRouteEditorDirty(routes);
@@ -70,7 +77,7 @@ export function createRouteEditor({
     const input = inputs.find((device) => !usedInputs.has(device.id));
     const output = input ? outputs.find((device) => device.name === input.name) || outputs[0] : null;
     if (!input || !output) {
-      if (elements.midiStatus) elements.midiStatus.textContent = t("midi.noAvailableRoute");
+      setRouteEditorStatus(t("midi.noAvailableRoute"));
       return;
     }
     routes.push({
@@ -95,8 +102,7 @@ export function createRouteEditor({
     const drafts = routeEditor.draft() || [];
     for (let index = 0; index < drafts.length; index += 1) {
       if (hasDuplicateInputRoute(drafts, drafts[index].inputDeviceId, index)) {
-        if (elements.midiStatus) elements.midiStatus.textContent = t("midi.duplicateInputRoute");
-        renderRoutesPopover();
+        setRouteEditorStatus(t("midi.duplicateInputRoute"));
         return;
       }
     }
@@ -126,8 +132,7 @@ export function createRouteEditor({
       renderRoutesPopover();
     } catch (error) {
       routeView.routeEditorApplyInFlight = false;
-      if (elements.midiStatus) elements.midiStatus.textContent = t("midi.applyFailed", { message: error });
-      renderRoutesPopover();
+      setRouteEditorStatus(t("midi.applyFailed", { message: error }));
     }
   }
 
@@ -157,6 +162,15 @@ export function createRouteEditor({
     header.appendChild(title);
     header.appendChild(actions);
     routeView.routesPopoverEl.appendChild(header);
+
+    if (routeEditorStatusMessage) {
+      const status = document.createElement("div");
+      status.className = "midi-routes-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      status.textContent = routeEditorStatusMessage;
+      routeView.routesPopoverEl.appendChild(status);
+    }
 
     const body = document.createElement("div");
     body.className = "midi-routes-body";
