@@ -1,6 +1,6 @@
 use crate::midi_reconciliation::{
-    allows_single_device_fallback, publish_profile, reconciled_profile, safe_routes,
-    same_connection,
+    allows_single_device_fallback, opening_existing_assignment, publish_profile,
+    reconciled_profile, safe_routes, same_connection,
 };
 use crate::run_logger;
 use crate::{
@@ -26,6 +26,15 @@ pub struct MidiRouteApplyResult {
     failed_routes: Vec<MidiRouteApplyFailure>,
     complete: bool,
     profile: Option<Profile>,
+}
+
+fn forget_device_control_state<T>(
+    values: &std::sync::Mutex<HashMap<crate::bindings::BindingKey, T>>,
+    devices: &std::collections::HashSet<String>,
+) {
+    if let Ok(mut values) = values.lock() {
+        values.retain(|key, _| !devices.contains(&key.device_id));
+    }
 }
 
 fn emit_midi_connection_status(
@@ -531,8 +540,16 @@ pub fn start_midi_device_routes(
         })
         .filter_map(|r| r.input_id().map(str::to_string))
         .collect::<std::collections::HashSet<_>>();
+    let mut retired = std::collections::HashSet::new();
     for id in &affected {
-        midi.stop_route(id);
+        // A first open for the same saved assignment is not a retirement:
+        // plugins may already have published their initial feedback sample.
+        if midi.stop_route(id).is_some()
+            || force.unwrap_or(false)
+            || !opening_existing_assignment(id, &saved, &desired)
+        {
+            retired.insert(id.clone());
+        }
     }
     midi.allow_single_route_fallback =
         original.as_ref().is_some_and(allows_single_device_fallback) && desired.len() <= 1;
@@ -585,6 +602,8 @@ pub fn start_midi_device_routes(
             }
         }
         if let Ok(mut queue) = state.midi_event_queue.lock() {
+            // The route write failed; no queued event for an affected port may
+            // be replayed against the previous durable assignment.
             queue.discard_devices(&affected);
         }
         return Err(error);
@@ -592,6 +611,10 @@ pub fn start_midi_device_routes(
     if let Some(updated) = candidate.as_ref() {
         midi.allow_single_route_fallback = allows_single_device_fallback(updated);
     }
+    // Publish the exact snapshot used by route reconciliation to the event
+    // queue while the active-profile lock is still held.
+    state.set_midi_queue_profile(profile_guard.clone());
+    let active_snapshot = profile_guard.clone();
     let connected_routes = midi.active_route_details();
     let failed_routes = desired
         .iter()
@@ -614,28 +637,24 @@ pub fn start_midi_device_routes(
         .collect::<Vec<_>>();
     let complete = apply_result.is_ok() && failed_routes.is_empty();
     if let Ok(mut queue) = state.midi_event_queue.lock() {
-        queue.discard_devices(&affected);
+        // Preserve first-open samples and queued input for unchanged saved
+        // assignments. Only retired input routes lose their queued events.
+        queue.discard_devices(&retired);
     }
     // A retry for a busy port must not clear state on already connected routes.
     let connections_changed = force.unwrap_or(false) || before != connected_routes;
+    if !retired.is_empty() {
+        forget_device_control_state(&state.binding_state, &retired);
+        forget_device_control_state(&state.feedback_values, &retired);
+        forget_device_control_state(&state.binding_action_values, &retired);
+        forget_device_control_state(&state.last_mute_input_active, &retired);
+        forget_device_control_state(&state.mute_transition_until, &retired);
+        forget_device_control_state(&state.last_target_mute_state, &retired);
+        forget_device_control_state(&state.activity_button_light_generations, &retired);
+    }
     drop(midi);
     drop(profile_guard);
-    if let Some(profile) = candidate.as_ref().filter(|_| connections_changed) {
-        if let Ok(mut values) = state.binding_state.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.binding_action_values.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.feedback_values.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.last_mute_input_active.lock() {
-            values.clear();
-        }
-        if let Ok(mut values) = state.translation_cooldown_last_run.lock() {
-            values.clear();
-        }
+    if let Some(profile) = active_snapshot.as_ref().filter(|_| connections_changed) {
         state.sync_feedback_values(profile);
         state.send_idle_button_light_feedback_values(profile);
     }
