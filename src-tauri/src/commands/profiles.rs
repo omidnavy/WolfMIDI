@@ -334,6 +334,11 @@ pub fn update_profile_preferences(
     plugin_settings: Option<std::collections::HashMap<String, serde_json::Value>>,
     midi_device_preference: Option<crate::model::MidiDevicePreference>,
 ) -> Result<(), String> {
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let _dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let mut active = state.active_profile.lock().map_err(|_| "Lock poisoned")?;
     let mut profile = active
         .as_ref()
