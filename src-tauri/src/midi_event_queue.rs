@@ -1,5 +1,5 @@
 use crate::bindings::BindingKey;
-use crate::model::{MidiEvent, MidiMessageType, MidiMode};
+use crate::model::{MidiEvent, MidiMessageType};
 use crate::profile_snapshot::ProfileSnapshot;
 use std::sync::Arc;
 use crate::run_logger;
@@ -91,7 +91,7 @@ impl MidiEventQueue {
         let preserve_individual = self.profile.as_ref().is_some_and(|profile| {
             let key = BindingKey::from_event(&event);
             profile.requires_ordered_input(&key)
-                || profile_requires_individual_delivery(profile.profile(), &event)
+                || translation_requires_individual_delivery(profile.profile(), &event)
         });
         self.enqueue_with_preserve(event, preserve_individual);
     }
@@ -291,28 +291,6 @@ pub(crate) fn translation_requires_individual_delivery(
             && !translation.value_match.is_any()
             && translation.matches_event(&translated_event)
     })
-}
-
-/// Preserve every physical input step consumed by a relative binding. Unlike
-/// ordinary absolute controls, encoder deltas are not interchangeable: queue
-/// coalescing would silently discard rotation steps under a fast input burst.
-pub(crate) fn profile_requires_individual_delivery(
-    profile: &crate::model::Profile,
-    event: &MidiEvent,
-) -> bool {
-    if profile
-        .midi_input_mutes
-        .iter()
-        .any(|mute| mute.matches_event(event))
-    {
-        return false;
-    }
-
-    let event_key = crate::bindings::BindingKey::from_event(event);
-    profile.bindings.iter().any(|binding| {
-        binding.mode == MidiMode::Relative
-            && crate::bindings::BindingKey::from_binding(binding) == event_key
-    }) || translation_requires_individual_delivery(profile, event)
 }
 
 fn should_preserve_event(event: &MidiEvent) -> bool {
