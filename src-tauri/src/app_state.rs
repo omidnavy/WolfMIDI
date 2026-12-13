@@ -638,6 +638,24 @@ impl AppState {
                 feedback.insert(assign_control, value);
             }
             if !binding.has_value_feedback() && !binding.has_any_led_feedback() {
+                // Relative volume encoders still need the current audio level as
+                // their starting point when hardware feedback is disabled.
+                if binding.action == model::BindingAction::Volume
+                    && binding.mode == model::MidiMode::Relative
+                    && self.binding_has_available_target(binding)
+                {
+                    if let Some(value) = target_snapshot(
+                        binding.primary_target_ref(),
+                        &sessions,
+                        focused_session.as_ref(),
+                        &playback_devices,
+                        &recording_devices,
+                    )
+                    .value
+                    {
+                        relative_volume_state_updates.push((binding.clone(), value));
+                    }
+                }
                 continue;
             }
             let output_key = feedback::binding_feedback_control_key(binding);
