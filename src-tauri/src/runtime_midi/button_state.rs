@@ -60,7 +60,11 @@ impl MidiDispatch {
         context: &'static str,
     ) -> f32 {
         self.cancel_light(key);
-        let fallback = if state_active.unwrap_or(active) { 1.0 } else { 0.0 };
+        let fallback = if state_active.unwrap_or(active) {
+            1.0
+        } else {
+            0.0
+        };
         let value = state
             .button_light_feedback_value(binding, Some(active), state_active)
             .unwrap_or(fallback);
@@ -249,10 +253,5 @@ pub(super) fn resolve_stateful_button_transition(
     event: &MidiEvent,
     current_state: bool,
 ) -> Option<bool> {
-    dispatch.toggle(
-        key,
-        &binding.mute_behavior,
-        event.value > 0,
-        current_state,
-    )
+    dispatch.toggle(key, &binding.mute_behavior, event.value > 0, current_state)
 }
