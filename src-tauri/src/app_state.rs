@@ -712,7 +712,7 @@ impl AppState {
                 }
             }
 
-            let mut value = if binding.action == model::BindingAction::ToggleMute {
+            let value = if binding.action == model::BindingAction::ToggleMute {
                 snapshot.muted.map(|muted| if muted { 1.0 } else { 0.0 })
             } else {
                 snapshot.value
