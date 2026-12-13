@@ -26,10 +26,6 @@ impl IntegrationButtonActionKind {
     }
 }
 
-pub fn obs_action_is_stateful(action: &str) -> bool {
-    action.starts_with("Toggle")
-}
-
 pub fn integration_volume_button_action_kind(
     integration_id: &str,
     kind: &str,
@@ -227,12 +223,5 @@ pub fn momentary_integration_button_input_value(
 }
 
 pub fn target_is_momentary_integration_action(target: &BindingTarget) -> bool {
-    let BindingTarget::Integration { data, .. } = target else {
-        return false;
-    };
-
-    data.get("action_kind")
-        .and_then(|value| value.as_str())
-        .map(|value| value.eq_ignore_ascii_case("momentary"))
-        .unwrap_or(false)
+    target.integration_button_kind() == Some(model::IntegrationButtonKind::Momentary)
 }
