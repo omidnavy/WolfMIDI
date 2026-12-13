@@ -7,7 +7,6 @@ export function createRouteEditor({
   buildRouteSelect,
   closeRoutesPopover,
   currentRoutesForSave,
-  elements,
   desiredRoutes,
   discardRouteDrafts,
   discovery,
@@ -107,6 +106,7 @@ export function createRouteEditor({
       }
     }
 
+    routeEditorStatusMessage = "";
     routeView.routeEditorApplyInFlight = true;
     renderRoutesPopover();
     try {
