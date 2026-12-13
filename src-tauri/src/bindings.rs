@@ -304,6 +304,24 @@ mod tests {
     }
 
     #[test]
+    fn seeded_relative_encoder_accepts_first_step_without_feedback_or_debounce_timestamp() {
+        let mut binding = binding("Continuous", 1_000);
+        binding.mode = MidiMode::Relative;
+        binding.relative_format = RelativeFormat::SignMagnitude;
+        let mut state = BindingState {
+            // This value came from the current audio target, not MIDI feedback.
+            last_value: 0.5,
+            last_update: None,
+            ..BindingState::default()
+        };
+
+        assert_eq!(
+            apply_midi_event(&binding, &event(1), &mut state),
+            Some(0.5 + RELATIVE_STEP)
+        );
+    }
+
+    #[test]
     fn button_release_bypasses_debounce_after_a_quick_tap() {
         let binding = binding("Button", 1_000);
         let mut state = BindingState {
