@@ -1,6 +1,6 @@
 mod button_state;
 use crate::binding_actions;
-use crate::bindings::{apply_midi_event as apply_binding_midi_event, BindingKey, BindingState};
+use crate::bindings::{apply_midi_event as apply_binding_midi_event, BindingKey};
 use crate::feedback::{self, FeedbackSendOptions};
 use crate::model::{self, MidiEvent};
 use crate::run_logger;
