@@ -71,13 +71,7 @@ fn emit_macro_button_feedback(
     key: &BindingKey,
     input_active: bool,
 ) {
-    let feedback_value = dispatch.activity(
-        state,
-        binding,
-        key,
-        input_active,
-        "macro_button",
-    );
+    let feedback_value = dispatch.activity(state, binding, key, input_active, "macro_button");
     state.set_binding_action_value(key, feedback_value);
     let _ = app.emit(
         "volume_update",
