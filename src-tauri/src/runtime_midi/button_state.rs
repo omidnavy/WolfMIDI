@@ -210,27 +210,6 @@ pub(super) fn mark_binding_user_activity(state: &AppState, key: &BindingKey) {
     }
 }
 
-pub(super) fn update_activity_button_light_hold_feedback(
-    dispatch: &mut MidiDispatch,
-    state: &AppState,
-    binding: &Binding,
-    key: BindingKey,
-    input_active: bool,
-    context: &'static str,
-) {
-    dispatch.activity(state, binding, &key, input_active, context);
-}
-
-pub(super) fn schedule_button_light_feedback_resend(
-    dispatch: &mut MidiDispatch,
-    binding: &Binding,
-    key: &BindingKey,
-) {
-    if binding.feedback_enabled {
-        dispatch.restore_latch(key, None);
-    }
-}
-
 pub(super) fn handle_latched_button_release(
     dispatch: &mut MidiDispatch,
     binding: &Binding,
