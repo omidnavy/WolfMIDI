@@ -712,12 +712,34 @@ pub fn stop_midi_route(
     state: State<AppState>,
     input_device_id: String,
 ) -> Result<(), String> {
+    // Serialize explicit stops with event dispatch and route reconciliation. A
+    // queued press from the closing port must not run after the route is stopped.
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
+    let retired = std::collections::HashSet::from([input_device_id.clone()]);
     let (output_device_id, remaining_routes) = {
         let mut midi = state.midi.lock().map_err(|_| "Lock poisoned".to_string())?;
         let output_device_id = midi.stop_route(&input_device_id);
         let remaining_routes = routes_from_pairs(midi.active_routes());
         (output_device_id, remaining_routes)
     };
+
+    // Treat an explicit stop as a real retirement even when the subsequent
+    // reconnect is for the same saved assignment. Reset held edges, debounce,
+    // feedback and queued input so the next opening starts from a clean state.
+    dispatch.forget(|key| retired.contains(&key.device_id));
+    if let Ok(mut queue) = state.midi_event_queue.lock() {
+        queue.discard_devices(&retired);
+    }
+    forget_device_control_state(&state.binding_state, &retired);
+    forget_device_control_state(&state.feedback_values, &retired);
+    forget_device_control_state(&state.binding_action_values, &retired);
+    forget_device_control_state(&state.mute_transition_until, &retired);
+    forget_device_control_state(&state.last_target_mute_state, &retired);
+
     if let Some(output_device_id) = output_device_id {
         let state = if remaining_routes.is_empty() {
             "disconnected"
@@ -741,12 +763,38 @@ pub fn stop_midi_route(
 #[tauri::command]
 pub fn stop_midi_device(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     run_logger::info("midi_cmd", "stop_requested", "");
+    let _dispatch_gate = state
+        .midi_dispatch_lock
+        .lock()
+        .map_err(|_| "Lock poisoned")?;
+    let mut dispatch = state.midi_dispatch.lock().map_err(|_| "Lock poisoned")?;
     let had_active = {
         let mut midi = state.midi.lock().map_err(|_| "Lock poisoned".to_string())?;
         let had_active = !midi.active_routes().is_empty();
         midi.stop();
         had_active
     };
+
+    dispatch.forget(|_| true);
+    if let Ok(mut queue) = state.midi_event_queue.lock() {
+        queue.discard(|_| true);
+    }
+    if let Ok(mut values) = state.binding_state.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.feedback_values.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.binding_action_values.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.mute_transition_until.lock() {
+        values.clear();
+    }
+    if let Ok(mut values) = state.last_target_mute_state.lock() {
+        values.clear();
+    }
+
     if had_active {
         emit_midi_routes_connection_status(&app, &[], "disconnected", "stop_requested");
     }
