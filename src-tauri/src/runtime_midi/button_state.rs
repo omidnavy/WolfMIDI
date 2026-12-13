@@ -182,6 +182,11 @@ pub(super) fn schedule_button_light_feedback_resend(
     binding: &model::Binding,
     key: &BindingKey,
 ) {
+    // Respect the user's hardware-feedback setting; the delayed resend writes
+    // directly to the MIDI transport rather than going through the cache helper.
+    if !binding.feedback_enabled {
+        return;
+    }
     let key = key.clone();
     let feedback_values = state.feedback_values.clone();
     let midi = state.midi.clone();
