@@ -10,60 +10,8 @@ use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-/// Bound external process starts globally so a bank of active faders cannot
-/// spawn an unbounded number of helper processes.
-const MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND: usize = 20;
-/// Embedded scripts run in-process and can safely support a higher update rate.
-/// Sixty executions per second preserves useful fader responsiveness.
-const MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND: usize = 60;
-const TRANSLATION_ACTION_WINDOW: Duration = Duration::from_secs(1);
-
-fn reserve_translation_action_budget(
-    launches: &mut VecDeque<Instant>,
-    now: Instant,
-    maximum: usize,
-) -> bool {
-    while launches
-        .front()
-        .map(|started| now.saturating_duration_since(*started) >= TRANSLATION_ACTION_WINDOW)
-        .unwrap_or(false)
-    {
-        launches.pop_front();
-    }
-    if launches.len() >= maximum {
-        return false;
-    }
-    launches.push_back(now);
-    true
-}
-
-fn translation_script_launch_allowed(state: &AppState) -> bool {
-    state
-        .translation_script_launches
-        .lock()
-        .map(|mut launches| {
-            reserve_translation_action_budget(
-                &mut launches,
-                Instant::now(),
-                MAX_TRANSLATION_SCRIPT_LAUNCHES_PER_SECOND,
-            )
-        })
-        .unwrap_or(false)
-}
-
-fn embedded_script_run_allowed(state: &AppState) -> bool {
-    state
-        .embedded_script_runs
-        .lock()
-        .map(|mut runs| {
-            reserve_translation_action_budget(
-                &mut runs,
-                Instant::now(),
-                MAX_EMBEDDED_SCRIPT_RUNS_PER_SECOND,
-            )
-        })
-        .unwrap_or(false)
-}
+mod translation_budget;
+use translation_budget::{embedded_script_run_allowed, translation_script_launch_allowed};
 
 #[path = "runtime_midi/actions.rs"]
 mod actions;
