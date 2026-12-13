@@ -212,7 +212,7 @@ export function createProfilesFeature({
     setProfileSelection: (...args) => setProfileSelection(...args),
   });
 
-  const { loadProfileByName, deleteProfileByName, createProfileByName } = createProfileLoading({
+  const { loadProfileByName, deleteProfileByName, createProfileByName, flushTransitions } = createProfileLoading({
     showAlert,
     t,
     setProfileLoadingBusy: (busy) => setInteractionBusy("profile", busy),
@@ -291,7 +291,7 @@ export function createProfilesFeature({
   return {
     dispose: async () => {
       lifetime.dispose();
-      await loading.flushTransitions();
+      await flushTransitions();
       await flushProfileSave();
       await targetState.dispose();
     },
