@@ -1309,17 +1309,7 @@ pub(crate) fn apply_midi_event(
 
     let volume = {
         let mut states = state.binding_state.lock().map_err(|_| "Lock poisoned")?;
-        let state = states.entry(key.clone()).or_insert_with(|| BindingState {
-            last_value: 0.0,
-            last_update: Instant::now(),
-            last_absolute_input: None,
-            absolute_input_direction: 0,
-            relative_auto_format: None,
-            relative_seen_midpoint: false,
-            relative_seen_sign_band: false,
-            relative_seen_high_negative: false,
-            relative_seen_low_negative_hint: false,
-        });
+        let state = states.entry(key.clone()).or_default();
         apply_binding_midi_event(binding, &event, state)
     };
 
