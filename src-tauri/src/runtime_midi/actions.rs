@@ -89,7 +89,7 @@ fn clear_profile_switch_button_feedback(
     if let Ok(mut states) = state.binding_state.lock() {
         if let Some(binding_state) = states.get_mut(&key) {
             binding_state.last_value = 0.0;
-            binding_state.last_update = std::time::Instant::now();
+            binding_state.last_update = Some(std::time::Instant::now());
         }
     }
     state.set_binding_action_value(&key, 0.0);
