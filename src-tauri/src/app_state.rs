@@ -170,7 +170,6 @@ pub(crate) struct AppState {
     pub(crate) storage_recovery_notices: StorageRecoveryNotices,
 }
 
-
 fn cancel_macro_workers(running: &Mutex<HashMap<String, Arc<AtomicBool>>>) {
     if let Ok(workers) = running.lock() {
         for cancellation in workers.values() {
@@ -558,7 +557,6 @@ impl AppState {
             generations.clear();
         }
     }
-
 
     /// Signal every active MIDI key sequence to stop. Sequence workers check this
     /// between keypresses and during interruptible delays.
