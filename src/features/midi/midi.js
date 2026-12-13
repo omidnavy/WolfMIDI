@@ -239,7 +239,6 @@ export function createMidiFeature({
     buildRouteSelect,
     closeRoutesPopover,
     currentRoutesForSave,
-    elements,
     desiredRoutes,
     discardRouteDrafts,
     discovery,

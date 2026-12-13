@@ -3,6 +3,7 @@ use crate::model::{self, Binding};
 use crate::run_logger;
 use crate::AppState;
 use std::collections::HashSet;
+use std::time::Duration;
 
 /// Acquire locks in route-reconciliation order. A late poll for a previous
 /// profile must never repopulate the hardware state after the profile changes.
@@ -29,7 +30,9 @@ pub fn binding_state_user_active(state: &BindingState, is_note: bool) -> bool {
     if is_note {
         return state.last_value > 0.0;
     }
-    state.last_update.elapsed().as_millis() < 500
+    state
+        .last_update
+        .is_some_and(|last| last.elapsed() < Duration::from_millis(500))
 }
 
 pub fn binding_user_active(state: &AppState, key: &BindingKey, is_note: bool) -> bool {

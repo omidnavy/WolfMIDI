@@ -1,4 +1,4 @@
-use crate::model::{MidiEvent, MidiMessageType};
+use crate::model::{MidiEvent, MidiMessageType, MidiMode};
 use crate::run_logger;
 use std::collections::{HashMap, VecDeque};
 
@@ -270,6 +270,28 @@ pub(crate) fn translation_requires_individual_delivery(
     })
 }
 
+/// Preserve every physical input step consumed by a relative binding. Unlike
+/// ordinary absolute controls, encoder deltas are not interchangeable: queue
+/// coalescing would silently discard rotation steps under a fast input burst.
+pub(crate) fn profile_requires_individual_delivery(
+    profile: &crate::model::Profile,
+    event: &MidiEvent,
+) -> bool {
+    if profile
+        .midi_input_mutes
+        .iter()
+        .any(|mute| mute.matches_event(event))
+    {
+        return false;
+    }
+
+    let event_key = crate::bindings::BindingKey::from_event(event);
+    profile.bindings.iter().any(|binding| {
+        binding.mode == MidiMode::Relative
+            && crate::bindings::BindingKey::from_binding(binding) == event_key
+    }) || translation_requires_individual_delivery(profile, event)
+}
+
 pub(crate) fn active_profile_requires_individual_delivery(
     state: &crate::AppState,
     event: &MidiEvent,
@@ -281,7 +303,7 @@ pub(crate) fn active_profile_requires_individual_delivery(
     match state.active_profile.try_lock() {
         Ok(active) => active
             .as_ref()
-            .map(|snapshot| translation_requires_individual_delivery(snapshot.profile(), event))
+            .map(|snapshot| profile_requires_individual_delivery(snapshot.profile(), event))
             .unwrap_or(false),
         Err(_) => true,
     }
@@ -392,6 +414,46 @@ mod tests {
         let events = queue.drain();
         assert_eq!(events.len(), 1_000);
         assert_eq!(queue.take_stats().dropped, 0);
+    }
+
+    #[test]
+    fn relative_binding_preserves_every_encoder_step_in_order() {
+        let binding: crate::model::Binding = serde_json::from_value(serde_json::json!({
+            "id": "relative-encoder",
+            "device_id": "test-device",
+            "control": { "channel": 0, "controller": 48 },
+            "control_kind": "Continuous",
+            "mode": "Relative",
+            "deadzone": 0.0,
+            "debounce_ms": 0,
+            "feedback_enabled": false
+        }))
+        .expect("relative binding should deserialize");
+        let profile = crate::model::Profile {
+            name: "test".into(),
+            bindings: vec![binding],
+            translation_folders: Vec::new(),
+            translations: Vec::new(),
+            midi_modifiers: Vec::new(),
+            midi_input_mutes: Vec::new(),
+            osd_settings: Default::default(),
+            plugin_settings: Default::default(),
+            midi_device_preference: Default::default(),
+            midi_device_preference_set: false,
+            target_states: Vec::new(),
+        };
+        let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let mut queue = MidiEventQueue::new(8, 64);
+        for value in input {
+            let event = cc_event(value);
+            let preserve = profile_requires_individual_delivery(&profile, &event);
+            queue.enqueue_with_preserve(event, preserve);
+        }
+        let output = queue.drain();
+        assert_eq!(
+            output.iter().map(|event| event.value).collect::<Vec<_>>(),
+            input
+        );
     }
 
     #[test]

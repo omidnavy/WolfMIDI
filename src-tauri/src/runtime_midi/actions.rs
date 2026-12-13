@@ -1,4 +1,4 @@
-use super::update_activity_button_light_hold_feedback;
+use super::{schedule_button_light_feedback_resend, update_activity_button_light_hold_feedback};
 use crate::binding_actions;
 use crate::bindings::BindingKey;
 use crate::feedback::{self, FeedbackSendOptions};
@@ -66,7 +66,9 @@ fn emit_button_feedback(
         },
     );
     if input_active {
-        update_activity_button_light_hold_feedback(state, binding, key, true);
+        update_activity_button_light_hold_feedback(state, binding, key.clone(), true);
+    } else {
+        schedule_button_light_feedback_resend(state, binding, &key);
     }
     let payload = serde_json::json!({
       "target": targets.first().unwrap_or(&BindingTarget::Unset),
@@ -89,7 +91,7 @@ fn clear_profile_switch_button_feedback(
     if let Ok(mut states) = state.binding_state.lock() {
         if let Some(binding_state) = states.get_mut(&key) {
             binding_state.last_value = 0.0;
-            binding_state.last_update = std::time::Instant::now();
+            binding_state.last_update = Some(std::time::Instant::now());
         }
     }
     state.set_binding_action_value(&key, 0.0);
@@ -103,6 +105,9 @@ fn clear_profile_switch_button_feedback(
             context: "profile_switch_button",
         },
     );
+    if event.value == 0 {
+        schedule_button_light_feedback_resend(state, binding, &key);
+    }
     let _ = app.emit(
         "volume_update",
         serde_json::json!({

@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version (must match src-tauri/Cargo.toml)"
         required: true
-        default: "4.9.16"
+        default: "4.9.17"
         type: string
 
 permissions:
@@ -123,7 +123,7 @@ jobs:
           body: |
             ## WolfMIDI ${{ inputs.version }}
 
-            A Windows-only maintenance release based on the validated MIDIMaster 4.9.16 MIDI reliability updates, adapted for WolfMIDI.
+            A Windows-only maintenance release based on the validated MIDIMaster 4.9.17 MIDI reliability updates, adapted for WolfMIDI. Includes delayed controller-feedback replay, lossless relative-encoder delivery with audio-level initialization even when feedback is disabled, fader endpoint and debounce fixes, button-light recovery after quick taps, and ordered MIDI profile switching.
 
             ### Included
             - Improved MIDI route recovery: an unavailable or busy route no longer prevents unrelated working routes from connecting.

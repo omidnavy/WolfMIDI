@@ -172,23 +172,28 @@ pub(super) fn update_activity_button_light_hold_feedback(
 pub(super) fn mark_binding_user_activity(state: &AppState, key: &BindingKey) {
     if let Ok(mut states) = state.binding_state.lock() {
         if let Some(binding_state) = states.get_mut(key) {
-            binding_state.last_update = Instant::now();
+            binding_state.last_update = Some(Instant::now());
         }
     }
 }
 
-pub(super) fn schedule_latched_button_feedback_resend(
+pub(super) fn schedule_button_light_feedback_resend(
     state: &AppState,
     binding: &model::Binding,
     key: &BindingKey,
 ) {
+    // Respect the user's hardware-feedback setting; the delayed resend writes
+    // directly to the MIDI transport rather than going through the cache helper.
+    if !binding.feedback_enabled {
+        return;
+    }
     let key = key.clone();
     let feedback_values = state.feedback_values.clone();
     let midi = state.midi.clone();
     let binding = binding.clone();
 
     tauri::async_runtime::spawn(async move {
-        // Let the controller finish processing Note Off before restoring its latched LED.
+        // Let the controller process the input edge, then resend the latest requested light state.
         tokio::time::sleep(Duration::from_millis(20)).await;
         if let Ok(feedback) = feedback_values.lock() {
             let current_value = feedback.get(&key).copied().unwrap_or(0.0);
@@ -210,7 +215,7 @@ pub(super) fn handle_latched_button_release(
     if event.value != 0 || binding.mute_behavior != model::MuteBehavior::ToggleOnPress {
         return false;
     }
-    schedule_latched_button_feedback_resend(state, binding, key);
+    schedule_button_light_feedback_resend(state, binding, key);
     true
 }
 

@@ -13,10 +13,10 @@ pub struct BindingKey {
     pub msg_type: crate::model::MidiMessageType,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct BindingState {
     pub last_value: f32,
-    pub last_update: Instant,
+    pub last_update: Option<Instant>,
     pub last_absolute_input: Option<u8>,
     pub absolute_input_direction: i8,
     pub relative_auto_format: Option<RelativeFormat>,
@@ -61,11 +61,13 @@ pub fn apply_midi_event(
     state: &mut BindingState,
 ) -> Option<f32> {
     let now = Instant::now();
-    if binding.debounce_ms > 0 {
-        let debounce = Duration::from_millis(binding.debounce_ms);
-        if now.duration_since(state.last_update) < debounce {
-            return None;
-        }
+    // Feedback-seeded values are not physical input. The first real MIDI
+    // position must be accepted even when it equals the seeded value.
+    let elapsed = state.last_update.map(|last| now.duration_since(last));
+    // A short button tap must always be able to deliver its release edge.
+    let release = binding.is_button_binding() && event.value == 0 && state.last_value > 0.0;
+    if !release && elapsed.is_some_and(|age| age < Duration::from_millis(binding.debounce_ms)) {
+        return None;
     }
 
     let next_value = match binding.mode {
@@ -76,21 +78,22 @@ pub fn apply_midi_event(
         }
     };
 
-    if should_suppress_absolute_cc_jitter(binding, event, state, now) {
+    if should_suppress_absolute_cc_jitter(binding, event, state, elapsed) {
         return None;
     }
 
-    let value_delta = (next_value - state.last_value).abs();
-    if value_delta <= f32::EPSILON && !binding.is_button_binding() {
-        return None;
-    }
-
-    if binding.deadzone > 0.0 && value_delta < binding.deadzone {
-        return None;
+    let first_position = elapsed.is_none() && binding.mode == MidiMode::Absolute;
+    if !first_position && !release {
+        let value_delta = (next_value - state.last_value).abs();
+        if (value_delta <= f32::EPSILON && !binding.is_button_binding())
+            || value_delta < binding.deadzone
+        {
+            return None;
+        }
     }
 
     state.last_value = next_value;
-    state.last_update = now;
+    state.last_update = Some(now);
     Some(next_value)
 }
 
@@ -98,7 +101,7 @@ fn should_suppress_absolute_cc_jitter(
     binding: &Binding,
     event: &MidiEvent,
     state: &mut BindingState,
-    now: Instant,
+    elapsed: Option<Duration>,
 ) -> bool {
     if binding.deadzone > 0.0
         || binding.mode != MidiMode::Absolute
@@ -120,7 +123,7 @@ fn should_suppress_absolute_cc_jitter(
 
     let delta = i16::from(input) - i16::from(previous);
     if delta == 0 {
-        if now.duration_since(state.last_update) >= ABSOLUTE_CC_MOTION_WINDOW {
+        if elapsed.is_none_or(|age| age >= ABSOLUTE_CC_MOTION_WINDOW) {
             state.absolute_input_direction = 0;
         }
         return true;
@@ -130,9 +133,9 @@ fn should_suppress_absolute_cc_jitter(
     let adjacent = delta.abs() <= ABSOLUTE_CC_JITTER_STEP;
     let continuing_motion = adjacent
         && state.absolute_input_direction == direction
-        && now.duration_since(state.last_update) < ABSOLUTE_CC_MOTION_WINDOW;
+        && elapsed.is_some_and(|age| age < ABSOLUTE_CC_MOTION_WINDOW);
 
-    if !adjacent || continuing_motion {
+    if !adjacent || continuing_motion || matches!(input, 0 | 127) {
         state.last_absolute_input = Some(input);
         state.absolute_input_direction = direction;
         return false;
@@ -247,5 +250,86 @@ fn decode_sign_magnitude(value: u8) -> Option<i8> {
         1..=63 => Some(value as i8),
         65..=127 => Some(-((value - 64) as i8)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Binding, MidiEvent, MidiMessageType};
+
+    fn binding(control_kind: &str, debounce_ms: u64) -> Binding {
+        serde_json::from_value(serde_json::json!({
+            "id": "test-binding",
+            "device_id": "test-device",
+            "control": { "channel": 0, "controller": 48 },
+            "control_kind": control_kind,
+            "mode": "Absolute",
+            "deadzone": 0.0,
+            "debounce_ms": debounce_ms
+        }))
+        .expect("test binding should deserialize")
+    }
+
+    fn event(value: u8) -> MidiEvent {
+        MidiEvent {
+            device_id: "test-device".into(),
+            channel: 0,
+            controller: 48,
+            value,
+            value_14: None,
+            msg_type: MidiMessageType::ControlChange,
+        }
+    }
+
+    #[test]
+    fn first_absolute_position_at_zero_is_not_discarded() {
+        let binding = binding("Continuous", 0);
+        let mut state = BindingState::default();
+
+        assert_eq!(apply_midi_event(&binding, &event(0), &mut state), Some(0.0));
+    }
+
+    #[test]
+    fn final_fader_step_to_zero_is_not_treated_as_jitter() {
+        let binding = binding("Continuous", 0);
+        let mut state = BindingState {
+            last_value: 1.0 / 127.0,
+            last_update: Some(Instant::now() - Duration::from_millis(200)),
+            last_absolute_input: Some(1),
+            ..BindingState::default()
+        };
+
+        assert_eq!(apply_midi_event(&binding, &event(0), &mut state), Some(0.0));
+    }
+
+    #[test]
+    fn seeded_relative_encoder_accepts_first_step_without_feedback_or_debounce_timestamp() {
+        let mut binding = binding("Continuous", 1_000);
+        binding.mode = MidiMode::Relative;
+        binding.relative_format = RelativeFormat::SignMagnitude;
+        let mut state = BindingState {
+            // This value came from the current audio target, not MIDI feedback.
+            last_value: 0.5,
+            last_update: None,
+            ..BindingState::default()
+        };
+
+        assert_eq!(
+            apply_midi_event(&binding, &event(1), &mut state),
+            Some(0.5 + RELATIVE_STEP)
+        );
+    }
+
+    #[test]
+    fn button_release_bypasses_debounce_after_a_quick_tap() {
+        let binding = binding("Button", 1_000);
+        let mut state = BindingState {
+            last_value: 1.0,
+            last_update: Some(Instant::now()),
+            ..BindingState::default()
+        };
+
+        assert_eq!(apply_midi_event(&binding, &event(0), &mut state), Some(0.0));
     }
 }

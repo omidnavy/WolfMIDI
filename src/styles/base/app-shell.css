@@ -452,6 +452,16 @@ input::placeholder {
   font-weight: 750;
 }
 
+.midi-routes-status {
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .midi-routes-actions,
 .midi-route-badges {
   display: inline-flex;
