@@ -59,7 +59,50 @@ pub enum BindingTargetFeedbackSource {
     None,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IntegrationButtonKind {
+    Stateful,
+    Momentary,
+}
+
 impl BindingTarget {
+    /// Resolve integration button behavior in one place so native dispatch,
+    /// feedback, and UI presentation agree about press/release semantics.
+    pub fn integration_button_kind(&self) -> Option<IntegrationButtonKind> {
+        use IntegrationButtonKind::*;
+        let Self::Integration {
+            integration_id,
+            kind,
+            data,
+        } = self else {
+            return None;
+        };
+
+        if let Some(action) = data.get("action_kind").and_then(|value| value.as_str()) {
+            if action.eq_ignore_ascii_case("stateful") {
+                return Some(Stateful);
+            }
+            if action.eq_ignore_ascii_case("momentary") {
+                return Some(Momentary);
+            }
+        }
+
+        // Compatibility for older OBS profiles that predate explicit metadata.
+        if !integration_id.eq_ignore_ascii_case("obs") {
+            return None;
+        }
+        if kind.eq_ignore_ascii_case("action") {
+            let toggle = data
+                .get("action")
+                .and_then(|value| value.as_str())
+                .is_some_and(|action| action.starts_with("Toggle"));
+            return Some(if toggle { Stateful } else { Momentary });
+        }
+        (kind.eq_ignore_ascii_case("scene") || kind.eq_ignore_ascii_case("media"))
+            .then_some(Momentary)
+    }
+
     pub fn feedback_source(&self) -> BindingTargetFeedbackSource {
         match self {
             Self::Master | Self::Session { .. } | Self::Application { .. } => {
