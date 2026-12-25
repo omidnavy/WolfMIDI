@@ -28,8 +28,22 @@ export function registerPluginIntegration({
     icon_data: iconDataUrl || null,
     buttonActions: [{ label: "Toggle Mute", value: "ToggleMute" }],
     createSoloPlan: createWaveLinkSolo({ state, requestJsonRpc: connection.requestJsonRpc }),
-    ...createProfileState({ state, requestJsonRpc: connection.requestJsonRpc, flushVolumeWrites: volume.flushVolumeWrites, getChannelEffects: feedback.getChannelEffects, setChannelEffectEnabled: feedback.setChannelEffectEnabled, invalidateFeedback: feedback.invalidateFeedback,
-      resetVolumeState: () => { volume.clearLastSentVolumes?.(); localVolumeIntentByEndpoint.clear(); primaryFeedbackIntentByBinding.clear(); },
+    ...createProfileState({
+      state,
+      requestJsonRpc: connection.requestJsonRpc,
+      flushVolumeWrites: volume.flushVolumeWrites,
+      getChannelEffects: feedback.getChannelEffects,
+      setChannelEffectEnabled: feedback.setChannelEffectEnabled,
+      onVolumeRestored(endpoint) {
+        volume.clearLastSentVolumes();
+        localVolumeIntentByEndpoint.clear();
+        primaryFeedbackIntentByBinding.clear();
+        // Wave Link may acknowledge a restore without sending a change notification.
+        // Refresh through the regular batched feedback path to read back applied values.
+        feedback.invalidateFeedback({ retryInterrupted: true });
+        if (endpoint.identifier) volume.scheduleChannelsRefresh();
+        else volume.scheduleMixesRefresh();
+      },
     }),
     describeTarget: (target) => {
       const t = target?.Integration || target?.integration;
