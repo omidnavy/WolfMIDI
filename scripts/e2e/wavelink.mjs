@@ -84,7 +84,7 @@ export async function waveLinkStartup(app) {
     { target: monitorTarget, state: { volume: 1, muted: false } },
   ];
   try {
-    await withSurface(app, { bindings, targetStates, networkMode: "online" }, async () => {
+    await withSurface(app, { bindings, targetStates, inTray: true, networkMode: "online" }, async () => {
       await eventually(() => channel.isMuted && mix.level === 0.5, "Wave Link profile restored");
       await receive(app, [
         [0xe1, 0, 32],
