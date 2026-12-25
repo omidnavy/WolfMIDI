@@ -1,8 +1,8 @@
 use crate::model::SoundboardMapping;
 
 mod playback_source;
-pub(crate) use playback_source::prepare_playback_source;
 use crate::virtual_audio::{db_to_linear, is_virtual_audio_name};
+pub(crate) use playback_source::prepare_playback_source;
 use rodio::cpal::traits::{DeviceTrait as _, HostTrait as _};
 use rodio::{
     cpal,
