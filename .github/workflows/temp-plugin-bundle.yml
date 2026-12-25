@@ -1,0 +1,28 @@
+name: Temporary generated plugin bundle
+
+on:
+  push:
+    branches:
+      - port/midimaster-4.9.18-compat
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:plugins
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavelink-generated
+          path: src-tauri/builtin_plugins/wavelink/plugin.mjs
+          if-no-files-found: error
+          retention-days: 1
