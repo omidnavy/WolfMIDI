@@ -337,12 +337,18 @@ mod feedback_default_migration_tests {
         }];
         let mut version = 0;
 
-        assert!(MidiDeviceRoute::upgrade_feedback_defaults(&mut routes, &mut version));
+        assert!(MidiDeviceRoute::upgrade_feedback_defaults(
+            &mut routes,
+            &mut version
+        ));
         assert_eq!(version, MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION);
         assert!(routes[0].periodic_feedback);
 
         routes[0].periodic_feedback = false;
-        assert!(!MidiDeviceRoute::upgrade_feedback_defaults(&mut routes, &mut version));
+        assert!(!MidiDeviceRoute::upgrade_feedback_defaults(
+            &mut routes,
+            &mut version
+        ));
         assert!(!routes[0].periodic_feedback);
     }
 }
