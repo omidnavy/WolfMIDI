@@ -994,7 +994,6 @@ function registerPluginIntegration({
         volume.clearLastSentVolumes();
         localVolumeIntentByEndpoint.clear();
         primaryFeedbackIntentByBinding.clear();
-        // Read back applied levels after Wave Link acknowledges without notifying.
         feedback.invalidateFeedback({ retryInterrupted: true });
         if (endpoint.identifier) volume.scheduleChannelsRefresh();
         else volume.scheduleMixesRefresh();
