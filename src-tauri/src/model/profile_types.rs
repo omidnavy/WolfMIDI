@@ -22,12 +22,27 @@ impl Default for MidiDeviceRoute {
             input_device_name: None,
             output_device_name: None,
             enabled: true,
-            periodic_feedback: false,
+            periodic_feedback: true,
         }
     }
 }
 
 impl MidiDeviceRoute {
+    pub const FEEDBACK_DEFAULTS_VERSION: u32 = 1;
+
+    // 4.9.15–17 stored false for both the default and explicit opt-outs.
+    // Upgrade old stored routes once; later user choices are preserved.
+    pub(crate) fn upgrade_feedback_defaults(routes: &mut [Self], version: &mut u32) -> bool {
+        if *version >= Self::FEEDBACK_DEFAULTS_VERSION {
+            return false;
+        }
+        for route in routes {
+            route.periodic_feedback = true;
+        }
+        *version = Self::FEEDBACK_DEFAULTS_VERSION;
+        true
+    }
+
     pub fn from_legacy(
         input_device_id: Option<String>,
         output_device_id: Option<String>,
@@ -152,6 +167,8 @@ pub struct Profile {
     pub midi_device_preference: MidiDevicePreference,
     #[serde(default)]
     pub midi_device_preference_set: bool,
+    #[serde(default)]
+    pub midi_feedback_defaults_version: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_states: Vec<ProfileTargetState>,
 }
@@ -199,6 +216,10 @@ impl Profile {
 
     pub fn normalize_for_storage(&mut self) -> bool {
         let mut changed = self.strip_derived_integration_icons();
+        if self.midi_feedback_defaults_version < MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION {
+            self.midi_feedback_defaults_version = MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION;
+            changed = true;
+        }
         changed |= super::profile_feedback::normalize_for_storage(self);
         let mut clear_assign_binding_ids = self
             .plugin_settings
@@ -246,6 +267,10 @@ impl Profile {
 
     pub fn restore_from_storage(&mut self) -> bool {
         let mut changed = self.strip_derived_integration_icons();
+        changed |= MidiDeviceRoute::upgrade_feedback_defaults(
+            &mut self.midi_device_preference.routes,
+            &mut self.midi_feedback_defaults_version,
+        );
         changed |= super::profile_feedback::restore_from_storage(self);
         let Some(compat_value) = self.plugin_settings.remove(CLEAR_ASSIGN_MODES_COMPAT_KEY) else {
             return changed;
@@ -296,4 +321,28 @@ fn clear_assign_binding_ids_from_compat_value(
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileSummary {
     pub name: String,
+}
+
+#[cfg(test)]
+mod feedback_default_migration_tests {
+    use super::*;
+
+    #[test]
+    fn old_routes_upgrade_once_and_keep_explicit_opt_outs_afterward() {
+        let mut routes = vec![MidiDeviceRoute {
+            input_device_id: Some("midi:0".into()),
+            output_device_id: Some("midi:1".into()),
+            periodic_feedback: false,
+            ..MidiDeviceRoute::default()
+        }];
+        let mut version = 0;
+
+        assert!(MidiDeviceRoute::upgrade_feedback_defaults(&mut routes, &mut version));
+        assert_eq!(version, MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION);
+        assert!(routes[0].periodic_feedback);
+
+        routes[0].periodic_feedback = false;
+        assert!(!MidiDeviceRoute::upgrade_feedback_defaults(&mut routes, &mut version));
+        assert!(!routes[0].periodic_feedback);
+    }
 }
