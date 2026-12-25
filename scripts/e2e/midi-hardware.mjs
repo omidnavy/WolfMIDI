@@ -45,11 +45,13 @@ export const midiHardware = [
     "late first MIDI control triggers a current feedback replay after startup retries",
     async (app) => {
       const binding = buttonBinding("late-input-feedback", 40);
-      await withSurface(app, { bindings: [binding] }, async () => {
-        await feedback(app, binding.id, 1);
+      const feedbackSentinel = buttonBinding("late-input-feedback-sentinel", 42);
+      await withSurface(app, { bindings: [binding, feedbackSentinel] }, async () => {
+        await feedback(app, binding.id, 0);
+        await feedback(app, feedbackSentinel.id, 1);
         await eventually(
           async () => (await app.invoke("e2e_midi_output")).some(
-            ([, ms, raw]) => ms >= 30000 && raw[0] === 0x90 && raw[1] === 40 && raw[2] === 127
+            ([, ms, raw]) => ms >= 30000 && raw[0] === 0x90 && raw[1] === 42 && raw[2] === 127
           ),
           "last timed startup feedback replay",
           35000,
@@ -61,7 +63,9 @@ export const midiHardware = [
         const events = await receiveEvents(2);
         const mappedPress = events.find((event) => event.mapped?.binding_id === binding.id && event.value > 0);
         assert.ok(mappedPress, "the first gesture still reaches its mapped action");
-        await receive(app, [note(40, 127)], 5000, replayBoundary);
+        // This unrelated cached LED is only expected after the late-input replay;
+        // the mapped press itself cannot generate it.
+        await receive(app, [note(42, 127)], 5000, replayBoundary);
       });
     },
   ],
