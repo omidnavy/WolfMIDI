@@ -326,8 +326,14 @@ mod tests {
 
         assert_eq!(drain(&mut state), ring);
         for seconds in [2, 10, 30] {
-            assert_eq!(state.replay_if_due(connected + Duration::from_secs(seconds - 1)), None);
-            assert_eq!(state.replay_if_due(connected + Duration::from_secs(seconds)), Some(seconds));
+            assert_eq!(
+                state.replay_if_due(connected + Duration::from_secs(seconds - 1)),
+                None
+            );
+            assert_eq!(
+                state.replay_if_due(connected + Duration::from_secs(seconds)),
+                Some(seconds)
+            );
             assert_eq!(drain(&mut state), ring);
         }
     }
@@ -342,7 +348,10 @@ mod tests {
 
         assert!(state.startup_replays.front().is_some());
         state.stage("A", 9, &[vec![0xb0, 9, 11]], false);
-        assert_eq!(state.replay_if_due(connected + Duration::from_secs(2)), Some(2));
+        assert_eq!(
+            state.replay_if_due(connected + Duration::from_secs(2)),
+            Some(2)
+        );
         assert_eq!(drain(&mut state), vec![vec![0xb0, 9, 11]]);
     }
 
