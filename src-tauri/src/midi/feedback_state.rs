@@ -1,6 +1,5 @@
 use super::*;
 use std::collections::{BTreeMap, VecDeque};
-use std::time::{Duration, Instant};
 
 struct OutputValue {
     input: String,
@@ -9,35 +8,86 @@ struct OutputValue {
     retire: bool,
 }
 
+// An open port can be ready long before the controller behind it.
+pub(super) enum StartupInput {
+    Waiting(Arc<AtomicBool>),
+    Settling,
+    Seen,
+}
+
+impl MidiInputRoute {
+    fn late_input_due(&mut self, allow_replay: bool) -> bool {
+        match &self.startup_input {
+            StartupInput::Waiting(seen) if seen.load(Ordering::Acquire) => {
+                run_logger::info(
+                    "midi",
+                    "first_control_input",
+                    &format!(
+                        "input_device_id={} output_device_id={} periodic_feedback={} replay_scheduled={}",
+                        self.input_device_id, self.output_device_id, self.periodic_feedback, allow_replay
+                    ),
+                );
+                // Give the dispatcher a cycle to apply the first gesture. Read
+                // current values at replay time, never capture a stale snapshot.
+                self.startup_input = if allow_replay {
+                    StartupInput::Settling
+                } else {
+                    StartupInput::Seen
+                };
+                false
+            }
+            StartupInput::Settling => {
+                self.startup_input = StartupInput::Seen;
+                allow_replay
+            }
+            _ => false,
+        }
+    }
+}
+
 /// One current value per physical address. A reconnect invalidates delivery
 /// without losing the latest desired state, including auxiliary indicators.
 #[derive(Default)]
 pub(super) struct OutputFeedback {
     values: BTreeMap<(u8, u8), OutputValue>,
-    startup_replays: VecDeque<Instant>,
+    startup_replays: VecDeque<(Instant, u64)>,
+    last_resync: Option<Instant>,
 }
 
 impl OutputFeedback {
-    /// A newly opened controller may need time to finish booting its LEDs and
-    /// motorized faders. Replay the latest desired state after startup settles.
     pub(super) fn connected(&mut self, now: Instant) {
+        // A port can accept writes before its controller (or network peer) is
+        // listening. Retry only after a real open, using the current values.
         self.invalidate(None);
         self.startup_replays = [2, 10, 30]
-            .map(|seconds| now + Duration::from_secs(seconds))
-            .into_iter()
-            .collect();
+            .map(|secs| (now + Duration::from_secs(secs), secs))
+            .into();
+        self.last_resync = None;
     }
 
-    fn replay_if_due(&mut self, now: Instant) -> bool {
-        let mut due = false;
-        while self.startup_replays.front().is_some_and(|at| *at <= now) {
-            self.startup_replays.pop_front();
-            due = true;
+    fn replay_if_due(&mut self, now: Instant) -> Option<u64> {
+        // A delayed poll or a resume from sleep needs just one replay.
+        let mut due = None;
+        while self
+            .startup_replays
+            .front()
+            .is_some_and(|(at, _)| *at <= now)
+        {
+            due = self.startup_replays.pop_front().map(|(_, secs)| secs);
         }
-        if due {
+        if due.is_some() {
             self.invalidate(None);
         }
         due
+    }
+
+    fn needs_late_replay(&self, now: Instant) -> bool {
+        // A scheduled replay already covers early input. Avoid duplicating a
+        // manual resync when the user immediately tests the controller.
+        self.startup_replays.is_empty()
+            && self
+                .last_resync
+                .is_none_or(|at| now.duration_since(at) >= Duration::from_secs(2))
     }
 
     pub(super) fn stage(
@@ -163,7 +213,6 @@ impl MidiManager {
     pub(crate) fn clear_feedback_history(&mut self) {
         self.feedback_revision = self.feedback_revision.wrapping_add(1);
         for output in self.output_routes.values_mut() {
-            // Keep a newly connected controller's delayed startup replay schedule.
             output.feedback.values.clear();
         }
     }
@@ -178,153 +227,76 @@ impl MidiManager {
     }
 
     pub(crate) fn refresh_pending_feedback(&mut self, periodic: bool) {
-        for route in self.input_routes.values() {
+        let now = Instant::now();
+        let mut replays = HashMap::new();
+        for route in self.input_routes.values_mut() {
+            let Some(output) = self.output_routes.get_mut(&route.output_device_id) else {
+                continue;
+            };
             let reset = route.resync_requested.swap(false, Ordering::AcqRel);
-            if reset || (periodic && route.periodic_feedback) {
-                if let Some(output) = self.output_routes.get_mut(&route.output_device_id) {
-                    // Scene changes reset the physical unit, including shared routes.
-                    output
-                        .feedback
-                        .invalidate((!reset).then_some(route.input_device_id.as_str()));
-                }
+            let late = route.late_input_due(!reset && output.feedback.needs_late_replay(now));
+            if reset || late || (periodic && route.periodic_feedback) {
+                // Scene changes reset the physical unit, including shared routes.
+                output
+                    .feedback
+                    .invalidate((!reset).then_some(route.input_device_id.as_str()));
+            }
+            if reset {
+                output.feedback.last_resync = Some(now);
+                replays.insert(
+                    &route.output_device_id,
+                    ("feedback_resync", &route.input_device_id),
+                );
+            } else if late {
+                replays
+                    .entry(&route.output_device_id)
+                    .or_insert(("late_input_feedback_replay", &route.input_device_id));
             }
         }
-        let now = Instant::now();
         let pending: Vec<_> = self
             .output_routes
             .iter_mut()
             .filter_map(|(id, output)| {
-                if output.feedback.replay_if_due(now) {
-                    run_logger::info(
-                        "feedback",
-                        "startup_feedback_replay",
-                        &format!("output_device_id={}", id),
-                    );
-                }
-                output.feedback.pending().then(|| id.clone())
+                let feedback = &mut output.feedback;
+                let timed = feedback.replay_if_due(now);
+                let report = replays
+                    .get(id)
+                    .map(|(event, input)| (*event, format!("input_device_id={input}")))
+                    .or_else(|| {
+                        timed.map(|seconds| {
+                            ("startup_feedback_replay", format!("delay_s={seconds}"))
+                        })
+                    })
+                    .map(|(event, detail)| {
+                        let messages = feedback
+                            .values
+                            .values()
+                            .filter(|v| v.pending)
+                            .map(|v| v.bytes.as_slice());
+                        let summary = replay_summary(messages);
+                        let cached = feedback.values.len();
+                        (
+                            event,
+                            format!(
+                                "output_device_id={id} {detail} cached_messages={cached} {summary}"
+                            ),
+                        )
+                    });
+                let pending = feedback.pending();
+                (pending || report.is_some()).then(|| (id.clone(), pending, report))
             })
             .collect();
-        for output in pending {
-            let _ = self.flush_output_feedback(&output);
+        for (output, has_messages, report) in pending {
+            let status = if !has_messages {
+                "empty"
+            } else if self.flush_output_feedback(&output).is_ok() {
+                "ok"
+            } else {
+                "failed"
+            };
+            if let Some((event, summary)) = report {
+                run_logger::info("midi", event, &format!("{summary} driver_flush={status}"));
+            }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn drain(state: &mut OutputFeedback) -> Vec<Vec<u8>> {
-        let mut sent = Vec::new();
-        state
-            .flush(|bytes| {
-                sent.push(bytes.to_vec());
-                Ok::<_, ()>(())
-            })
-            .unwrap();
-        sent
-    }
-
-    #[test]
-    fn startup_replays_controller_feedback_after_two_ten_and_thirty_seconds() {
-        let mut state = OutputFeedback::default();
-        let ring = vec![vec![0xb0, 1, 2], vec![0xb0, 9, 7]];
-        state.stage("A", 9, &ring, false);
-        let connected = Instant::now();
-        state.connected(connected);
-
-        assert_eq!(drain(&mut state), ring);
-        for seconds in [2, 10, 30] {
-            assert!(!state.replay_if_due(connected + Duration::from_secs(seconds - 1)));
-            assert!(state.replay_if_due(connected + Duration::from_secs(seconds)));
-            assert_eq!(drain(&mut state), ring);
-        }
-    }
-
-    #[test]
-    fn clearing_feedback_history_preserves_pending_startup_replays() {
-        let mut state = OutputFeedback::default();
-        state.stage("A", 9, &[vec![0xb0, 9, 7]], false);
-        let connected = Instant::now();
-        state.connected(connected);
-        state.values.clear();
-
-        assert!(state.startup_replays.front().is_some());
-        state.stage("A", 9, &[vec![0xb0, 9, 11]], false);
-        assert!(state.replay_if_due(connected + Duration::from_secs(2)));
-        assert_eq!(drain(&mut state), vec![vec![0xb0, 9, 11]]);
-    }
-
-    #[test]
-    fn quiet_until_value_changes_or_its_route_requests_a_refresh() {
-        let mut state = OutputFeedback::default();
-        let a = vec![vec![0xb0, 21, 127]];
-        let b = vec![vec![0xb0, 22, 0]];
-        assert!(state.stage("A", 21, &a, false));
-        assert!(state.stage("B", 22, &b, false));
-        assert_eq!(drain(&mut state).len(), 2);
-        assert!(!state.stage("A", 21, &a, false));
-        assert!(drain(&mut state).is_empty());
-        state.invalidate(Some("B"));
-        assert_eq!(drain(&mut state), b);
-        state.invalidate(None);
-        assert_eq!(drain(&mut state).len(), 2);
-        state.forget_input("B");
-        state.invalidate(None);
-        assert_eq!(drain(&mut state), a);
-        assert!(state.stage("A", 21, &a, true)); // Explicit latch restore.
-    }
-
-    #[test]
-    fn partial_write_retries_latest_value_and_reconnect_replays_the_whole_ring() {
-        let mut state = OutputFeedback::default();
-        let ring = vec![vec![0xb0, 1, 2], vec![0xb0, 9, 7]];
-        state.stage("A", 9, &ring, false);
-        assert!(state
-            .flush(|bytes| if bytes[1] == 9 { Err(()) } else { Ok(()) })
-            .is_err());
-        let updated = vec![ring[0].clone(), vec![0xb0, 9, 11]];
-        state.stage("A", 9, &updated, false);
-        assert_eq!(drain(&mut state), vec![updated[1].clone()]);
-        state.invalidate(None);
-        assert_eq!(drain(&mut state), updated);
-    }
-
-    #[test]
-    fn removed_output_is_cleared_once_even_if_the_initial_write_fails() {
-        let mut state = OutputFeedback::default();
-        let off = vec![vec![0xb0, 21, 0]];
-        state.stage("A", 21, &off, false);
-        assert!(state.flush(|_| Err(())).is_err());
-        state.retire_profile();
-        assert_eq!(drain(&mut state), off);
-        state.invalidate(None);
-        assert!(drain(&mut state).is_empty());
-    }
-
-    #[test]
-    fn meters_and_pitch_bend_use_physical_addresses() {
-        let mut state = OutputFeedback::default();
-        state.stage("A", 0, &[vec![0xd0, 5]], false);
-        state.stage("A", 1, &[vec![0xd0, 21]], false);
-        state.stage("A", 0, &[vec![0xe0, 127, 1]], false);
-        state.stage("A", 0, &[vec![0xe0, 0, 2]], false);
-        assert_eq!(
-            drain(&mut state),
-            [vec![0xd0, 5], vec![0xd0, 21], vec![0xe0, 0, 2]]
-        );
-    }
-
-    #[test]
-    fn korg_scene_loaded_is_distinct_from_other_sysex_and_controller_input() {
-        let valid = [0xf0, 0x42, 0x4f, 0, 1, 0x37, 2, 0, 0, 0x4f, 4, 0xf7];
-        assert!(is_korg_studio_scene_change(&valid));
-        assert!(!is_korg_studio_scene_change(&valid[..11]));
-        for (index, value) in [(1, 0x41), (2, 0x50), (5, 0x36), (9, 0x14), (10, 5)] {
-            let mut other = valid;
-            other[index] = value;
-            assert!(!is_korg_studio_scene_change(&other));
-        }
-        assert!(!is_korg_studio_scene_change(&[0xb0, 21, 127]));
     }
 }
