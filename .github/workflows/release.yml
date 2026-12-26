@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version (must match src-tauri/Cargo.toml)"
         required: true
-        default: "4.9.17"
+        default: "4.9.18"
         type: string
 
 permissions:
@@ -123,16 +123,29 @@ jobs:
           body: |
             ## WolfMIDI ${{ inputs.version }}
 
-            A Windows-only maintenance release based on the validated MIDIMaster 4.9.17 MIDI reliability updates, adapted for WolfMIDI. Includes delayed controller-feedback replay, lossless relative-encoder delivery with audio-level initialization even when feedback is disabled, fader endpoint and debounce fixes, button-light recovery after quick taps, and ordered MIDI profile switching.
+            A Windows-only release bringing the validated MIDIMaster 4.9.18 compatibility improvements into WolfMIDI while preserving WolfMIDI's own MIDI architecture and features.
 
-            ### Included
-            - Improved MIDI route recovery: an unavailable or busy route no longer prevents unrelated working routes from connecting.
-            - More reliable startup discovery and automatic selection of controllers connected after the initial scan.
-            - Explicit empty profile selections and manual route choices remain authoritative.
-            - Preserve active MIDI bindings and feedback when a retry does not change the connected routes.
-            - Retains WolfMIDI's value-aware fader mappings, custom MIDI actions, scripts, macros, keyboard automation, and per-application profiles.
+            ### MIDI feedback and controller reliability
+            - Recover fader, meter, motor and button-light feedback when a MIDI controller becomes active after WolfMIDI has already started.
+            - Enable 10-second periodic MIDI feedback by default.
+            - Migrate existing profiles and settings to the new feedback defaults once, while preserving explicit user opt-outs made after migration.
+
+            ### Wave Link
+            - Refresh feedback after profile restoration so the displayed volume and mute states reflect the mixer's actual state, including when setter acknowledgements do not emit change notifications.
+            - Ignore stale asynchronous restore responses after a Wave Link connection changes.
+
+            ### Performance and soundboard
+            - Improve trimmed PCM WAV playback startup with safe seeking and a sequential-decoding fallback.
+            - Reduce durable profile-storage memory churn.
+            - Cache repeated binding SVG templates and avoid unnecessary live-value label updates.
+
+            ### WolfMIDI features retained
+            - Value-aware fader mappings and custom MIDI actions.
+            - MIDI action folders, profiles, modifiers, scripts, macros and keyboard automation.
+            - WolfMIDI's Windows-only identity, MIDI routing and multi-output soundboard behavior.
 
             ### Download
             - **Windows x64:** `WolfMIDI_${{ inputs.version }}_x64-setup.exe` (NSIS installer)
+            - SHA-256 checksum: `WolfMIDI_${{ inputs.version }}_x64-setup.exe.sha256`
 
-            The in-app updater is not enabled. Download and install future versions from the GitHub Releases page.
+            This release is distributed as a manual download. The in-app updater is not enabled.
