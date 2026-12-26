@@ -306,6 +306,8 @@ impl MidiManager {
         let event_device_id = input_device_id.to_string();
         let last_input_seen_at_ms = Arc::new(AtomicU64::new(0));
         let callback_last_input_seen_at_ms = Arc::clone(&last_input_seen_at_ms);
+        let control_seen = Arc::new(AtomicBool::new(false));
+        let mut first_control = Some(Arc::clone(&control_seen));
         let resync_requested = Arc::new(AtomicBool::new(false));
         let scene_changed = Arc::clone(&resync_requested);
         let mut cc14_input_state = Cc14InputState::default();
@@ -325,6 +327,11 @@ impl MidiManager {
                 for event in cc14_input_state.parse(&event_device_id, message) {
                     log_midi_input_if_needed(&event, message);
                     on_event(event);
+                    // The first usable gesture can arrive after the startup retries.
+                    // Signal feedback recovery only after its assigned action is dispatched.
+                    if let Some(seen) = first_control.take() {
+                        seen.store(true, Ordering::Release);
+                    }
                 }
             },
             (),
@@ -348,6 +355,7 @@ impl MidiManager {
             input_connection_suspect_reason: None,
             input_inventory_generation: inventory_generation("input"),
             last_input_seen_at_ms,
+            startup_input: feedback_state::StartupInput::Waiting(control_seen),
             resync_requested,
             periodic_feedback: false,
         })

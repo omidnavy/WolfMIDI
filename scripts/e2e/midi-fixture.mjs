@@ -68,7 +68,7 @@ async function restoreOptional(path, original) {
 // integration target are synthetic. Restore suite files after every run.
 export async function withSurface(
   app,
-  { bindings, routes = [route], ports = desk, configured = true, targetStates = [] },
+  { bindings, routes = [route], ports = desk, configured = true, targetStates = [], legacyFeedback = false, networkMode = "offline" },
   run,
 ) {
   const { name, osd_settings } = await app.invoke("get_active_profile");
@@ -89,9 +89,10 @@ export async function withSurface(
         osd_settings: { ...osd_settings, enabled: false },
         midi_device_preference: { routes },
         midi_device_preference_set: configured,
+        ...(!legacyFeedback && { midi_feedback_defaults_version: 1 }),
       }]),
     );
-    await app.start();
+    await app.start(networkMode);
     await eventually(
       () => app.eval("window.__MIDIMASTER_PERF__.snapshot().entries.some(e => e.name === 'midi-ready')"),
       "MIDI startup",
@@ -137,11 +138,12 @@ export async function monitor(app, event = "midi_event") {
   };
 }
 
-export async function receive(app, expected, timeout = 10000) {
+export async function receive(app, expected, timeout = 10000, listenFromMs = 0) {
   const packets = [];
   await eventually(
     async () => {
-      packets.push(...(await app.invoke("e2e_midi_output")));
+      const batch = await app.invoke("e2e_midi_output");
+      packets.push(...batch.filter(([, ms]) => ms >= listenFromMs));
       return expected.every((bytes) =>
         packets.some(([, , raw]) => isDeepStrictEqual(raw, bytes)),
       );

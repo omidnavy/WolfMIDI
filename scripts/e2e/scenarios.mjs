@@ -11,7 +11,7 @@ import { lifecycle } from "./lifecycle.mjs";
 import { stateTransitions } from "./state-transitions.mjs";
 import { updater } from "./updater.mjs";
 import { audioDevices } from "./audio-devices.mjs";
-import { waveLinkSoundboards } from "./wavelink.mjs";
+import { waveLinkSoundboards, waveLinkStartup } from "./wavelink.mjs";
 import { midiHardware } from "./midi-hardware.mjs";
 import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
@@ -214,6 +214,7 @@ export const scenarios = [
       assert.ok((await persisted(app)).length >= 2);
     },
   ],
+  ["Wave Link profile restoration reads back applied levels and mute state", waveLinkStartup],
   ["Wave Link soundboards appear for populated libraries and trigger once per MIDI press", waveLinkSoundboards],
   ...workflows,
   ...midiHardware,

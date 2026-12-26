@@ -384,6 +384,8 @@ mod tests {
             plugin_settings: Default::default(),
             midi_device_preference: Default::default(),
             midi_device_preference_set: false,
+            midi_feedback_defaults_version:
+                crate::model::MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION,
             target_states: Vec::new(),
         };
         let input = [0, 0, 0, 1, 1, 1, 126, 127, 126, 1, 0];
@@ -435,6 +437,8 @@ mod tests {
             plugin_settings: Default::default(),
             midi_device_preference: Default::default(),
             midi_device_preference_set: false,
+            midi_feedback_defaults_version:
+                crate::model::MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION,
             target_states: Vec::new(),
         };
         let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -475,6 +479,8 @@ mod tests {
             plugin_settings: Default::default(),
             midi_device_preference: Default::default(),
             midi_device_preference_set: false,
+            midi_feedback_defaults_version:
+                crate::model::MidiDeviceRoute::FEEDBACK_DEFAULTS_VERSION,
             target_states: Vec::new(),
         };
         let input = [1, 0, 1, 0, 32, 0, 1];

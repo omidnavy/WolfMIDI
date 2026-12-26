@@ -62,6 +62,7 @@ export function normalizeMidiRoute(source) {
       current.outputDeviceName || current.output_device_name || "",
     ).trim(),
     enabled: current.enabled !== false,
+    periodicFeedback: (current.periodicFeedback ?? current.periodic_feedback) !== false,
   };
 }
 
@@ -105,6 +106,7 @@ export function buildPersistedMidiRoutes(routes) {
     input_device_name: route.inputDeviceName || null,
     output_device_name: route.outputDeviceName || null,
     enabled: route.enabled !== false,
+    periodic_feedback: route.periodicFeedback !== false,
   }));
 }
 

@@ -29,8 +29,21 @@ export function createLiveValues({
     }, 160);
   }
 
+  // Reuse parsed SVG templates across the many rows that share built-in icons.
+  const icons = new Map();
+  function setIcon(button, svg) {
+    let icon = icons.get(svg);
+    if (!icon) {
+      const template = document.createElement("template");
+      template.innerHTML = svg;
+      icon = template.content;
+      icons.set(svg, icon);
+    }
+    button.replaceChildren(icon.cloneNode(true));
+  }
+
   function setActionIcon(button, name, label) {
-    button.innerHTML = bindingActionIconSvg(name);
+    setIcon(button, bindingActionIconSvg(name));
     button.title = label;
     button.setAttribute("aria-label", label);
   }
@@ -38,7 +51,7 @@ export function createLiveValues({
   function setMuteButtonState(button, muted) {
     if (!button) return;
     const nextMuted = Boolean(muted);
-    button.innerHTML = muteIconSvg(nextMuted);
+    setIcon(button, muteIconSvg(nextMuted));
     button.classList.toggle("muted", nextMuted);
     const label = nextMuted ? t("bindings.unmuteTarget") : t("bindings.muteTarget");
     button.title = label;
@@ -76,7 +89,8 @@ export function createLiveValues({
     if (!slider) return;
     const percent = slider.closest(".binding-value-cell")?.querySelector(".binding-volume-percent");
     if (!percent) return;
-    percent.textContent = `${Math.round((Number(slider.value) || 0) * 100)}%`;
+    const label = `${Math.round((Number(slider.value) || 0) * 100)}%`;
+  if (percent.textContent !== label) percent.textContent = label;
   }
 
   function setSliderVolume(slider, volume, { bindingId = null, markMidiUpdate = false } = {}) {
