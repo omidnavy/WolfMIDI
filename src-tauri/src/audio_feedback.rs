@@ -195,7 +195,7 @@ pub(crate) fn spawn(
                         });
                         let current = replacement.or_else(|| {
                             let _ = midi.send_binding_led_feedback(old, 0.0);
-                            profile.as_ref()?.binding_by_id(&old.id)
+                            profile.as_ref()?.bindings.iter().find(|binding| binding.id == old.id)
                         });
                         if let Some(current) = current {
                             let value = values
