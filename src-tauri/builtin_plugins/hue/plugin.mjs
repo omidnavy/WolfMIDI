@@ -1721,25 +1721,41 @@ async function activate(ctx) {
   async function hueGet(path) {
     const ip = String(state.bridgeIp || "").trim();
     const user = String(state.username || "").trim();
-    if (!ip || !user) throw new Error("Missing bridge IP or app key");
+    if (!ip || !user) {
+      throw new Error("Missing bridge IP or app key");
+    }
     const json = await invokeWithTimeout("hue_api_get", {
-      bridgeIp: ip, username: user, path, bridge_ip: ip, bridgeId: state.bridgeId || null
+      bridgeIp: ip,
+      username: user,
+      path,
+      bridge_ip: ip,
+      bridgeId: state.bridgeId || null
     });
     const hueErr = hueErrorFromResult(json);
-    if (hueErr) throw new Error(hueErr.description);
+    if (hueErr) {
+      throw new Error(hueErr.description);
+    }
     return json;
   }
   async function huePut(kind, id, body) {
     const ip = String(state.bridgeIp || "").trim();
     const user = String(state.username || "").trim();
-    if (!ip || !user) throw new Error("Missing bridge IP or app key");
+    if (!ip || !user) {
+      throw new Error("Missing bridge IP or app key");
+    }
     const route = kind === "group" ? `/groups/${id}/action` : `/lights/${id}/state`;
     const json = await invokeWithTimeout("hue_api_put", {
-      bridgeIp: ip, username: user, path: route, body: body || {}, bridge_ip: ip,
+      bridgeIp: ip,
+      username: user,
+      path: route,
+      body: body || {},
+      bridge_ip: ip,
       bridgeId: state.bridgeId || null
     });
     const hueErr = hueErrorFromResult(json);
-    if (hueErr) throw new Error(hueErr.description);
+    if (hueErr) {
+      throw new Error(hueErr.description);
+    }
     return json;
   }
   function schedulePostWriteRefresh() {
