@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version (must match src-tauri/Cargo.toml)"
         required: true
-        default: "4.9.18"
+        default: "4.9.19"
         type: string
 
 permissions:
@@ -123,21 +123,22 @@ jobs:
           body: |
             ## WolfMIDI ${{ inputs.version }}
 
-            A Windows-only release bringing the validated MIDIMaster 4.9.18 compatibility improvements into WolfMIDI while preserving WolfMIDI's own MIDI architecture and features.
+            A Windows-only compatibility release that brings selected MIDIMaster 4.9.19 improvements into WolfMIDI while preserving WolfMIDI's own architecture and features.
 
-            ### MIDI feedback and controller reliability
-            - Recover fader, meter, motor and button-light feedback when a MIDI controller becomes active after WolfMIDI has already started.
-            - Enable 10-second periodic MIDI feedback by default.
-            - Migrate existing profiles and settings to the new feedback defaults once, while preserving explicit user opt-outs made after migration.
+            ### Philips Hue Bridge Pro
+            - Verify Hue Bridge Pro HTTPS certificates against embedded Philips Hue trust anchors.
+            - Pin the bridge identity returned during pairing and validate it on subsequent API requests.
+            - Reject HTTP redirects and prevent Hue app keys from appearing in transport error messages.
+            - Only Hue error 101 waits for the physical link button; other pairing errors are shown immediately.
+            - For older HTTP-only Hue bridges, use Manual IP with an explicit `:80` suffix. WolfMIDI never silently downgrades a failed HTTPS connection to HTTP.
 
-            ### Wave Link
-            - Refresh feedback after profile restoration so the displayed volume and mute states reflect the mixer's actual state, including when setter acknowledgements do not emit change notifications.
-            - Ignore stale asynchronous restore responses after a Wave Link connection changes.
+            ### MIDI feedback performance
+            - Reduce allocations and repeated work when preparing and sending controller feedback.
+            - Reuse the X-Touch ring feedback path and avoid unnecessary cloning and lookups.
+            - Preserve WolfMIDI's 14-bit CC input handling and Channel Pressure parsing.
 
-            ### Performance and soundboard
-            - Improve trimmed PCM WAV playback startup with safe seeking and a sequential-decoding fallback.
-            - Reduce durable profile-storage memory churn.
-            - Cache repeated binding SVG templates and avoid unnecessary live-value label updates.
+            ### Dependency security
+            - Update to patched `zbus 5.19.2`, `zvariant 5.15.2`, and `zvariant_utils 4.2.1`, including fixes for the new RustSec advisories published December 29.
 
             ### WolfMIDI features retained
             - Value-aware fader mappings and custom MIDI actions.
