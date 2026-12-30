@@ -1153,45 +1153,25 @@ function createPairing({
     }
   }
   async function pairBridge(token, ip) {
-    if (!ip) {
-      throw new Error("Set bridge IP first");
-    }
+    if (!ip) throw new Error("Set bridge IP first");
     const started = Date.now();
-    let lastErr = null;
     while (Date.now() - started < PAIR_WINDOW_MS) {
       requirePairingSession(token);
-      try {
-        const json = await invokeWithTimeout(
-          "hue_pair_bridge",
-          {
-            bridgeIp: ip,
-            devicetype: "midimaster#desktop",
-            bridge_ip: ip
-          },
-          3500
-        );
-        requirePairingSession(token);
-        if (Array.isArray(json)) {
-          const success = json.find((item) => item && item.success && item.success.username);
-          if (success?.success?.username) {
-            return String(success.success.username);
-          }
-          const err = hueErrorFromResult(json);
-          if (err?.type === "101") {
-            lastErr = "Press the bridge button to pair...";
-            setPairPanelMessage(lastErr);
-          } else if (err) {
-            throw new Error(err.description);
-          }
-        }
-      } catch (err) {
-        const msg = err?.message || "Pairing failed";
-        if (msg === "__PAIR_CANCELLED__") throw err;
-        lastErr = msg;
-      }
+      const json = await invokeWithTimeout(
+        "hue_pair_bridge",
+        { bridgeIp: ip, devicetype: "midimaster#desktop", bridge_ip: ip },
+        4e3
+      );
+      requirePairingSession(token);
+      const success = Array.isArray(json) && json.find((item) => item?.success?.username)?.success;
+      if (success) return { username: String(success.username), bridge_id: String(success.bridgeid || "") };
+      const err = hueErrorFromResult(json);
+      if (err?.type !== "101") throw new Error(err?.description || "Unexpected response from Hue Bridge");
+      setPairPanelMessage("Press the physical button on your Hue Bridge.");
+      setStatus(false, "Waiting for bridge button...", { connecting: true });
       await sleep(1e3);
     }
-    throw new Error(lastErr || "Pairing timed out");
+    throw new Error("Pairing timed out. Start pairing again and press the bridge button.");
   }
   async function startPairing() {
     if (state.disposed) return;
@@ -1205,8 +1185,8 @@ function createPairing({
     const token = { cancelled: false };
     state.pairingCancelToken = token;
     renderPairActionButton();
-    openPairPanel("Press the physical button on your Hue Bridge.");
-    setStatus(false, "Waiting for bridge button...", {
+    openPairPanel("Connecting to Hue Bridge...");
+    setStatus(false, "Connecting to Hue Bridge...", {
       connecting: true,
       disconnectedByUser: state.disconnectedByUser
     });
@@ -1215,10 +1195,11 @@ function createPairing({
       state.selectedBridgeIp = ip;
       await persistProfilePatch({ bridge_ip: ip });
       requirePairingSession(token);
-      const pairedUsername = await pairBridge(token, ip);
+      const paired = await pairBridge(token, ip);
       requirePairingSession(token);
       state.bridgeIp = ip;
-      await persistProfilePatch({ bridge_ip: ip, username: pairedUsername });
+      state.bridgeId = paired.bridge_id;
+      await persistProfilePatch({ bridge_ip: ip, ...paired });
       requirePairingSession(token);
       setPairPanelMessage("Pairing complete.");
       setStatus(false, "Bridge paired", { disconnectedByUser: state.disconnectedByUser });
@@ -1228,8 +1209,8 @@ function createPairing({
       closePairPanel();
     } catch (err) {
       if (state.disposed || state.pairingCancelToken !== token) return;
-      const msg = err?.message || "Pairing failed";
-      if (msg === "__PAIR_CANCELLED__") {
+      const msg = err?.message || typeof err === "string" && err || "Pairing failed";
+      if (token.cancelled || msg === "__PAIR_CANCELLED__") {
         setStatus(false, "Pairing cancelled", { disconnectedByUser: state.disconnectedByUser });
       } else {
         setPairPanelMessage(msg);
@@ -1252,7 +1233,8 @@ function createPairing({
     state.disconnectedByUser = true;
     state.manualConnectRequested = false;
     markDisconnected("Unpaired");
-    await persistProfilePatch({ username: "" });
+    state.bridgeId = "";
+    await persistProfilePatch({ username: "", bridge_id: "" });
     renderPairActionButton();
     renderPairedUiState();
   }
@@ -1487,6 +1469,7 @@ function createDiscovery({ ctx, resetReconnectBackoff, state }) {
   function applyProfileSettings(settings) {
     const source = settings && typeof settings === "object" ? settings : {};
     state.bridgeIp = String(source.bridge_ip || source.bridgeIp || "").trim();
+    state.bridgeId = String(source.bridge_id || "").trim();
     state.username = String(source.username || "").trim();
     state.autoConnect = "auto_connect" in source ? Boolean(source.auto_connect) : DEFAULT_AUTO_CONNECT;
     if (!state.selectedBridgeIp && state.bridgeIp) state.selectedBridgeIp = state.bridgeIp;
@@ -1652,6 +1635,7 @@ async function activate(ctx) {
   ui.invalidateBindingsUI = ctx.app?.invalidateBindingsUI;
   const state = {
     bridgeIp: "",
+    bridgeId: "",
     username: "",
     connected: false,
     connecting: false,
@@ -1737,39 +1721,25 @@ async function activate(ctx) {
   async function hueGet(path) {
     const ip = String(state.bridgeIp || "").trim();
     const user = String(state.username || "").trim();
-    if (!ip || !user) {
-      throw new Error("Missing bridge IP or app key");
-    }
+    if (!ip || !user) throw new Error("Missing bridge IP or app key");
     const json = await invokeWithTimeout("hue_api_get", {
-      bridgeIp: ip,
-      username: user,
-      path,
-      bridge_ip: ip
+      bridgeIp: ip, username: user, path, bridge_ip: ip, bridgeId: state.bridgeId || null
     });
     const hueErr = hueErrorFromResult(json);
-    if (hueErr) {
-      throw new Error(hueErr.description);
-    }
+    if (hueErr) throw new Error(hueErr.description);
     return json;
   }
   async function huePut(kind, id, body) {
     const ip = String(state.bridgeIp || "").trim();
     const user = String(state.username || "").trim();
-    if (!ip || !user) {
-      throw new Error("Missing bridge IP or app key");
-    }
+    if (!ip || !user) throw new Error("Missing bridge IP or app key");
     const route = kind === "group" ? `/groups/${id}/action` : `/lights/${id}/state`;
     const json = await invokeWithTimeout("hue_api_put", {
-      bridgeIp: ip,
-      username: user,
-      path: route,
-      body: body || {},
-      bridge_ip: ip
+      bridgeIp: ip, username: user, path: route, body: body || {}, bridge_ip: ip,
+      bridgeId: state.bridgeId || null
     });
     const hueErr = hueErrorFromResult(json);
-    if (hueErr) {
-      throw new Error(hueErr.description);
-    }
+    if (hueErr) throw new Error(hueErr.description);
     return json;
   }
   function schedulePostWriteRefresh() {
