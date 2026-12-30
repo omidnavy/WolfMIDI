@@ -34,6 +34,7 @@ export async function activate(ctx) {
 
   const state = {
     bridgeIp: "",
+    bridgeId: "",
     username: "",
     connected: false,
     connecting: false,
@@ -137,6 +138,7 @@ export async function activate(ctx) {
       username: user,
       path,
       bridge_ip: ip,
+      bridgeId: state.bridgeId || null,
     });
     const hueErr = hueErrorFromResult(json);
     if (hueErr) {
@@ -158,6 +160,7 @@ export async function activate(ctx) {
       path: route,
       body: body || {},
       bridge_ip: ip,
+      bridgeId: state.bridgeId || null,
     });
     const hueErr = hueErrorFromResult(json);
     if (hueErr) {

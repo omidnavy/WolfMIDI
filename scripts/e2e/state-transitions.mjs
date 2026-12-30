@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer } from "node:https";
+import { hueFixture } from "./hue-fixture.mjs";
 import { eventually, pause } from "./desktop.mjs";
 import { showDeviceBindings } from "./helpers/bindings-view.mjs";
 
@@ -256,7 +257,8 @@ export const stateTransitions = [
     "Hue pairing cancellation ignores a late successful bridge response",
     async (app) => {
       let pairResponse;
-      const bridge = createServer((request, response) => {
+      const fixture = await hueFixture();
+      const bridge = createServer(fixture.tls, (request, response) => {
         response.setHeader("Content-Type", "application/json");
         if (request.method === "POST" && request.url === "/api")
           pairResponse = response;
@@ -342,7 +344,7 @@ export const stateTransitions = [
             ...originalProfile,
             plugin_settings: {
               ...(originalProfile.plugin_settings || {}),
-              hue: { bridge_ip: "", username: "", auto_connect: false },
+              hue: { bridge_ip: "", username: "", bridge_id: "", auto_connect: false },
             },
           },
           activate: true,
@@ -354,7 +356,7 @@ export const stateTransitions = [
           "Hue pairing test must begin with cleared credentials",
         );
         await app.stop();
-        await app.start("online");
+        await app.start("online", fixture);
         await app.click("[data-page='plugins']");
         await app.click("button[data-tab='plugin:hue']");
         await waitForHueTab();
@@ -445,13 +447,30 @@ export const stateTransitions = [
           "",
         );
 
-        // A fresh session still completes normally after the cancelled sessions.
+        // A hard Hue API error must be shown immediately, not treated as a link-button wait.
+        pairResponse = null;
+        await app.click(`${huePane} [data-role='pair-action']`);
+        await eventually(() => pairResponse, "bridge error request");
+        pairResponse.end(JSON.stringify([{ error: { type: 1, description: "Bridge denied pairing" } }]));
+        await eventually(
+          () => app.query(`${huePane} [data-role='text']`, "e.textContent === 'Bridge denied pairing'"),
+          "pairing failure shown",
+          4000,
+        );
+        await app.hidden("#hue-pair-panel");
+
+        // Only Hue error 101 should wait for the physical link button.
         pairResponse = null;
         await app.click(`${huePane} [data-role='pair-action']`);
         await eventually(() => pairResponse, "fresh pairing request");
-        pairResponse.end(
-          JSON.stringify([{ success: { username: "accepted-e2e-key" } }]),
+        pairResponse.end(JSON.stringify([{ error: { type: 101 } }]));
+        pairResponse = null;
+        await eventually(() => pairResponse, "link button retry");
+        assert.match(
+          await app.query("#hue-pair-panel [data-role='message']", "e.textContent"),
+          /physical button/,
         );
+        pairResponse.end(JSON.stringify([{ success: { username: "accepted-e2e-key" } }]));
         await eventually(
           () =>
             app.query(
@@ -463,6 +482,10 @@ export const stateTransitions = [
         assert.equal(
           (await app.invoke("get_active_profile")).plugin_settings.hue.username,
           "accepted-e2e-key",
+        );
+        assert.equal(
+          (await app.invoke("get_active_profile")).plugin_settings.hue.bridge_id,
+          fixture.bridgeId,
         );
         await app.click(`${huePane} [data-role='pair-action']`);
         await eventually(
