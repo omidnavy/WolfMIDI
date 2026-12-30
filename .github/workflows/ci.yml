@@ -170,28 +170,3 @@ jobs:
         run: |
           cargo audit --file src-tauri/Cargo.lock
           cargo audit --file virtual-audio/Cargo.lock
-
-  regenerate-plugin-bundle:
-    if: github.ref == 'refs/heads/port/midimaster-4.9.19-compat'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:plugins
-      - name: Commit regenerated Hue bundle
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src-tauri/builtin_plugins/hue/plugin.mjs
-          if git diff --cached --quiet; then
-            echo "Generated plugin bundle is already current."
-            exit 0
-          fi
-          git commit -m "build(hue): regenerate bundled plugin [skip ci]"
-          git push
